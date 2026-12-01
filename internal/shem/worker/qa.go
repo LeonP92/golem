@@ -9,11 +9,13 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/leonp92/golem/internal/agentrunner"
 	"github.com/leonp92/golem/internal/blog"
 	"github.com/leonp92/golem/internal/config"
 	"github.com/leonp92/golem/internal/dialogue"
+	"github.com/leonp92/golem/internal/gating"
 	"github.com/leonp92/golem/internal/models"
 	"github.com/leonp92/golem/internal/qa"
 	"github.com/leonp92/golem/internal/shem/client"
@@ -27,11 +29,14 @@ const qaEvidenceFile = "qa-evidence.md"
 // maxQARounds caps the worker/QA exchanges before a person decides.
 const maxQARounds = 2
 
+// qaScenarioTimeout bounds one smoke scenario; anything it left running in
+// its process group is killed when it ends.
+const qaScenarioTimeout = 3 * time.Minute
+
 // reviewWithQA runs the review gate and, when QA is on, the QA stage beside
 // it. Both judge the same head and neither moves the branch: QA works in its
-// own detached worktree. The review error is the only one returned; QA never
-// blocks a ticket, except that an exchange QA and the worker cannot settle
-// parks it in needs-attention for a person.
+// own detached worktree. QA never blocks a ticket, except that an exchange
+// QA and the worker cannot settle parks it in needs-attention for a person.
 func (e *GolemExecutor) reviewWithQA(ctx context.Context, c *client.Client,
 	claim *client.ClaimResponse, repoPath, ticketDir string,
 ) error {
@@ -42,22 +47,35 @@ func (e *GolemExecutor) reviewWithQA(ctx context.Context, c *client.Client,
 		return nil
 	}
 	cfg := qaConfig(repoPath)
-	model := ""
-	if cfg.Enabled {
-		model = e.claimModel(c, claim, models.StageQA)
-	}
-	if !cfg.Enabled || model == "" {
-		why := "disabled in .golem/config.yaml"
-		if cfg.Enabled {
-			why = "no model selected for the qa stage"
-		}
-		postLog(c, claim.TicketID, client.LogPayload{EntryType: "STATUS", FromRole: "qa", Message: "QA: off (" + why + ")"})
+	if !cfg.Enabled {
+		// QA off is the default: the run is exactly what it was before QA.
 		return review()
 	}
-	runQA := func() error { return e.runQAStage(ctx, c, claim, repoPath, ticketDir, model) }
-	if cfg.AfterReview {
+	model := e.claimModel(c, claim, models.StageQA)
+	if model == "" {
+		postLog(c, claim.TicketID, client.LogPayload{EntryType: "STATUS", FromRole: "qa", Message: "QA: off (no model selected for the qa stage)"})
+		return review()
+	}
+	return reviewThenQA(cfg.AfterReview, review,
+		func() bool { return reviewPassed(ticketDir) },
+		func() error { return e.runQAStage(ctx, c, claim, repoPath, ticketDir, model) },
+		func(why string) {
+			postLog(c, claim.TicketID, client.LogPayload{EntryType: "STATUS", FromRole: "qa", Message: "QA: " + why})
+		})
+}
+
+// reviewThenQA sequences the review gate and the QA stage. A review that
+// could not run wins over anything QA says. A gate that ran and rejected the
+// head also wins: finishWorkPhase reports its evidence, and QA's call for a
+// person would only hide it. after_review skips QA on such a head.
+func reviewThenQA(afterReview bool, review func() error, passed func() bool, runQA func() error, note func(string)) error {
+	if afterReview {
 		if err := review(); err != nil {
 			return err
+		}
+		if !passed() {
+			note("skipped (the review gate did not pass)")
+			return nil
 		}
 		return runQA()
 	}
@@ -69,7 +87,17 @@ func (e *GolemExecutor) reviewWithQA(ctx context.Context, c *client.Client,
 	if err != nil {
 		return err
 	}
+	if qaErr != nil && !passed() {
+		note("left to the review gate, which did not pass (" + firstLineOf(qaErr.Error()) + ")")
+		return nil
+	}
 	return qaErr
+}
+
+// reviewPassed reports whether the review gate left the ticket ready for review.
+func reviewPassed(ticketDir string) bool {
+	phase, _, err := readState(ticketDir)
+	return err == nil && toOrchestratorPhase(phase) == "ready-for-review"
 }
 
 func qaConfig(repoPath string) config.QAConfig {
@@ -78,6 +106,48 @@ func qaConfig(repoPath string) config.QAConfig {
 		return config.QAConfig{}
 	}
 	return cfg.QA
+}
+
+// qaPolicy is the host's tool policy, read from the repository checkout (never
+// from the candidate) and widened to loopback: a smoke scenario calls the app
+// it booted, and the sandbox's network namespace keeps loopback local.
+func qaPolicy(repoPath string) config.PolicyConfig {
+	p := config.PolicyConfig{AllowWorktreeOnly: true}
+	if cfg, err := config.Load(filepath.Join(repoPath, ".golem", "config.yaml")); err == nil {
+		p = cfg.ToolPolicy
+	}
+	p.AllowNetwork = append(append([]string(nil), p.AllowNetwork...), "localhost", "127.0.0.1")
+	return p
+}
+
+// policyAllowed keeps the scenarios the tool policy would let an agent run.
+// A scenario is a model-written command run outside any agent session, so it
+// passes the same check an agent's shell call does. Refusals are described.
+func policyAllowed(policy config.PolicyConfig, dir string, ss []qa.Scenario) ([]qa.Scenario, []string) {
+	var ok []qa.Scenario
+	var refused []string
+	for _, s := range ss {
+		if d := gating.Check(policy, dir, gating.Call{Tool: "bash", Command: s.Command, CWD: dir}); !d.Allowed {
+			refused = append(refused, s.Name+" ("+d.Reason+")")
+			continue
+		}
+		ok = append(ok, s)
+	}
+	return ok, refused
+}
+
+// resetCopy puts the QA copy back at head. The agents in the exchange run
+// with tools in it; whatever they changed must not be what the scenarios
+// measure as head.
+func resetCopy(ctx context.Context, dir, head string) error {
+	for _, args := range [][]string{{"reset", "--hard", "-q", head}, {"clean", "-fdq"}} {
+		cmd := asAgent(exec.CommandContext(ctx, "git", args...))
+		cmd.Dir = dir
+		if out, err := cmd.CombinedOutput(); err != nil {
+			return fmt.Errorf("git %s: %w: %s", args[0], err, firstLineOf(string(out)))
+		}
+	}
+	return nil
 }
 
 // runQAStage asks the QA agent for scenarios, runs them in the tester sandbox
@@ -100,7 +170,12 @@ func (e *GolemExecutor) runQAStage(ctx context.Context, c *client.Client,
 	_ = os.Remove(filepath.Join(ticketDir, qaEvidenceFile)) // never keep a previous head's evidence
 
 	copyDir := filepath.Join(ticketDir, "qa-worktree")
-	add := asAgent(exec.CommandContext(ctx, "git", "worktree", "add", "--detach", copyDir, head))
+	// A shem that died mid-QA left the copy behind; it would refuse the add.
+	stale := asAgent(exec.CommandContext(ctx, "git", "worktree", "remove", "--force", copyDir))
+	stale.Dir = worktree
+	_ = stale.Run()
+	_ = os.RemoveAll(copyDir)
+	add := asAgent(exec.CommandContext(ctx, "git", "worktree", "add", "--force", "--detach", copyDir, head))
 	add.Dir = worktree
 	if out, err := add.CombinedOutput(); err != nil {
 		skip("could not copy the head: " + firstLineOf(string(out)))
@@ -126,9 +201,14 @@ func (e *GolemExecutor) runQAStage(ctx context.Context, c *client.Client,
 		skip("agent failed: " + firstLineOf(err.Error()))
 		return nil
 	}
-	scenarios := qa.ParseScenarios(buf.String())
+	policy := qaPolicy(repoPath)
+	scenarios, refused := policyAllowed(policy, copyDir, qa.ParseScenarios(buf.String()))
 	if len(scenarios) == 0 {
-		skip("the agent proposed no scenarios")
+		why := "the agent proposed no scenarios"
+		if len(refused) > 0 {
+			why = "the tool policy refused every scenario: " + strings.Join(refused, "; ")
+		}
+		skip(why)
 		return nil
 	}
 
@@ -148,7 +228,11 @@ func (e *GolemExecutor) runQAStage(ctx context.Context, c *client.Client,
 	var results []acceptanceResult
 rounds:
 	for round := 0; ; round++ {
-		results = runAcceptance(ctx, copyDir, scenarioCommands(scenarios))
+		if err := resetCopy(ctx, copyDir, head); err != nil {
+			skip("could not reset the copy to the head: " + firstLineOf(err.Error()))
+			return nil
+		}
+		results = runAcceptance(ctx, copyDir, scenarioCommands(scenarios), qaScenarioTimeout)
 		failing := failedIndexes(results)
 		if len(failing) == 0 {
 			break
@@ -196,12 +280,16 @@ rounds:
 				break rounds
 			}
 		case "REVISE":
-			revised := qa.ParseScenarios(reply)
+			revised, more := policyAllowed(policy, copyDir, qa.ParseScenarios(reply))
+			refused = append(refused, more...)
 			if len(revised) == 0 {
 				outcome, unresolved = "QA offered no replacement scenarios", true
 				break rounds
 			}
 			scenarios = append(without(scenarios, failing), revised...)
+			if len(scenarios) > qa.MaxScenarios {
+				scenarios = scenarios[:qa.MaxScenarios]
+			}
 			outcome = "QA revised the disputed scenarios"
 		default:
 			outcome, unresolved = "QA stands by the disputed scenarios", true
@@ -211,6 +299,9 @@ rounds:
 
 	evidence := fmt.Sprintf("## QA evidence at head=%s\n\nOutcome: %s\nScenarios: %s\n\n%s",
 		head, outcome, scenarioNames(scenarios), renderAcceptance(results))
+	if len(refused) > 0 {
+		evidence += "Refused by the tool policy, not run: " + strings.Join(refused, "; ") + "\n"
+	}
 	if err := os.WriteFile(filepath.Join(ticketDir, qaEvidenceFile), []byte(evidence), 0o600); err != nil {
 		log.Printf("executor: write qa evidence for %s: %v", id, err)
 	}

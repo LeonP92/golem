@@ -3,7 +3,6 @@ package worker
 import (
 	"bytes"
 	"context"
-	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -15,6 +14,7 @@ import (
 
 	"github.com/leonp92/golem/internal/agentrunner"
 	"github.com/leonp92/golem/internal/blog"
+	"github.com/leonp92/golem/internal/evidence"
 	"github.com/leonp92/golem/internal/models"
 	"github.com/leonp92/golem/internal/roles"
 	"github.com/leonp92/golem/internal/shem/client"
@@ -184,27 +184,23 @@ type acceptanceResult struct {
 
 func (r acceptanceResult) failed() bool { return r.Exit != 0 }
 
+// acceptanceTimeout bounds one acceptance command.
+const acceptanceTimeout = 10 * time.Minute
+
 // runAcceptance runs each command in the tester sandbox (no secrets; no
-// network where the host can isolate it).
-func runAcceptance(ctx context.Context, worktree string, cmds []string) []acceptanceResult {
+// network where the host can isolate it), each bounded by timeout. The
+// output is redacted: it is posted to the ticket log and read by models.
+func runAcceptance(ctx context.Context, worktree string, cmds []string, timeout time.Duration) []acceptanceResult {
 	results := make([]acceptanceResult, len(cmds))
 	for i, c := range cmds {
-		cctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
+		cctx, cancel := context.WithTimeout(ctx, timeout)
 		cmd, isolated := tester.Command(cctx, worktree, "sh", "-c", c)
-		out, err := cmd.CombinedOutput()
+		out, exit := tester.Run(cmd)
 		cancel()
-		exit := 0
-		if err != nil {
-			exit = -1
-			var ee *exec.ExitError
-			if errors.As(err, &ee) {
-				exit = ee.ExitCode()
-			}
-		}
 		if len(out) > 4000 {
 			out = out[len(out)-4000:]
 		}
-		results[i] = acceptanceResult{Cmd: c, Exit: exit, Isolated: isolated, Output: out}
+		results[i] = acceptanceResult{Cmd: c, Exit: exit, Isolated: isolated, Output: []byte(evidence.Clean(string(out)))}
 	}
 	return results
 }
@@ -224,7 +220,7 @@ func acceptanceEvidence(ctx context.Context, worktree string, cmds []string) str
 		return "\n## Acceptance results\n\n(no acceptance commands)\n"
 	}
 	return "\n## Acceptance results (run by the worker in the tester sandbox)\n\n" +
-		renderAcceptance(runAcceptance(ctx, worktree, cmds))
+		renderAcceptance(runAcceptance(ctx, worktree, cmds, acceptanceTimeout))
 }
 
 // testerDiffBase is where the candidate diff starts: the merge-base with the

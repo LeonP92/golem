@@ -5,6 +5,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 )
 
 func envMap(t *testing.T, env []string) map[string]string {
@@ -80,5 +81,32 @@ func TestCommandReportsNetworkIsolation(t *testing.T) {
 		if err != nil {
 			t.Fatalf("sandboxed `true` failed: %v\n%s", err, out)
 		}
+	}
+}
+
+// A scenario that leaves a server running in the background must not hang
+// the run on the output pipe it still holds, and still counts as passed.
+func TestRunDoesNotWaitOnABackgroundChild(t *testing.T) {
+	cmd, _ := Command(context.Background(), t.TempDir(), "sh", "-c", "sleep 60 & echo booted")
+	start := time.Now()
+	out, exit := Run(cmd)
+	if d := time.Since(start); d > 30*time.Second {
+		t.Fatalf("run waited %v on a background child", d)
+	}
+	if exit != 0 || !strings.Contains(string(out), "booted") {
+		t.Errorf("exit %d output %q, want 0 and booted", exit, out)
+	}
+}
+
+func TestRunTimeoutIsAFailure(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	cmd, _ := Command(ctx, t.TempDir(), "sh", "-c", "sleep 60")
+	start := time.Now()
+	if _, exit := Run(cmd); exit == 0 {
+		t.Error("a timed-out scenario passed")
+	}
+	if d := time.Since(start); d > 30*time.Second {
+		t.Fatalf("timeout took %v", d)
 	}
 }

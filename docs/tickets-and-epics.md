@@ -147,7 +147,8 @@ the result. The implement and revise prompts do not carry the decision block.
 ### QA (optional)
 
 QA is off unless the repo's `.golem/config.yaml` turns it on and a model is
-selected for the `qa` stage:
+selected for the `qa` stage. The shem reads the config from its own checkout
+of the repository, never from the candidate branch:
 
 ```yaml
 qa:
@@ -155,20 +156,30 @@ qa:
   after_review: false   # true: run QA only once the review gate passes
 ```
 
+The `qa` stage has no default model, so pick one when creating the ticket
+(the `qa` row of the model picker), or set a ticket-wide model, which every
+stage without its own choice uses. Without either, the ticket log says
+`QA: off (no model selected for the qa stage)`. A backend catalog without
+model selection never runs QA.
+
 With QA on, the `qa` role reads the diff and proposes up to five smoke
 scenarios (`SCENARIO: <name> | <command>`): does it boot, do the main paths of
-this ticket work. The worker runs them in the tester sandbox
-(no secrets, no network where the host can isolate it) on a detached copy of
-the head, so the ticket branch is never touched. The output is logged under
-role `qa`, shown on the ticket page, and handed to the tester as evidence for
-that exact head. QA runs beside the review gate by default; a failing scenario
-is not a gate of its own. When a scenario fails, QA and the worker talk it
-through (at most two exchanges, over `internal/dialogue`): the worker replies
-`VERDICT: AGREE` (a real defect, the failing result goes to the tester as
-evidence) or `DISPUTE`; QA then revises, drops or holds the scenario. If they
-still disagree after the exchanges, the ticket goes to needs-attention with
-both sides in the log, for a person to decide. With QA off, or no model
-for the stage, the ticket log says `QA: off (...)` and nothing else changes.
+this ticket work. Each scenario must pass the same tool policy an agent's shell
+call does (loopback is allowed for calling the app it booted); a refused
+scenario is not run and is listed in the evidence. The worker runs the rest in
+the tester sandbox (no secrets, no network where the host can isolate it, three
+minutes per scenario, anything left running is killed) on a detached copy of
+the head, reset to the head before every run. The output is redacted, logged
+under role `qa`, shown on the ticket page, and handed to the tester as evidence
+for that exact head. QA runs beside the review gate by default; a failing
+scenario is not a gate of its own. When a scenario fails, QA and the worker
+talk it through (at most two exchanges, over `internal/dialogue`): the worker
+replies `VERDICT: AGREE` (a real defect: the failing result goes to the tester
+as evidence, and without a tester the ticket goes to needs-attention) or
+`DISPUTE`; QA then revises, drops or holds the scenario. If they still disagree
+after the exchanges, the ticket goes to needs-attention with both sides in the
+log, for a person to decide. A review gate that rejected the head takes
+precedence over all of this. With QA off nothing changes and nothing is logged.
 A scenario that needs the network or a secret fails in the sandbox by design.
 
 ### The tester gate

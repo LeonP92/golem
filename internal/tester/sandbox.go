@@ -5,10 +5,13 @@
 package tester
 
 import (
+	"bytes"
 	"context"
+	"errors"
 	"os/exec"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/leonp92/golem/internal/agentenv"
 )
@@ -68,7 +71,35 @@ func Command(ctx context.Context, dir, name string, args ...string) (cmd *exec.C
 	cmd.Dir = dir
 	cmd.Env = Env()
 	agentenv.DropPrivileges(cmd) // never as root
+	// A scenario that starts a server in the background leaves a child
+	// holding the output pipe: without these the run would wait on it
+	// forever and leave it running. The whole process group goes on timeout.
+	ownGroup(cmd)
+	cmd.WaitDelay = 5 * time.Second
 	return cmd, networkIsolated
+}
+
+// Run runs a sandbox command built by Command and returns its combined
+// output and exit code (-1 when it did not exit on its own). A command that
+// exited 0 but left a child holding its output still passed. Whatever it left
+// running in its process group is killed afterwards.
+func Run(cmd *exec.Cmd) ([]byte, int) {
+	var out bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &out
+	err := cmd.Run()
+	killGroup(cmd)
+	if errors.Is(err, exec.ErrWaitDelay) && cmd.ProcessState != nil && cmd.ProcessState.Success() {
+		err = nil
+	}
+	exit := 0
+	if err != nil {
+		exit = -1
+		var ee *exec.ExitError
+		if errors.As(err, &ee) {
+			exit = ee.ExitCode()
+		}
+	}
+	return out.Bytes(), exit
 }
 
 // netnsUnshare reports the unshare(1) path when this host can actually

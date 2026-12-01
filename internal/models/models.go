@@ -26,7 +26,9 @@ const (
 	// StageTest is the epic tester, whose verdict gates auto-merge.
 	StageTest Stage = "test"
 	// StageQA is the optional QA stage that proposes runtime scenarios. It has
-	// no default tier: a catalog or selection that names no model skips it.
+	// no default tier: a catalog or selection that names no model skips it,
+	// and an orchestrator that predates the stage would reject a catalog that
+	// gave it one.
 	StageQA Stage = "qa"
 	// StageEpicPlan is the plan-generation session a shem runs for an epic:
 	// one long-form session that writes the plan JSON. Planning shapes every

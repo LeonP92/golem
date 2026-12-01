@@ -18,7 +18,8 @@ List each scenario on its own line, exactly in this form, nothing after the list
 
     SCENARIO: <short name> | <one shell command that exits 0 when the behaviour is right>
 
-Propose at most five. A line in any other form is ignored.
+Propose at most five. A line in any other form is ignored. Each command gets
+three minutes; anything it leaves running is killed when it ends.
 `
 
 // WorkerContract is appended to the prompt that asks the worker to react to
