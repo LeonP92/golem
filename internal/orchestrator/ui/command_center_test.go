@@ -145,3 +145,24 @@ func TestStepTiming(t *testing.T) {
 		}
 	}
 }
+
+// The page polls every 10s: it must not pull whole agent outputs.
+func TestCommandCenterReadsOnlyMessageHeads(t *testing.T) {
+	gdb, err := db.Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tk := db.Ticket{ID: "aaaaaaaa-1111-4222-8333-444455556666", Title: "t", Phase: "implement",
+		RepoRemote: "https://github.com/acme/w", Branch: "b", BaseBranch: "main", Description: "d"}
+	if err := gdb.Create(&tk).Error; err != nil {
+		t.Fatal(err)
+	}
+	long := strings.Repeat("x", 10000)
+	if err := gdb.Create(&db.LogEntry{TicketID: tk.ID, SequenceNum: 1, EntryType: "FINDING", FromRole: "qa", Message: long}).Error; err != nil {
+		t.Fatal(err)
+	}
+	cc := (&Handlers{DB: gdb}).commandCenter([]db.Ticket{tk}, nil)
+	if len(cc.Activity) != 1 || len(cc.Activity[0].Message) != scanMessageChars {
+		t.Fatalf("activity = %d rows, message %d chars; want 1 row of %d", len(cc.Activity), len(cc.Activity[0].Message), scanMessageChars)
+	}
+}

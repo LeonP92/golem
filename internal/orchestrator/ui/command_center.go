@@ -25,6 +25,9 @@ const recentActivity = 12
 // logEntryScan bounds the log entries read for the whole page.
 const logEntryScan = 600
 
+// scanMessageChars is how much of each scanned message the page reads.
+const scanMessageChars = 400
+
 type stepperStep struct {
 	Role    string
 	Current bool
@@ -147,7 +150,11 @@ func (h *Handlers) commandCenter(active []db.Ticket, shemNames map[uint]string) 
 	// ticket and the stepper position.
 	var entries []db.LogEntry
 	if len(ids) > 0 {
-		h.DB.Where("ticket_id IN ?", ids).Order("id desc").Limit(logEntryScan).Find(&entries)
+		// The page refreshes every 10s and shows at most a few hundred
+		// characters of any message; whole agent outputs and QA evidence
+		// stay in the database.
+		h.DB.Select("id, ticket_id, entry_type, from_role, created_at, substr(message, 1, ?) AS message", scanMessageChars).
+			Where("ticket_id IN ?", ids).Order("id desc").Limit(logEntryScan).Find(&entries)
 	}
 	byTicket := map[string][]db.LogEntry{}
 	for _, e := range entries {

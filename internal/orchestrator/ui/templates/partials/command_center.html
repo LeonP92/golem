@@ -13,18 +13,18 @@
         <p class="text-sm text-base-content/70 break-words">{{truncate 160 .Text}}</p>
         <div class="mt-auto">      <div class="flex flex-wrap gap-2 mt-auto">
         {{if eq .Kind "blocker"}}
-        <button class="btn btn-xs" hx-post="/api/tickets/{{.Ticket.ID}}/actions" hx-vals='{"action":"requeue"}' hx-on::after-request="if(event.detail.successful) window.location.reload()">Requeue</button>
+        <button class="btn btn-xs" hx-post="/api/tickets/{{.Ticket.ID}}/actions" hx-vals='{"action":"requeue"}' hx-confirm="Start this ticket over from brainstorm? The existing branch is kept, but completed stages may run again." hx-on::after-request="if(event.detail.successful) window.location.reload()">Requeue</button>
         <a class="btn btn-xs" href="/tickets/{{.Ticket.ID}}">Request changes</a>
-        <button class="btn btn-xs btn-ghost" hx-post="/api/tickets/{{.Ticket.ID}}/actions" hx-vals='{"action":"close"}' hx-on::after-request="if(event.detail.successful) window.location.reload()">Close</button>
+        <button class="btn btn-xs btn-ghost" hx-post="/api/tickets/{{.Ticket.ID}}/actions" hx-vals='{"action":"close"}' hx-confirm="Close this ticket? This marks the work as done." hx-on::after-request="if(event.detail.successful) window.location.reload()">Close</button>
         {{else if eq .Kind "question"}}
         <a class="btn btn-xs btn-primary" href="/tickets/{{.Ticket.ID}}">Answer</a>
         {{else if eq .Kind "approval"}}
-        <button class="btn btn-xs btn-success" hx-post="/api/tickets/{{.Ticket.ID}}/actions" hx-vals='{"action":"approve"}' hx-on::after-request="if(event.detail.successful) window.location.reload()">Approve</button>
+        <button class="btn btn-xs btn-success" hx-post="/api/tickets/{{.Ticket.ID}}/actions" hx-vals='{"action":"approve"}' hx-confirm="Approve this step? The shem continues immediately." hx-on::after-request="if(event.detail.successful) window.location.reload()">Approve</button>
         <a class="btn btn-xs" href="/tickets/{{.Ticket.ID}}">Request changes</a>
         {{else}}
         {{if .Ticket.PRURL}}<a class="btn btn-xs" href="{{.Ticket.PRURL}}" target="_blank" rel="noopener">Open PR</a>{{end}}
         <a class="btn btn-xs" href="/tickets/{{.Ticket.ID}}">Open ticket</a>
-        <button class="btn btn-xs btn-primary" title="Marks the ticket closed. It does not merge anything." hx-post="/api/tickets/{{.Ticket.ID}}/actions" hx-vals='{"action":"close"}' hx-on::after-request="if(event.detail.successful) window.location.reload()">Close (mark done)</button>
+        <button class="btn btn-xs btn-primary" title="Marks the ticket closed. It does not merge anything." hx-post="/api/tickets/{{.Ticket.ID}}/actions" hx-vals='{"action":"close"}' hx-confirm="Close this ticket? This marks the work as done." hx-on::after-request="if(event.detail.successful) window.location.reload()">Close (mark done)</button>
         {{end}}
       </div></div>
       </div>{{end}}
