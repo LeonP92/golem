@@ -11,10 +11,6 @@ import (
 	"github.com/leonp92/golem/internal/orchestrator/ghsync"
 )
 
-// Decision: the intake approval gate: start is the only way a GitHub-sourced
-// ticket becomes claimable, and the other actions must not release one by a
-// side door. start moves a pending-approval ticket to unassigned; any other
-// phase must 409 and leave the phase untouched.
 func TestStartActionReleasesPendingApprovalTicket(t *testing.T) {
 	n := 42
 	someShem := uint(99)
@@ -30,10 +26,6 @@ func TestStartActionReleasesPendingApprovalTicket(t *testing.T) {
 		{name: "unapproved, linked, pending-approval -> released",
 			phase: "pending-approval", issueNumber: &n, intakeApproved: false,
 			wantStatus: http.StatusNoContent, wantPhase: "unassigned"},
-		// Decision: the guard is provenance-based (issue_number set,
-		// intake_approved false, not closed), not phase-based, so a ticket
-		// stranded outside pending-approval by close/needs-attention/requeue
-		// recovers: it must succeed, not 409.
 		{name: "unapproved, linked, stranded in needs-attention -> recovered",
 			phase: "needs-attention", issueNumber: &n, intakeApproved: false,
 			wantStatus: http.StatusNoContent, wantPhase: "unassigned"},
@@ -43,10 +35,6 @@ func TestStartActionReleasesPendingApprovalTicket(t *testing.T) {
 		{name: "already approved mid-execution -> conflict, unchanged",
 			phase: "implement", issueNumber: &n, intakeApproved: true,
 			wantStatus: http.StatusConflict, wantPhase: "implement"},
-		// Decision: claimed AND unapproved must still 409: a guard checking
-		// only intake_approved made this state startable, moving the phase to
-		// unassigned with assigned_shem still set so a second shem could
-		// claim the same ticket.
 		{name: "claimed AND unapproved, mid-execution -> conflict, unchanged (double-claim guard)",
 			phase: "implement", issueNumber: &n, intakeApproved: false, assignedShem: &someShem,
 			wantStatus: http.StatusConflict, wantPhase: "implement"},
@@ -62,9 +50,6 @@ func TestStartActionReleasesPendingApprovalTicket(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			h, mux, cookie := setupActionTest(t)
 
-			// Decision: every case submits the matching hash so each
-			// exercises the guard it was written for rather than stopping at
-			// the reviewed-hash check.
 			ticket := db.Ticket{RepoRemote: "r", Branch: "b", Description: "d",
 				BodyHash: ghsync.HashDescription("d"),
 				Phase:    tt.phase, IssueNumber: tt.issueNumber, IntakeApproved: tt.intakeApproved,
@@ -93,9 +78,6 @@ func TestStartActionReleasesPendingApprovalTicket(t *testing.T) {
 	}
 }
 
-// Decision: an unlinked ticket 409s before reaching enqueueGitHubPhase, which
-// is covered by the not-linked case of
-// TestStartActionReleasesPendingApprovalTicket.
 func TestStartActionEnqueuesGitHubLabelWrite(t *testing.T) {
 	h, mux, cookie := setupActionTest(t)
 
@@ -126,10 +108,6 @@ func TestStartActionEnqueuesGitHubLabelWrite(t *testing.T) {
 	}
 }
 
-// Decision: guards a second door around the intake approval gate: requeue is
-// a generic unstick action, not a substitute for the human review start
-// performs; it must 409 on pending-approval and leave the database phase
-// untouched.
 func TestRequeueActionRejectsPendingApprovalTicket(t *testing.T) {
 	h, mux, cookie := setupActionTest(t)
 
@@ -148,9 +126,6 @@ func TestRequeueActionRejectsPendingApprovalTicket(t *testing.T) {
 	}
 }
 
-// Decision: needs-attention is a laundering door: pending-approval ->
-// needs-attention -> requeue -> unassigned would release a never-reviewed
-// ticket via two POSTs; it must 409 and leave the phase unchanged.
 func TestNeedsAttentionActionRejectsPendingApprovalTicket(t *testing.T) {
 	h, mux, cookie := setupActionTest(t)
 
@@ -169,8 +144,6 @@ func TestNeedsAttentionActionRejectsPendingApprovalTicket(t *testing.T) {
 	}
 }
 
-// Decision: a missing ticket is 404, not misreported as the 409 the
-// pending-approval guard returns on RowsAffected == 0.
 func TestNeedsAttentionAction_MissingTicketReturns404(t *testing.T) {
 	_, mux, cookie := setupActionTest(t)
 

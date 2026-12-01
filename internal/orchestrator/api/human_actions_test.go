@@ -544,10 +544,6 @@ func TestActionRequestChanges_FromReadyForReview_NoAssignedShem_Conflict(t *test
 	}
 }
 
-// Decision: a ticket already moved to revising (e.g. a second request-changes
-// before the UI reloaded) does not re-enter the ready-for-review branch; it
-// falls to the approval-lookup branch, which 404s, leaving the phase
-// unchanged.
 func TestActionRequestChanges_AlreadyRevising_FallsThroughTo404(t *testing.T) {
 	h, mux, cookie := setupActionTest(t)
 

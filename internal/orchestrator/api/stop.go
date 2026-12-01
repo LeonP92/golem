@@ -11,9 +11,6 @@ import (
 	"gorm.io/gorm"
 )
 
-// Decision: PhaseStopped is a ticket a human has interrupted. Nothing automatic moves
-// it: not the claim poll, not resume after a shem restart, not the
-// pull-request monitor. Only a person starting it again.
 const PhaseStopped = "stopped"
 
 var (
@@ -21,12 +18,6 @@ var (
 	errNotStopped   = errors.New("ticket is not stopped")
 )
 
-// Decision: the phase is recorded before overwriting because
-// put-it-back-where-it-was is the only resume rule that does not guess. The
-// cancel push is best effort but the STOP is not: every automatic path
-// excludes stopped, so a shem that never gets the message finds the ticket
-// unclaimable, unresumable and unrevisable; a shem mid-run finishes its phase
-// and cannot advance.
 func (h *Handlers) actionStop(w http.ResponseWriter, r *http.Request, id string) {
 	var ticket db.Ticket
 	if err := h.DB.First(&ticket, "id = ?", id).Error; err != nil {
@@ -37,10 +28,6 @@ func (h *Handlers) actionStop(w http.ResponseWriter, r *http.Request, id string)
 	txErr := h.DB.Transaction(func(tx *gorm.DB) error {
 		result := tx.Model(&db.Ticket{}).
 			Where("id = ? AND phase NOT IN ?", id,
-				// Decision: pending-approval is excluded: nothing is running,
-				// and approval is the ONLY way out of that phase; a stop
-				// would be a second exit that hides the ticket from the
-				// approval queue.
 				[]string{PhaseStopped, "closed", "pending-approval"}).
 			Updates(map[string]any{
 				"phase":                 PhaseStopped,
@@ -76,9 +63,6 @@ func (h *Handlers) actionStop(w http.ResponseWriter, r *http.Request, id string)
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// Decision: actionResume puts a stopped ticket back into the phase it was interrupted
-// in. Only valid from stopped: anywhere else this would be a way to rewrite
-// a running ticket's phase from the UI.
 func (h *Handlers) actionResume(w http.ResponseWriter, r *http.Request, id string) {
 	var ticket db.Ticket
 	if err := h.DB.First(&ticket, "id = ?", id).Error; err != nil {
@@ -87,9 +71,6 @@ func (h *Handlers) actionResume(w http.ResponseWriter, r *http.Request, id strin
 	}
 	back := ticket.StoppedFromPhase
 	if back == "" {
-		// Decision: Stopped before this column existed, or written by something that
-		// did not record it. Unassigned is the one phase that is always
-		// safe to re-enter: it is where a ticket waits to be claimed.
 		back = "unassigned"
 	}
 
@@ -117,10 +98,6 @@ func (h *Handlers) actionResume(w http.ResponseWriter, r *http.Request, id strin
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// Decision: appendLogTx writes a log entry inside an existing transaction. The
-// Handlers.appendLog method cannot be used here: it writes through h.DB, so
-// the entry would land outside the transaction and survive a rollback,
-// leaving the ticket claiming something that did not happen.
 func appendLogTx(tx *gorm.DB, ticketID, entryType, fromRole, toRole, message string) error {
 	var maxSeq struct{ Max *uint }
 	tx.Model(&db.LogEntry{}).Select("MAX(sequence_num) as max").

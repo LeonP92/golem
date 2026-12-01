@@ -118,8 +118,6 @@ func TestSetModelsRequiresCSRFAndPermission(t *testing.T) {
 
 	t.Run("without PermTicketManage", func(t *testing.T) {
 		h, mux, _, ticket := setModelsFixture(t)
-		// Decision: rolePermissions denies by default, so a role absent from it has no
-		// permissions at all.
 		_, viewerCookie := seedSessionUser(t, h.DB, "viewer", "no-such-role")
 		w := postModelAction(t, mux, viewerCookie, ticket.ID, url.Values{
 			"action": {"set-models"}, "model_backend": {"claude-code"}, "model_brainstorm": {"opus"},
@@ -457,8 +455,6 @@ func TestATierOnlySubmissionBindsNoBackend(t *testing.T) {
 	})
 }
 
-// Decision: A revision runs on the assigned shem, so its model is checked against that
-// shem's own catalog, not the fleet's.
 func TestRequestChangesChecksTheAssignedShemsCatalog(t *testing.T) {
 	h, mux, cookie := setupActionTest(t)
 	seedShemWithCatalog(t, h.DB, "node-a", "key1", "claude-code", modelCatalog("haiku"))
@@ -491,8 +487,6 @@ func TestRequestChangesChecksTheAssignedShemsCatalog(t *testing.T) {
 	}
 }
 
-// Decision: A stored size the assigned shem lacks does not block choosing a revision
-// model it has.
 func TestRequestChangesKeepsAStoredSizeTheShemLacks(t *testing.T) {
 	h, mux, cookie := setupActionTest(t)
 	seedShemWithCatalog(t, h.DB, "node-a", "key1", "claude-code", modelCatalog("haiku"))
@@ -515,8 +509,6 @@ func TestRequestChangesKeepsAStoredSizeTheShemLacks(t *testing.T) {
 	}
 }
 
-// Decision: A reaped ticket's shem is still running it on the old models, so new
-// selections end the reaped record: the next claim runs the new ones.
 func TestSetModelsEndsTheReapedRecord(t *testing.T) {
 	h, mux, cookie, ticket := setModelsFixture(t)
 	var shem db.Shem

@@ -50,10 +50,6 @@ func seedEpicPRTicket(t *testing.T, gdb *gorm.DB, autoMerge bool) *db.Epic {
 	return e
 }
 
-// Decision: Epic children carry no pull requests in the current flow — the shem
-// that did the work merges into the run's target ref directly — so the
-// monitor leaves every child alone, even one that still has a pr_number
-// from before: no receipt, no bounce, no close.
 func TestMonitorPRs_SkipsEpicChildren(t *testing.T) {
 	gdb, _ := db.Open(":memory:")
 	e := seedEpicPRTicket(t, gdb, true)
@@ -73,8 +69,6 @@ func TestMonitorPRs_SkipsEpicChildren(t *testing.T) {
 	}
 }
 
-// Decision: A paused run's child is left alone: dispatching a fix would strand it in
-// revising, because revise claims are refused until the run resumes.
 func TestMonitorPRs_PausedEpicChildIsNotDispatched(t *testing.T) {
 	gdb, _ := db.Open(":memory:")
 	e := seedEpicPRTicket(t, gdb, false)

@@ -2,8 +2,6 @@ package cli
 
 import "strings"
 
-// Decision: reviewerVerdictContract is appended to every reviewer invocation, so an
-// old or customized reviewer.md still yields a parseable verdict.
 const reviewerVerdictContract = `
 
 ## Output contract

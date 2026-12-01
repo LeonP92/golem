@@ -22,9 +22,6 @@ import (
 	"github.com/leonp92/golem/internal/ticket"
 )
 
-// Decision: failures are reported on the ticket and swallowed: the lane
-// simply waits for a verdict; returns the verdict recorded (empty when none)
-// since the epic merge lane keys off it.
 func (e *GolemExecutor) runTesterStage(ctx context.Context, c *client.Client,
 	claim *client.ClaimResponse, repoPath, worktree, ticketDir string) string {
 
@@ -64,21 +61,17 @@ func (e *GolemExecutor) runTesterStage(ctx context.Context, c *client.Client,
 
 	v, found := tester.ParseVerdict(buf.String())
 	if !found {
-		// Decision: No readable verdict is not a pass: record nothing, and the lane
-		// stays blocked. The ticket log says why.
 		postStatus(c, claim.TicketID, "Tester stage produced no readable verdict; auto-merge stays blocked")
 		return ""
 	}
-	// Decision: The posted head is the one measured, never the agent's claim; a
-	// mismatch or a head that moved during the run is not a pass.
+	// Decision: the posted head is the one measured, never the agent's claim;
+	// a mismatched or moved head is not a pass.
 	verdict := strings.ToLower(v.Verdict)
 	if after, _ := worktreeHead(ctx, worktree); v.HeadSHA != head || after != head {
 		postStatus(c, claim.TicketID, fmt.Sprintf("Tester reported head %s, candidate is %s (now %s); recording as inconclusive",
 			shortSHA(v.HeadSHA), shortSHA(head), shortSHA(after)))
 		verdict = "inconclusive"
 	}
-	// Decision: Epic children report to their run (the lane consumes the verdict);
-	// a standalone ticket records the same structured verdict on itself.
 	if claim.Epic != nil {
 		err = c.PostEpicVerdict(claim.Epic.EpicID, client.EpicVerdictPayload{
 			EpicNodeKey: claim.Epic.NodeKey,
@@ -108,8 +101,6 @@ func (e *GolemExecutor) runTesterStage(ctx context.Context, c *client.Client,
 	return verdict
 }
 
-// Decision: Supply the source as data: a tester that cannot run tools still needs the
-// exact comparison base and the complete candidate diff to judge correctness.
 func buildTesterPrompt(ctx context.Context, role string, claim *client.ClaimResponse, worktree, ticketDir, head string) (string, error) {
 	state, err := ticket.Load(ticketDir)
 	if err != nil {
@@ -125,16 +116,12 @@ func buildTesterPrompt(ctx context.Context, role string, claim *client.ClaimResp
 		return "", fmt.Errorf("reading candidate diff: %w", err)
 	}
 	evidence := fmt.Sprintf("Repository: %s\nHead SHA under test: %s\nBase SHA: %s\n\nAcceptance criteria:\n%s\n", claim.RepoRemote, head, state.BranchBaseSHA, claim.Description)
-	// Decision: Acceptance commands are plan-node data; a standalone ticket has no
-	// plan; its exact-head gate evidence is supplied below.
 	var acceptanceCommands []string
 	if claim.Epic != nil {
 		acceptanceCommands = claim.Epic.AcceptanceCommands
 	}
 	evidence += acceptanceEvidence(ctx, worktree, acceptanceCommands)
 	if claim.Epic == nil {
-		// Decision: Standalone tickets have repository gates rather than plan commands.
-		// Reuse the most recent result for this head, never a stale candidate.
 		entries, err := blog.ReadAll(filepath.Join(ticketDir, "log.jsonl"))
 		if err != nil {
 			return "", fmt.Errorf("reading verification evidence: %w", err)
@@ -156,8 +143,6 @@ func buildTesterPrompt(ctx context.Context, role string, claim *client.ClaimResp
 	}), nil
 }
 
-// Decision: loadRole reads the repo's role prompt. A repo initialized before the role
-// existed has no file; the embedded default is the text the unpack would write.
 func loadRole(repoPath, name string) ([]byte, error) {
 	if role, err := os.ReadFile(filepath.Join(repoPath, ".golem", "roles", name+".md")); err == nil {
 		return role, nil
@@ -183,9 +168,6 @@ func (r acceptanceResult) failed() bool { return r.Exit != 0 }
 
 const acceptanceTimeout = 10 * time.Minute
 
-// Decision: runs each command in the tester sandbox (no secrets, no network
-// where the host can isolate it); the output is redacted since it is posted
-// to the ticket log and read by models.
 func runAcceptance(ctx context.Context, worktree string, cmds []string, timeout time.Duration) []acceptanceResult {
 	results := make([]acceptanceResult, len(cmds))
 	for i, c := range cmds {
@@ -209,8 +191,6 @@ func renderAcceptance(results []acceptanceResult) string {
 	return b.String()
 }
 
-// Decision: acceptanceEvidence renders the node's acceptance commands, run in the
-// tester sandbox, for the tester, which cannot execute anything itself.
 func acceptanceEvidence(ctx context.Context, worktree string, cmds []string) string {
 	if len(cmds) == 0 {
 		return "\n## Acceptance results\n\n(no acceptance commands)\n"
@@ -219,9 +199,6 @@ func acceptanceEvidence(ctx context.Context, worktree string, cmds []string) str
 		renderAcceptance(runAcceptance(ctx, worktree, cmds, acceptanceTimeout))
 }
 
-// Decision: testerDiffBase is where the candidate diff starts: the merge-base with the
-// live base branch, so siblings merged since the pin do not appear as this
-// candidate's work. The pinned SHA stays the verdict's base and the fallback.
 func testerDiffBase(ctx context.Context, worktree, baseBranch, head, pinned string) string {
 	if baseBranch == "" {
 		return pinned

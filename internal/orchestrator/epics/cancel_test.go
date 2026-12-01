@@ -66,8 +66,6 @@ func TestCancelRunningEpic(t *testing.T) {
 	}
 }
 
-// Decision: A repeated cancel succeeds without touching anything: the first reason,
-// actor and time stand, and no child is handed to the hook again.
 func TestCancelIsIdempotent(t *testing.T) {
 	e, gdb := runningEpic(t)
 	var seen []string
@@ -110,8 +108,6 @@ func TestCancelFromEveryOpenState(t *testing.T) {
 	}
 }
 
-// Decision: A plan job still queued or running is failed with the cancel, so no shem
-// picks it up and a running one cannot land a draft afterwards.
 func TestCancelFailsActivePlanJob(t *testing.T) {
 	gdb, _ := db.Open(":memory:")
 	e := createEpic(t, gdb)
@@ -139,8 +135,6 @@ func TestCancelFailsActivePlanJob(t *testing.T) {
 	}
 }
 
-// Decision: A hook failure rolls the whole cancel back: the run is not left cancelled
-// with children still open.
 func TestCancelRollsBackOnHookError(t *testing.T) {
 	e, gdb := runningEpic(t)
 	boom := errors.New("boom")
@@ -166,9 +160,6 @@ func TestCancelReportsChanged(t *testing.T) {
 	}
 }
 
-// Decision: Start and AddRevision read the state after taking the run's row lock, so
-// anything that reaches them after a cancel's update, even inside the same
-// transaction, sees cancelled and creates or reopens nothing.
 func TestStartAndRevisionRefuseDuringCancel(t *testing.T) {
 	e, gdb := runningEpic(t)
 	_, err := Cancel(gdb, e.ID, "", "leon", func(tx *gorm.DB, child db.Ticket) error {
@@ -190,8 +181,6 @@ func TestStartAndRevisionRefuseDuringCancel(t *testing.T) {
 	}
 }
 
-// Decision: A shem finishing its plan session after the job was read but before its
-// result is written cannot turn the cancel's failed job back into done.
 func TestCompletePlanJobCannotOverwriteCancel(t *testing.T) {
 	gdb, _ := db.Open(":memory:")
 	e := createEpic(t, gdb)

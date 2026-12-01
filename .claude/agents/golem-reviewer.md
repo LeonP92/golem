@@ -45,6 +45,8 @@ actually is one.
 ## Comments
 
 A new comment that does not start with `Decision:` is a defect, whatever it
-says. A `Decision:` comment that excuses a shortcut, workaround or TODO is a
-defect too: the shortcut has to be fixed or filed as an issue instead. If the
-repository has a comment lint and it fails, the review fails.
+says. So is a `Decision:` comment that is not a major architecture decision
+(security, data integrity, concurrency, protocol, or a consequential external
+quirk), or that excuses a shortcut, workaround or TODO: delete it, or fix the
+shortcut or file an issue. The comment lint accepts any `Decision:` block, so
+you are the check on minor ones. If the lint fails, the review fails.

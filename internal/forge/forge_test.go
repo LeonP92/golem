@@ -45,8 +45,6 @@ func (l *lab) seed(branches ...string) map[string]string {
 	l.t.Helper()
 	work := filepath.Join(l.t.TempDir(), "work")
 	l.git("", "init", work)
-	// Decision: Reusing the lab must reuse its base, not recreate a commit whose
-	// timestamp may differ when a test crosses a wall-clock second.
 	if l.git(work, "ls-remote", l.remote, "refs/heads/main") != "" {
 		l.git(work, "fetch", "-q", l.remote, "refs/heads/main")
 		l.git(work, "checkout", "-q", "-b", "main", "FETCH_HEAD")
@@ -170,8 +168,6 @@ func testConcurrentMerges(t *testing.T, sharedMirror bool) {
 	heads := l.seed(branches...)
 	l.git("", "-C", l.remote, "branch", "epic/abc", "main")
 
-	// Decision: No slot here: all four hit the same target at once. The mirror mutex
-	// and the push compare-and-swap must still land every one of them.
 	g := Git{}
 	var wg sync.WaitGroup
 	errs := make(chan error, len(branches))
@@ -207,9 +203,6 @@ func testConcurrentMerges(t *testing.T, sharedMirror bool) {
 	}
 }
 
-// Decision: The head the gate pinned is not the head the remote holds anymore: the
-// merge must refuse rather than integrate unreviewed commits. The caller
-// re-pins and re-runs the lane.
 func TestMergeMovedPin(t *testing.T) {
 	ctx := context.Background()
 	l := newLab(t)
@@ -246,8 +239,6 @@ func TestMergePushRejected(t *testing.T) {
 	}
 }
 
-// Decision: A crash can leave the mirror's worktree and scratch refs behind; the next
-// merge cleans them up and proceeds.
 func TestMergeCrashDebris(t *testing.T) {
 	ctx := context.Background()
 	l := newLab(t)
@@ -275,8 +266,6 @@ func TestMergeCrashDebris(t *testing.T) {
 	}
 }
 
-// Decision: Local repositories belong to the agent. Neither upload-pack hooks nor
-// receive hooks may run in the credential-holding shem process.
 func TestLocalTransportDoesNotRunAgentHooks(t *testing.T) {
 	for _, scheme := range []string{"", "file://"} {
 		t.Run(scheme, func(t *testing.T) {
@@ -305,8 +294,6 @@ func TestLocalTransportDoesNotRunAgentHooks(t *testing.T) {
 	}
 }
 
-// Decision: ls-remote must not discover configuration in the daemon's cwd. Otherwise
-// an agent-authored URL rewrite could execute a transport with credentials.
 func TestHeadDoesNotReadWorkingDirectoryConfig(t *testing.T) {
 	l := newLab(t)
 	evidence := filepath.Join(t.TempDir(), "transport-ran")
@@ -342,8 +329,6 @@ func TestLocalAlternateRefsDoesNotExecuteAgentConfig(t *testing.T) {
 	}
 }
 
-// Decision: The deployed shem integrates repositories owned by the unprivileged agent.
-// Same-UID fixtures miss Git's ownership checks.
 func TestLocalTransportAgentOwnedRepository(t *testing.T) {
 	if os.Geteuid() != 0 {
 		t.Skip("requires root to create a different-UID repository")

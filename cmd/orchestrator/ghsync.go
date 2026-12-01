@@ -7,10 +7,6 @@ type syncPlan struct {
 	log   string
 }
 
-// Decision: the token alone gates starting the worker, not the repo count:
-// the decision is made once at startup and ingestAll re-reads enabled repos
-// every pass, so a repo enabled later is picked up. With no token no worker
-// is built and Sync stays a nil interface (manualSync answers 503).
 func githubSyncPlan(tokenEnv, token string, enabledRepos int64) syncPlan {
 	if token == "" {
 		if enabledRepos == 0 {

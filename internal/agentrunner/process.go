@@ -16,27 +16,17 @@ import (
 func agentCmd(ctx context.Context, o Options, dir string, args ...string) *exec.Cmd {
 	cmd := exec.CommandContext(ctx, args[0], args[1:]...) //nolint:gosec // argv is adapter-built; the model id is validated
 	cmd.Dir = dir
-	// Decision: The prompt carries untrusted text, so the agent never gets golem's own
-	// environment.
 	cmd.Env = append(agentenv.Environ(), agentenv.FilterPairs(o.Env)...)
-	// Decision: An inherited PWD names golem's cwd, not dir, and opencode trusts it
-	// over getcwd. Appended last so it wins.
 	if dir != "" {
 		if abs, err := filepath.Abs(dir); err == nil {
 			cmd.Env = append(cmd.Env, "PWD="+abs)
 		}
 	}
-	// Decision: Unprivileged where configured: as root the agent could read golem's
-	// secrets from /proc/1/environ.
 	agentenv.DropPrivileges(cmd)
-	// Decision: Bounds the wait for output pipes once the process ends, in case a child
-	// it spawned still holds them open.
 	cmd.WaitDelay = 5 * time.Second
 	return cmd
 }
 
-// Decision: runAgentCmd runs cmd. A process that exited 0 but left a child holding its
-// output open still succeeded.
 func runAgentCmd(cmd *exec.Cmd) error {
 	err := cmd.Run()
 	if errors.Is(err, exec.ErrWaitDelay) && cmd.ProcessState != nil && cmd.ProcessState.Success() {
@@ -45,8 +35,6 @@ func runAgentCmd(cmd *exec.Cmd) error {
 	return err
 }
 
-// Decision: the writer is flushed even when the run fails, so the tail of the
-// output is kept.
 func runCleaned(cmd *exec.Cmd, prompt string, out io.Writer) error {
 	cmd.Stdin = strings.NewReader(evidence.Clean(prompt))
 	safe := evidence.NewWriter(out)

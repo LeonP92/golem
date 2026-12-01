@@ -43,9 +43,6 @@ func TestObserverDispatchAppendsFindingFromRealCommit(t *testing.T) {
 	}
 }
 
-// Decision: A ticket is usually several commits. Reviewing only `git show <head>` let
-// every commit but the last reach ready-for-review unseen, so --base widens
-// the review to the whole branch.
 func TestObserverDispatchWithBaseReviewsEveryCommitOnTheBranch(t *testing.T) {
 	repo, worktree, ticketID := setUpTicketForStepTest(t)
 	os.WriteFile(filepath.Join(repo, ".golem", "config.yaml"), []byte("backend: claude-code\n"), 0o644)
@@ -79,8 +76,6 @@ func TestObserverDispatchWithBaseReviewsEveryCommitOnTheBranch(t *testing.T) {
 	}
 }
 
-// Decision: A base the checkout does not have (a stacked ticket's parent branch that was
-// never fetched) must not cost the ticket its review: fall back to the commit.
 func TestObserverDispatchFallsBackToTheCommitWhenTheBaseIsUnknown(t *testing.T) {
 	repo, worktree, ticketID := setUpTicketForStepTest(t)
 	os.WriteFile(filepath.Join(repo, ".golem", "config.yaml"), []byte("backend: claude-code\n"), 0o644)
@@ -103,8 +98,6 @@ func TestObserverDispatchFallsBackToTheCommitWhenTheBaseIsUnknown(t *testing.T) 
 	}
 }
 
-// Decision: A phase that made no commits leaves nothing to review, and a model asked to
-// review nothing can still invent a finding that then sits in the log.
 func TestObserverDispatchSkipsAnEmptyDiff(t *testing.T) {
 	repo, worktree, ticketID := setUpTicketForStepTest(t)
 	os.WriteFile(filepath.Join(repo, ".golem", "config.yaml"), []byte("backend: claude-code\n"), 0o644)

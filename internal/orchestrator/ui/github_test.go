@@ -46,10 +46,6 @@ func getWithSession(t *testing.T, mux *http.ServeMux, cookie *http.Cookie, path 
 	return w
 }
 
-// Decision: TestGitHubSettingsPage_EscapesUserSuppliedValues guards RISK AREA 3:
-// Label is user-supplied and LastError carries raw GitHub API error text, so
-// both must go through html/template's normal escaping — never
-// template.HTML — or a crafted label/error becomes stored XSS on this page.
 func TestGitHubSettingsPage_EscapesUserSuppliedValues(t *testing.T) {
 	gdb, err := db.Open(":memory:")
 	if err != nil {
@@ -138,10 +134,6 @@ func TestGitHubSettingsPage_RequiresSession(t *testing.T) {
 	}
 }
 
-// Decision: TestGitHubSettingsPage_PlaceholderRepoHasNoSyncButton guards RISK AREA 4:
-// a repo a shem has registered but that has no db.GitHubRepo settings row
-// yet must not render a "Sync now" button wired to id 0 — that endpoint
-// 404s, and would leave the button stuck disabled.
 func TestGitHubSettingsPage_PlaceholderRepoHasNoSyncButton(t *testing.T) {
 	gdb, err := db.Open(":memory:")
 	if err != nil {
@@ -302,11 +294,6 @@ func TestTicketDetailShowsIssueLinkAndReadOnlyTitle(t *testing.T) {
 	}
 }
 
-// Decision: Description comes from a GitHub issue body anyone who can open or
-// label an issue controls; layout.html's renderMarkdown re-parses every
-// .md-content element's textContent with marked.js (no sanitizer) and assigns
-// innerHTML, which executes any markup regardless of Go template escaping, so
-// Description must be escaped plain text and never carry md-content.
 func TestTicketDetailDescriptionIsEscapedPlainText(t *testing.T) {
 	gdb, err := db.Open(":memory:")
 	if err != nil {
@@ -342,9 +329,6 @@ func TestTicketDetailDescriptionIsEscapedPlainText(t *testing.T) {
 		t.Fatal("expected Description to appear HTML-escaped")
 	}
 
-	// Decision: the escaped payload must not sit inside an element carrying
-	// md-content, which triggers the client-side re-parse that would undo the
-	// escaping.
 	tagStart := strings.LastIndex(body[:payloadIdx], "<")
 	if tagStart == -1 {
 		t.Fatal("could not locate the element wrapping Description")
@@ -361,9 +345,6 @@ func TestTicketDetailDescriptionIsEscapedPlainText(t *testing.T) {
 	}
 }
 
-// Decision: TestTicketDetailNonLinkedTicketUnchanged guards against regressing the
-// non-GitHub-linked ticket rendering path: it must show no GitHub
-// provenance note, since .Ticket.IssueNumber is nil.
 func TestTicketDetailNonLinkedTicketUnchanged(t *testing.T) {
 	gdb, err := db.Open(":memory:")
 	if err != nil {
@@ -391,10 +372,6 @@ func TestTicketDetailNonLinkedTicketUnchanged(t *testing.T) {
 	}
 }
 
-// Decision: guards the intake approval gate's UI surface: a pending-approval,
-// GitHub-linked ticket must offer the Approve & Start control posting
-// action=start, and no other phase must offer it, including unassigned, which
-// is what a released pending-approval ticket becomes.
 func TestTicketDetailOffersStartControlOnlyForPendingApproval(t *testing.T) {
 	someShem := uint(7)
 	tests := []struct {
@@ -408,15 +385,10 @@ func TestTicketDetailOffersStartControlOnlyForPendingApproval(t *testing.T) {
 			phase: "pending-approval", intakeApproved: false, wantStart: true},
 		{name: "unassigned, approved (properly released, awaiting claim): does not offer it",
 			phase: "unassigned", intakeApproved: true, wantStart: false},
-		// Decision: the card renders on provenance and approval state, not
-		// phase, so a ticket stranded outside pending-approval while
-		// unapproved still offers the recovery control.
 		{name: "unassigned, unapproved (stranded, recovery state): offers it",
 			phase: "unassigned", intakeApproved: false, wantStart: true},
 		{name: "implement, approved (actively running): does not offer it",
 			phase: "implement", intakeApproved: true, wantStart: false},
-		// Decision: a claimed-but-unapproved ticket must not offer start:
-		// starting it would double-claim it, same as actionStart's guard.
 		{name: "implement, unapproved, claimed: does not offer it (double-claim guard)",
 			phase: "implement", intakeApproved: false, assignedShem: &someShem, wantStart: false},
 		{name: "closed, unapproved: does not offer it even though unapproved",
@@ -458,11 +430,6 @@ func TestTicketDetailOffersStartControlOnlyForPendingApproval(t *testing.T) {
 	}
 }
 
-// Decision: the generic Re-queue control is a second unlabeled door that
-// would release a pending-approval ticket without the human review Approve &
-// Start performs, so it is hidden for that phase; Close stays (closing an
-// unwanted ingested ticket is legitimate), and re-queue still shows where
-// valid so suppression cannot regress into hiding it everywhere.
 func TestTicketDetailSuppressesRequeueOnlyForPendingApproval(t *testing.T) {
 	tests := []struct {
 		name        string
@@ -542,11 +509,6 @@ func TestTicketDetailOffersCurrentStepRetryOnlyWithCheckpoint(t *testing.T) {
 	}
 }
 
-// Decision: TestDashboardShowsIssueBadgeForLinkedTicket guards the ticket_row partial:
-// its dot context is ui.TicketRow (with a nested .Ticket), so the badge must
-// reference .Ticket.IssueNumber/.Ticket.IssueURL, not a bare .IssueNumber —
-// the latter would fail template execution for every ticket on the
-// dashboard, not just the linked one.
 func TestDashboardShowsIssueBadgeForLinkedTicket(t *testing.T) {
 	gdb, err := db.Open(":memory:")
 	if err != nil {

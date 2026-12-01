@@ -13,26 +13,15 @@ import (
 )
 
 type Server struct {
-	DB           *gorm.DB
-	Hub          *ws.Hub
-	Broker       *sse.Broker
-	SecureCookie bool
-	BaseURL      string
-	// Decision: nil when GitHub sync is not running; set from main.go only
-	// when the worker actually started, so a nil *ghsync.Worker is never
-	// boxed into this interface; api.Handlers responds 503 then rather than
-	// panicking.
+	DB                 *gorm.DB
+	Hub                *ws.Hub
+	Broker             *sse.Broker
+	SecureCookie       bool
+	BaseURL            string
 	Sync               api.SyncTrigger
 	ManualSyncCooldown time.Duration
-	// Decision: CSPMode controls the Content-Security-Policy header: "enforce"
-	// (default), "report-only", or "off". Set from config.CSPConfig.Mode in
-	// cmd/orchestrator/main.go, which validates it; an unset or otherwise
-	// unrecognized value is treated as "enforce" by CSPMiddleware.
-	CSPMode string
-	// Decision: GitHubTokenEnv is the name of the environment variable the GitHub token
-	// is read from, passed through to the handlers so a refusal can name the
-	// variable this deployment actually uses.
-	GitHubTokenEnv string
+	CSPMode            string
+	GitHubTokenEnv     string
 
 	Wait api.WaitPolicy
 
@@ -76,13 +65,6 @@ func (s *Server) Routes() http.Handler {
 		w.Write([]byte("ok")) //nolint:errcheck
 	})
 
-	// Decision: inline scripts are allowed by hash, computed from
-	// ui.TemplateFS(), the same embedded bytes the renderer parses, so the
-	// policy stays in sync as templates change and matches what is served (a
-	// disk path would be wrong, and is absent from a binary-only image). If
-	// the hashes cannot be computed, do not ship a policy that silently
-	// blocks every inline script: log loudly and disable the header
-	// regardless of the configured mode.
 	mode := s.CSPMode
 	var policy string
 	hashes, err := InlineScriptHashes(ui.TemplateFS())

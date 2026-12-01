@@ -9,9 +9,6 @@ import (
 	"github.com/leonp92/golem/internal/shem/client"
 )
 
-// Decision: postLog sends one log entry to the orchestrator and prints its message
-// locally. Errors posting to the orchestrator are logged and ignored —
-// best-effort.
 func postLog(c *client.Client, ticketID string, p client.LogPayload) {
 	log.Printf("executor [%s]: %s", ticketID[:8], p.Message)
 	if p.FromRole == "" {
@@ -43,9 +40,6 @@ func postPhaseStart(c *client.Client, ticketID, backend, model, phase string) {
 	})
 }
 
-// Decision: sanitizeModel returns model, or "" with a WARNING if it isn't a safe
-// argv token: a bad value degrades to the vendor default rather than
-// failing the ticket.
 func sanitizeModel(c *client.Client, ticketID, model string) string {
 	if model == "" || models.ValidModelID(model) {
 		return model

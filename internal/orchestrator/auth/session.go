@@ -46,9 +46,6 @@ func CreateSession(gdb *gorm.DB, w http.ResponseWriter, userID uint, secure bool
 	return nil
 }
 
-// Decision: also stores the session's CSRF token in the context, where
-// RequireCSRF and the templates read it; doing it here means a GET that only
-// renders the token gets one without the enforcing middleware.
 func RequireSession(gdb *gorm.DB) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

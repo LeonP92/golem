@@ -496,9 +496,6 @@ func TestCreateTicket_ComputesBranchFromTitle(t *testing.T) {
 	}
 }
 
-// Decision: TestSessionRoutes_UnknownRoleForbidden covers a row whose role is neither of
-// the known ones (hand-edited, or written before the Role column existed and
-// not yet bootstrapped): it must be refused, not admitted.
 func TestSessionRoutes_UnknownRoleForbidden(t *testing.T) {
 	h, mux := setupTicketTest(t)
 	user, cookie := seedSessionUser(t, h.DB, "stranger", string(rbac.RoleDeveloper))
@@ -516,10 +513,6 @@ func TestSessionRoutes_UnknownRoleForbidden(t *testing.T) {
 	}
 }
 
-// Decision: pins the defence-in-depth clause: assigned_shem is only set by
-// ClaimTicket, which requires approval, so a claimed, checkpointed,
-// unapproved ticket should never arise; it is constructed directly to prove
-// the clause excludes it.
 func TestResumableTickets_ExcludesUnapprovedGitHubLinkedTicket(t *testing.T) {
 	h, mux := setupTicketTest(t)
 	shem := seedShem(t, h, "resumable-shem", "resumablekey")
@@ -539,9 +532,6 @@ func TestResumableTickets_ExcludesUnapprovedGitHubLinkedTicket(t *testing.T) {
 	if err := h.DB.Create(&unapproved).Error; err != nil {
 		t.Fatalf("seed unapproved ticket: %v", err)
 	}
-	// Decision: a REAL approval, as actionStart leaves it: intake_approved
-	// set and approved_body_hash stamped from the description; empty hashes
-	// are the migrated shape the predicate refuses.
 	approvedDesc := "d"
 	approved := db.Ticket{
 		RepoRemote:       "https://github.com/org/repo",
@@ -584,12 +574,6 @@ func TestResumableTickets_ExcludesUnapprovedGitHubLinkedTicket(t *testing.T) {
 	}
 }
 
-// Decision: resumableTickets used to require a checkpoint, written when a
-// phase COMPLETES, so a shem that restarted during the first phase owned a
-// ticket nothing could reach (it sat in brainstorm for 1.8h). Resuming
-// without a checkpoint is well defined: RunTicket's CheckpointPhase == nil
-// branch starts the phase over, so the ticket must come back with a nil
-// checkpoint.
 func TestResumableTickets_IncludesAssignedTicketWithNoCheckpoint(t *testing.T) {
 	h, mux := setupTicketTest(t)
 	shem := seedShem(t, h, "nocheckpoint-shem", "nocheckpointkey")
@@ -604,9 +588,6 @@ func TestResumableTickets_IncludesAssignedTicketWithNoCheckpoint(t *testing.T) {
 	if err := h.DB.Create(&fresh).Error; err != nil {
 		t.Fatalf("seed fresh ticket: %v", err)
 	}
-	// Decision: needs-attention must stay excluded: dropping the checkpoint
-	// requirement widens the predicate, and needs-attention tickets reach it
-	// without a checkpoint; without this case the restart loop would return.
 	attention := db.Ticket{
 		RepoRemote:   "https://github.com/org/repo",
 		Branch:       "ticket/attention",
@@ -617,8 +598,6 @@ func TestResumableTickets_IncludesAssignedTicketWithNoCheckpoint(t *testing.T) {
 	if err := h.DB.Create(&attention).Error; err != nil {
 		t.Fatalf("seed needs-attention ticket: %v", err)
 	}
-	// Decision: The approval gate must still hold for a checkpointless ticket: dropping
-	// one clause of a conjunction is the classic way to weaken another.
 	n := 5
 	unapproved := db.Ticket{
 		RepoRemote:     "https://github.com/org/repo",

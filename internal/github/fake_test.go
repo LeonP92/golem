@@ -36,9 +36,6 @@ func TestFakeBehaviour(t *testing.T) {
 		t.Error("AddLabel did not stick")
 	}
 
-	// Decision: AddLabel must be idempotent: adding a label the issue already carries
-	// does not duplicate it. The real client is naturally idempotent here
-	// (GitHub's add-labels endpoint is a set union); the fake must match.
 	if err := f.AddLabel(ctx, "o", "r", 7, "golem:plan"); err != nil {
 		t.Fatalf("AddLabel (repeat): %v", err)
 	}
@@ -80,10 +77,6 @@ func TestFakeBehaviour(t *testing.T) {
 	}
 }
 
-// Decision: the sync cursor advances since to max(updated_at) minus a
-// one-minute overlap and re-polls, relying on an issue updated exactly at the
-// cutoff still coming back; the filter is strict, so equal to since must be
-// included.
 func TestFakeListIssuesSinceCutoff(t *testing.T) {
 	ctx := context.Background()
 	f := github.NewFake()

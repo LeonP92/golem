@@ -33,7 +33,6 @@ func NewAgent(cfg *config.Config) (*Agent, func(), error) {
 		return nil, nil, err
 	}
 	cleanup := func() { _ = os.RemoveAll(dir) }
-	// Decision: The agent account runs the nested subcommands and has to read this.
 	if err := os.Chmod(dir, 0o755); err != nil {
 		cleanup()
 		return nil, nil, err
@@ -51,8 +50,6 @@ func (a *Agent) StageModel(st models.Stage) string {
 	return resolved[st]
 }
 
-// Decision: claimModel returns the model the claim resolved for st, or this shem's own
-// default when the claim carries no models (an older orchestrator).
 func (e *GolemExecutor) claimModel(c *client.Client, claim *client.ClaimResponse, st models.Stage) string {
 	if claim.Models == nil {
 		return sanitizeModel(c, claim.TicketID, e.Agent.StageModel(st))

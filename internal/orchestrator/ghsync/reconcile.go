@@ -8,15 +8,6 @@ import (
 	"github.com/leonp92/golem/internal/orchestrator/db"
 )
 
-// Decision: only diffable state is reconciled: the golem:<phase> label and
-// the issue's open/closed state. Comments and pull requests are one-shot
-// events belonging to the outbox alone; reconcile never creates them and
-// never writes the ticket row, so IntakeApproved, the hashes and Phase stay
-// as ingest and the API set them; a pending-approval ticket gets
-// golem:pending-approval but is never released. It is the only place a lost
-// trigger label is observable, and that is not a cancel signal. One ticket's
-// failure must not abandon the rest of the repo, so errors are logged and
-// swallowed per ticket.
 func (s *Syncer) ReconcileRepo(ctx context.Context, repo *db.GitHubRepo) error {
 	var tickets []db.Ticket
 	if err := s.DB.
@@ -42,26 +33,14 @@ func (s *Syncer) reconcileTicket(ctx context.Context, repo *db.GitHubRepo, ticke
 	}
 
 	if repo.Label != "" && !issue.HasLabel(repo.Label) {
-		// Decision: the trigger label is gone, so ingest's label-filtered
-		// query will never surface the issue again; reconcile is the only
-		// place that observes it. Deliberately not a cancel signal: log it
-		// and keep reconciling.
 		log.Printf("ghsync: issue #%d lost the %q trigger label; ticket %s continues",
 			number, repo.Label, ticket.ID)
 	}
 
 	if ticket.Phase == "closed" {
-		// Decision: closing only ever enqueues KindClose, never a
-		// golem:closed label, so reconcile mirrors that and touches only
-		// issue state.
 		if issue.State == "closed" {
 			return nil
 		}
-		// Decision: the issue is open and the ticket closed, almost always a
-		// human reopening; Golem has no reopen action, so reconcile undoes it
-		// every poll and logs it so the person has something to find.
-		// Honouring the reopen would need a product decision about what a
-		// reopened, closed ticket becomes.
 		log.Printf("ghsync: issue #%d is open but ticket %s is closed; re-closing it "+
 			"(Golem has no reopen action — close the ticket's GitHub issue from Golem, or "+
 			"open a new issue, rather than reopening this one)", number, ticket.ID)

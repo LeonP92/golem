@@ -11,9 +11,6 @@ import (
 	"github.com/leonp92/golem/internal/roles"
 )
 
-// Decision: golem init only unpacks roles into a repo with no .golem, so an
-// earlier-initialised repo needs the embedded default; a customised role
-// still wins.
 func TestPRDescriptionRoleIsShippedAndFallsBack(t *testing.T) {
 	t.Run("the role is in the shipped set", func(t *testing.T) {
 		found := false

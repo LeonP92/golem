@@ -7,9 +7,6 @@ import (
 	"github.com/leonp92/golem/internal/promptfence"
 )
 
-// Decision: angleMarkers is a representative valid set: replacements contain none of
-// the characters the markers are built from, and are longer than every
-// marker.
 var angleMarkers = []promptfence.Marker{
 	{Literal: "<data>", Replacement: "[literal data open delimiter quoted from untrusted content]"},
 	{Literal: "</data>", Replacement: "[literal data close delimiter quoted from untrusted content]"},
@@ -66,9 +63,6 @@ func TestEscape(t *testing.T) {
 	}
 }
 
-// Decision: TestEscape_RemovesEveryMarkerAndIsIdempotent is the property that actually
-// matters, exercised over adversarial inputs: after escaping, NO literal
-// marker remains anywhere, so a second pass has nothing left to do.
 func TestEscape_RemovesEveryMarkerAndIsIdempotent(t *testing.T) {
 	inputs := []string{
 		"plain text",
@@ -129,9 +123,6 @@ func TestValidateMarkers(t *testing.T) {
 			wantErr: true,
 		},
 		{
-			// Decision: The historical reconstitution bug, in general form: the
-			// replacement begins with a suffix of the marker, so unconsumed
-			// padding in front of it completes the marker again.
 			name: "replacement starts with a suffix of the marker",
 			markers: []promptfence.Marker{
 				{Literal: "<<<TICKET_DESCRIPTION", Replacement: "TICKET_DESCRIPTION quoted from the ticket body"},
@@ -146,8 +137,6 @@ func TestValidateMarkers(t *testing.T) {
 			wantErr: true,
 		},
 		{
-			// Decision: Cross-marker: safe against its own marker, unsafe against the
-			// other one in the same set.
 			name: "replacement ends with a prefix of a DIFFERENT marker in the set",
 			markers: []promptfence.Marker{
 				{Literal: "<data>", Replacement: "[quoted data delimiter] </"},
@@ -170,10 +159,6 @@ func TestValidateMarkers(t *testing.T) {
 	}
 }
 
-// Decision: TestValidateMarkers_RejectsWhatEscapeCannotHandle ties the two halves
-// together: for a set ValidateMarkers rejects, there is an input whose escaped
-// output still contains the marker. Without this, ValidateMarkers would be an
-// unmoored style rule rather than a statement about Escape.
 func TestValidateMarkers_RejectsWhatEscapeCannotHandle(t *testing.T) {
 	bad := []promptfence.Marker{
 		{Literal: "<<<TICKET_DESCRIPTION", Replacement: "TICKET_DESCRIPTION quoted from the ticket body"},

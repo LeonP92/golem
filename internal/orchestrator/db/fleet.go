@@ -19,8 +19,6 @@ type Fleet struct {
 
 func LoadFleet(gdb *gorm.DB) (Fleet, error) {
 	var shems []Shem
-	// Decision: name asc keeps the union deterministic. Offline rows count: a reported
-	// catalog describes a machine, not its liveness.
 	if err := gdb.Order("name asc").Find(&shems).Error; err != nil {
 		return Fleet{}, err
 	}

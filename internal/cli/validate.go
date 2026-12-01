@@ -23,13 +23,8 @@ var validationStages = map[string]string{
 	"plan": "plan.md",
 }
 
-// Decision: a spec or plan longer than this is itself a signal, and the cap
-// keeps one runaway document from blowing the context window.
 const maxArtifact = 60000
 
-// Decision: count from a baseline: a revised ticket carries the BLOCKERs of
-// earlier rounds, already addressed, and treating those as a fresh verdict
-// would wedge every ticket that ever had one.
 func blockersSince(entries []blog.Entry, n int) []blog.Entry {
 	if n < 0 || n > len(entries) {
 		return nil
@@ -43,11 +38,6 @@ func blockersSince(entries []blog.Entry, n int) []blog.Entry {
 	return out
 }
 
-// Decision: the only human gate is intake; everything after advances on this
-// check, so the exit code is the gate. The verdict channel is the ticket log,
-// not stdout: BLOCKER entries land where a reviewing human already looks, and
-// any BLOCKER raised during this run fails the stage. Exit codes: 0 advance,
-// 1 could not run, 2 validation failed.
 func TicketValidate(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("ticket validate", flag.ContinueOnError)
 	fs.SetOutput(stderr)
@@ -83,20 +73,14 @@ func TicketValidate(args []string, stdout, stderr io.Writer) int {
 
 	artifact, err := os.ReadFile(filepath.Join(ticketDir, artifactName)) //nolint:gosec
 	if err != nil {
-		// Decision: A missing artifact is a failed stage, not a broken command: the
-		// agent was asked to produce it and did not.
 		fmt.Fprintf(stderr, "%s stage produced no %s: %v\n", *stage, artifactName, err)
 		return 2
 	}
-	// Decision: A long artifact is cut to head and tail with the full text saved, and
-	// the validator is told so: approving text it never saw is not a verdict.
 	shown := (&boundctx.Set{Dir: filepath.Join(ticketDir, "context"), PerInput: maxArtifact}).Bound(artifactName, string(artifact))
 	if shown != string(artifact) {
 		shown += "\nUNSEEN: only the head and tail of this " + artifactName + " were provided. Emit a blocker for anything you cannot judge from them; read the file named above for the rest."
 	}
 
-	// Decision: Repository role file wins; fall back to the embedded default so a
-	// repository initialised before this role shipped still validates.
 	rolePrompt, err := os.ReadFile(filepath.Join(golemDir, "roles", "spec-adherence.md"))
 	if os.IsNotExist(err) {
 		rolePrompt, err = roles.Defaults.ReadFile("defaults/spec-adherence.md")
@@ -163,8 +147,6 @@ func TicketValidate(args []string, stdout, stderr io.Writer) int {
 	return 0
 }
 
-// Decision: deliberately explicit that the artifact is data: for a
-// GitHub-ingested ticket a stranger wrote the description it derives from.
 func validationInstruction(stage, ticketID, artifactName, artifact string) string {
 	return fmt.Sprintf(`## This run: validate the %s
 

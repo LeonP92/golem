@@ -22,8 +22,6 @@ func (h *Handlers) epicsList(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
-	// Decision: Cancelled runs are kept, never deleted, but stay out of the default
-	// view; the state filter shows them.
 	hidden := 0
 	if state == "" {
 		kept := list[:0]
@@ -231,8 +229,6 @@ func (h *Handlers) epicPlanGenerateSubmit(r *http.Request, id string) error {
 	return nil
 }
 
-// Decision: epicMergeFinalSubmit records the human final merge: the operator attests
-// the integration branch is on base and names the resulting head SHA.
 func (h *Handlers) epicMergeFinalSubmit(r *http.Request, id string) error {
 	return epics.CompleteFinal(h.DB, id, r.FormValue("sha"))
 }

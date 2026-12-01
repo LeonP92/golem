@@ -13,15 +13,8 @@ import (
 	"github.com/leonp92/golem/internal/roles"
 )
 
-// Decision: sourced from the agentrunner registry so registering an adapter
-// is the only step to make it initialisable.
 var supportedBackends = agentrunner.Names()
 
-// Decision: the github block emits repo and label (required) alongside write
-// (read by nothing). repo is empty, not a placeholder, so it fails fast with
-// "github.repo must be set" instead of a 404 from GitHub. write defaults to
-// true: a standalone init repo has no orchestrator; the shem flips it to
-// false for managed repos (see setGitHubWrite) so the two never race.
 const defaultConfigTemplate = `backend: %s
 gate:
   commands: []
@@ -48,7 +41,6 @@ github:
 
 const golemGitignore = "index/\ntickets/\n"
 
-// Decision: init requires an explicit --backend; there is no silent default.
 func Init(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("init", flag.ContinueOnError)
 	fs.SetOutput(stderr)

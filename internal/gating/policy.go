@@ -12,10 +12,8 @@ type Decision struct {
 	Reason  string
 }
 
-// Decision: This is substring matching, not a parser — a cheap heuristic, not a
-// real security boundary. "curl x |  sh" (two spaces) or an equivalent
-// respacing bypasses it. It raises the bar against casual/accidental
-// cases; it does not stop a determined adversarial prompt.
+// Decision: substring matching is a cheap heuristic guardrail, not a security
+// boundary.
 var obfuscationSubstrings = []string{
 	"| sh",
 	"|sh",
@@ -23,8 +21,6 @@ var obfuscationSubstrings = []string{
 	"base64 --decode",
 }
 
-// Decision: the enforcement point every adapter's PreToolUse-equivalent hook
-// calls; shell checks are guardrails, not isolation.
 func Evaluate(policy config.PolicyConfig, worktreePath, tool string, args []string) Decision {
 	joined := strings.Join(args, " ")
 
@@ -103,8 +99,8 @@ func hostAllowed(allowed []string, host string) bool {
 	return false
 }
 
-// Decision: resolveExisting follows symlinks on the deepest part of the path that exists, so a link inside the worktree that points outside cannot
-// carry a write out and a worktree reached through a link (macOS /var) still matches itself. A path that does not exist yet keeps its tail.
+// Decision: resolve symlinks on the deepest existing path so a link inside
+// the worktree cannot carry a write outside it.
 func resolveExisting(path string) string {
 	path = filepath.Clean(path)
 	tail := ""
@@ -121,8 +117,6 @@ func resolveExisting(path string) string {
 	}
 }
 
-// Decision: obfuscationVector returns the first obfuscation substring found outside quotes, including inside the script of a
-// `sh -c "<script>"`: a pipe inside a search pattern (`rg "a|shell"`) is data, not a pipe to a shell.
 func obfuscationVector(text string, depth int) string {
 	free := outsideQuotes(text)
 	for _, bad := range obfuscationSubstrings {

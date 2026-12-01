@@ -46,14 +46,11 @@ func ValidateSelections(catalogs map[string][]Catalog, backend string, raw map[s
 		return nil, "", err
 	}
 	if !concrete {
-		// Decision: Nothing here is vendor-specific, so leave the ticket claimable
-		// by any backend.
 		return sel, "", nil
 	}
 	return sel, backend, nil
 }
 
-// Decision: a claim needs a single shem with every selected id.
 func validateAny(cats []Catalog, sel Selections) error {
 	for _, c := range cats {
 		if c.ValidateSelections(sel) == nil {

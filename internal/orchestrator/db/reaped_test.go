@@ -19,11 +19,6 @@ func seedReaped(t *testing.T, gdb *gorm.DB) db.Ticket {
 	return tk
 }
 
-// Decision: a reaped record is only valid while the ticket sits in the pool
-// untouched; any other phase change must end it, or a later re-approval or
-// resume would let the shem still running the old work take the ticket back.
-// Clearing per call site missed two, so the model clears it on every phase
-// write.
 func TestTicket_PhaseChangeClearsTheReapedRecord(t *testing.T) {
 	gdb, err := db.Open(":memory:")
 	if err != nil {
@@ -43,8 +38,6 @@ func TestTicket_PhaseChangeClearsTheReapedRecord(t *testing.T) {
 	}
 }
 
-// Decision: Writes that do not touch phase (the issue sync refreshing title and body)
-// and the reaper's own write, which sets the record, must leave it intact.
 func TestTicket_ReapedRecordSurvivesOtherWrites(t *testing.T) {
 	gdb, err := db.Open(":memory:")
 	if err != nil {

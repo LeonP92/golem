@@ -21,8 +21,6 @@ func (h *Handlers) actionSetModels(w http.ResponseWriter, r *http.Request, id st
 		return
 	}
 	selJSON, _ := json.Marshal(sel)
-	// Decision: A reaped ticket's shem still runs the old models; ending the record
-	// stops it reclaiming, so the next claim runs these.
 	result := h.DB.Model(&db.Ticket{}).
 		Where("id = ? AND assigned_shem IS NULL AND phase != 'closed'", id).
 		Updates(map[string]any{"models": string(selJSON), "model_backend": bound,
@@ -52,8 +50,6 @@ func (h *Handlers) actionSetModels(w http.ResponseWriter, r *http.Request, id st
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// Decision: a non-nil pinned validates against that shem's own catalog only,
-// the one that will run the ticket.
 func (h *Handlers) selectionColumns(w http.ResponseWriter, t db.Ticket, raw map[string]string, backend string, merge bool, pinned *db.Shem) (map[string]any, bool) {
 	if len(raw) == 0 {
 		return nil, true
@@ -78,8 +74,6 @@ func (h *Handlers) selectionColumns(w http.ResponseWriter, t db.Ticket, raw map[
 			http.Error(w, fmt.Sprintf("ticket runs on shem %s (%s), not %s", pinned.Name, pinned.Backend, backend), http.StatusBadRequest)
 			return nil, false
 		}
-		// Decision: Only the submitted values must suit this shem: stored ones it lacks
-		// are already dropped when it resolves the ticket.
 		catalogs := map[string][]models.Catalog{pinned.Backend: {pinned.ModelCatalog()}}
 		_, bound, err := models.ValidateSelections(catalogs, pinned.Backend, raw)
 		if err != nil {

@@ -8,7 +8,6 @@ import (
 	"github.com/leonp92/golem/internal/shem/client"
 )
 
-// Decision: Exercise the real HTTP boundary: ownership alone cannot authorize a receipt.
 func TestIntegrationReceiptRequiresTestedLease(t *testing.T) {
 	remote := "https://example.com/org/repo"
 	s := newLaneStack(t, remote)

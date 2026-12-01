@@ -124,8 +124,6 @@ func TestIngestIsIdempotentAcrossOverlappingPolls(t *testing.T) {
 	s := ghsync.NewSyncer(gdb, f)
 	ctx := context.Background()
 	for i := 0; i < 3; i++ {
-		// Decision: Reset the cursor each pass to force the overlap the real cursor
-		// deliberately creates.
 		repo.LastIssueSync = nil
 		if err := s.IngestRepo(ctx, repo); err != nil {
 			t.Fatalf("IngestRepo pass %d: %v", i, err)
@@ -220,12 +218,6 @@ func TestIngestRecordsGitHubErrorAndReturnsIt(t *testing.T) {
 	}
 }
 
-// Decision: a page where the older issue's ticket write fails must not
-// advance the cursor, or that issue would be excluded from every future poll;
-// the failure must surface in repo.LastError. A SQLite trigger gives a
-// deterministic failure. The ETag half too: storing a fresh ETag on partial
-// failure makes GitHub answer 304 next poll, so the failed issue is never
-// seen again.
 func TestIngestPartialFailureDoesNotAdvanceCursor(t *testing.T) {
 	gdb, err := db.Open(":memory:")
 	if err != nil {
@@ -289,8 +281,6 @@ END;
 	}
 }
 
-// Decision: a 304 must create or modify no tickets, still update LastPolledAt
-// and clear LastError, and must NOT move the cursor.
 func TestIngestSkipsProcessingWhenNotModified(t *testing.T) {
 	gdb, err := db.Open(":memory:")
 	if err != nil {
@@ -308,8 +298,6 @@ func TestIngestSkipsProcessingWhenNotModified(t *testing.T) {
 
 	f := github.NewFake()
 	f.ETag = "match-me"
-	// Decision: An issue exists but must never be read: NotModified short-circuits
-	// before any issue is processed.
 	f.AddIssue(github.Issue{Number: 7, Title: "t", State: "open",
 		UpdatedAt: time.Now(), Labels: []string{"golem"}})
 
@@ -340,9 +328,6 @@ func TestIngestSkipsProcessingWhenNotModified(t *testing.T) {
 	}
 }
 
-// Decision: an externally-sourced ticket must never arrive claimable
-// (unassigned): it sits in pending-approval until a human releases it;
-// asserted by counting claimable rows.
 func TestIngestedTicketIsNotClaimable(t *testing.T) {
 	gdb, err := db.Open(":memory:")
 	if err != nil {

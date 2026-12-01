@@ -5,9 +5,6 @@ import (
 	"path/filepath"
 )
 
-// Decision: skips any file that already exists: once unpacked, role files are
-// owned by the target repo and golem init never overwrites a customized file
-// on re-run.
 func Unpack(golemDir string) ([]string, error) {
 	rolesDir := filepath.Join(golemDir, "roles")
 	if err := os.MkdirAll(rolesDir, 0o755); err != nil {

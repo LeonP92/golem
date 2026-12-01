@@ -95,10 +95,6 @@ func TestTicketNew_WithTicketID(t *testing.T) {
 	}
 }
 
-// Decision: proves the real flag.FlagSet honours the -- separator the shem
-// worker passes and the description survives byte-for-byte; without it a
-// description starting with a dash, or equal to --from-issue=7, was parsed as
-// a flag and the issue could never be worked.
 func TestTicketNew_DescriptionStartingWithDash(t *testing.T) {
 	tests := []struct {
 		name        string
@@ -131,8 +127,6 @@ func TestTicketNew_DescriptionStartingWithDash(t *testing.T) {
 			if s.Description != tc.description {
 				t.Errorf("Description = %q, want %q", s.Description, tc.description)
 			}
-			// Decision: The GitHub-fetch path must not have been taken: it would have
-			// replaced the description and stamped an issue number.
 			if s.IssueNumber != 0 {
 				t.Errorf("IssueNumber = %d, want 0 — the description was parsed as --from-issue",
 					s.IssueNumber)
@@ -141,8 +135,6 @@ func TestTicketNew_DescriptionStartingWithDash(t *testing.T) {
 	}
 }
 
-// Decision: A non-claude shem hands `ticket new` its own backend document, because
-// WorktreeSetup writes vendor-specific files.
 func TestTicketNewUsesTheBackendDocumentsAdapter(t *testing.T) {
 	repo := initRepoForCLI(t)
 	doc := writeBackendDoc(t, "backend:\n  adapter: claude-code\n")

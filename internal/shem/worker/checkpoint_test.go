@@ -50,8 +50,6 @@ func TestPostCheckpointWithRetry_ExhaustsRetries(t *testing.T) {
 	}
 }
 
-// Decision: Check the shared settings while the request is in flight: restoring them on
-// return still races with other tickets and changes their retry budgets.
 func TestPostCheckpointWithRetry_PreservesSharedRetryAttempts(t *testing.T) {
 	entered := make(chan struct{})
 	release := make(chan struct{})

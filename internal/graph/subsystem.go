@@ -23,8 +23,6 @@ func meaningfulSegments(modulePath string) []string {
 	if modulePath == "" || modulePath == "." {
 		return nil
 	}
-	// Decision: normalise both separators: filepath.ToSlash is a no-op on
-	// Unix, so a Windows-style path arrived as one long segment.
 	normalized := strings.ReplaceAll(filepath.ToSlash(modulePath), "\\", "/")
 	raw := strings.Split(normalized, "/")
 	out := make([]string, 0, len(raw))

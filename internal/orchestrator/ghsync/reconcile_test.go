@@ -22,11 +22,6 @@ func seedTicketOnly(t *testing.T, gdb *gorm.DB, phase string) {
 	}
 }
 
-// Decision: TestReconcileAppliesPhaseLabel covers the core label-diffing behaviour:
-// restoring a missing golem:<phase> label, replacing a stale one while
-// leaving foreign labels untouched, and — the phase the original task brief
-// never accounted for — applying golem:pending-approval for a ticket still
-// waiting on a human to release it from intake.
 func TestReconcileAppliesPhaseLabel(t *testing.T) {
 	tests := []struct {
 		name          string
@@ -111,10 +106,6 @@ func TestReconcileClosesIssueForClosedTicket(t *testing.T) {
 			seedTicketOnly(t, gdb, "closed")
 
 			f := github.NewFake()
-			// Decision: golem:plan is a stale phase label left over from before the
-			// ticket closed. A closed ticket enqueues only KindClose, never
-			// a label write (see api/human.go's actionClose), so reconcile
-			// must mirror that and never touch labels on the closed branch.
 			f.AddIssue(github.Issue{Number: 7, State: tt.initialState,
 				Labels: []string{"golem", "golem:plan"}})
 
@@ -145,10 +136,6 @@ func TestReconcileClosesIssueForClosedTicket(t *testing.T) {
 	}
 }
 
-// Decision: TestReconcileNeverSendsOneShotEvents guards risk area 1: comments and pull
-// requests are outbox-owned one-shot events with no end state to diff
-// against, and reconcile must never call CreateComment or
-// CreatePullRequest — doing so on a real issue would post a duplicate.
 func TestReconcileNeverSendsOneShotEvents(t *testing.T) {
 	gdb, err := db.Open(":memory:")
 	if err != nil {
@@ -178,10 +165,6 @@ func TestReconcileNeverSendsOneShotEvents(t *testing.T) {
 	}
 }
 
-// Decision: TestReconcileLogsLabelRemovalButKeepsReconciling covers risk area 2: the
-// ingest list query is label-filtered, so reconcile is the only place a lost
-// trigger label is observable. Losing it is not a cancel signal — the
-// ticket keeps running, and its phase label is still reconciled normally.
 func TestReconcileLogsLabelRemovalButKeepsReconciling(t *testing.T) {
 	gdb, err := db.Open(":memory:")
 	if err != nil {
@@ -212,10 +195,6 @@ func TestReconcileLogsLabelRemovalButKeepsReconciling(t *testing.T) {
 	}
 }
 
-// Decision: TestReconcileNeverTouchesIntakeGateFields covers risk area 3: reconcile
-// must never clear or set IntakeApproved, ApprovedBodyHash, or BodyHash, and
-// must never move a ticket out of pending-approval — that gate belongs to
-// the API handlers (actionStart) and ghsync.applyIssue's re-gate alone.
 func TestReconcileNeverTouchesIntakeGateFields(t *testing.T) {
 	gdb, err := db.Open(":memory:")
 	if err != nil {
@@ -268,10 +247,6 @@ func TestReconcileNeverTouchesIntakeGateFields(t *testing.T) {
 	}
 }
 
-// Decision: TestReconcileTicketFailureDoesNotAbortRepo covers risk area 4: one
-// ticket's issue lookup failing (here, an issue GitHub no longer has) must
-// not stop the rest of the repo's tickets from being reconciled, and
-// ReconcileRepo itself must still return nil.
 func TestReconcileTicketFailureDoesNotAbortRepo(t *testing.T) {
 	gdb, err := db.Open(":memory:")
 	if err != nil {
@@ -321,11 +296,6 @@ func TestReconcileWrapsQueryError(t *testing.T) {
 	}
 }
 
-// Decision: TestIngestRepoAppliesReconcileAfterSuccess confirms IngestRepo's tail end
-// actually wires ReconcileRepo in: a freshly ingested ticket has no other
-// path that would ever apply golem:pending-approval to its issue —
-// enqueueGitHubPhase is only reachable from the API handlers — so seeing
-// that label after a bare IngestRepo call proves reconcile ran.
 func TestIngestRepoAppliesReconcileAfterSuccess(t *testing.T) {
 	gdb, err := db.Open(":memory:")
 	if err != nil {
@@ -347,11 +317,6 @@ func TestIngestRepoAppliesReconcileAfterSuccess(t *testing.T) {
 	}
 }
 
-// Decision: TestIngestRepoStillReconcilesAfterPartialFailure covers the interaction
-// with the partial-failure guard directly: when one issue's ticket write
-// fails, the page's cursor must still not advance, but the ticket that DID
-// succeed must still be reconciled — one bad issue must not also disable
-// reconciliation for the rest of the repo.
 func TestIngestRepoStillReconcilesAfterPartialFailure(t *testing.T) {
 	gdb, err := db.Open(":memory:")
 	if err != nil {
@@ -396,10 +361,6 @@ END;
 	}
 }
 
-// Decision: a 304 short-circuits before reconcile in the ordinary case
-// (reconcile costs a GetIssue per linked ticket), but a parked outbox row,
-// whose drift is otherwise uncorrectable, still gets reconcile a chance to
-// run.
 func TestIngestRepoReconcilesOnNotModifiedOnlyWhenOutboxIsParked(t *testing.T) {
 	tests := []struct {
 		name               string

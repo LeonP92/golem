@@ -16,8 +16,6 @@ type ModuleMeta struct {
 	FileHashes map[string]string `json:"file_hashes"`
 }
 
-// Decision: MetaVersion is bumped whenever the on-disk index layout changes in a way
-// an incremental update can't reconcile; older indexes need a full build.
 const MetaVersion = 2
 
 type Meta struct {
@@ -117,7 +115,7 @@ func FileHash(path string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	defer func() { _ = f.Close() }() // Decision: read-only: a close error cannot affect what was read
+	defer func() { _ = f.Close() }()
 	h := sha256.New()
 	if _, err := io.Copy(h, f); err != nil {
 		return "", err
@@ -149,8 +147,6 @@ func DeleteModuleGraph(indexDir, wikiDir, modulePath string) error {
 	return nil
 }
 
-// Decision: ResetModuleGraphs removes every stored module JSON and module page so a
-// full build doesn't leave records for directories that no longer exist.
 func ResetModuleGraphs(indexDir, wikiDir string) error {
 	if err := os.RemoveAll(filepath.Join(indexDir, "graph-modules")); err != nil {
 		return err

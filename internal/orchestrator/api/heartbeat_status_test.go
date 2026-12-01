@@ -12,9 +12,6 @@ import (
 	"github.com/leonp92/golem/internal/orchestrator/db"
 )
 
-// Decision: Heartbeats must bring a shem back online. The reaper marks a shem offline
-// and only registration set it online again, so a shem that stayed up and
-// kept its websocket heartbeating showed as offline indefinitely.
 func TestWSHeartbeat_MarksShemOnline(t *testing.T) {
 	h, mux := setupTicketTest(t)
 	shem := seedShem(t, h, "shem-a", "key-a")

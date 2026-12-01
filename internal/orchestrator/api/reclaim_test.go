@@ -91,9 +91,6 @@ func TestReclaim_RefusesAnotherShem(t *testing.T) {
 	}
 }
 
-// Decision: Once anyone claims the ticket normally, the reaped record is gone: the
-// original shem must not be able to take it back from under the new owner,
-// or after the new owner is requeued by a human.
 func TestClaim_ClearsTheReapedRecord(t *testing.T) {
 	h, mux := setupTicketTest(t)
 	a := seedShem(t, h, "shem-a", "key-a")
@@ -112,8 +109,6 @@ func TestClaim_ClearsTheReapedRecord(t *testing.T) {
 	}
 }
 
-// Decision: A GitHub ticket whose issue body changed after approval is unclaimable
-// once it is back in the pool; reclaiming must honour the same gate.
 func TestReclaim_RefusesAnUnapprovedBody(t *testing.T) {
 	h, mux := setupTicketTest(t)
 	a := seedShem(t, h, "shem-a", "key-a")
@@ -131,8 +126,6 @@ func TestReclaim_RefusesAnUnapprovedBody(t *testing.T) {
 	}
 }
 
-// Decision: A human stop must hold against the shem still running the reaped work:
-// stop, then resume (back to unassigned), must not make it reclaimable.
 func TestReclaim_RefusedAfterStopAndResume(t *testing.T) {
 	h, mux := setupTicketTest(t)
 	a := seedShem(t, h, "shem-a", "key-a")

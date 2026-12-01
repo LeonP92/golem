@@ -29,9 +29,6 @@ func prepareTools(root string, noTools bool) (*toolSession, error) {
 	}
 	policy := config.PolicyConfig{AllowWorktreeOnly: true}
 	path := filepath.Join(abs, ".golem", "config.yaml")
-	// Decision: Resolve the host's local config for ticket paths that do not contain it.
-	// Any checkout directly under the ticket directory (the worktree, the QA
-	// copy) holds the candidate's own config, which must never set its policy.
 	ticketRoot := abs
 	if filepath.Base(filepath.Dir(filepath.Dir(abs))) == "tickets" {
 		ticketRoot = filepath.Dir(abs)
@@ -58,7 +55,6 @@ func prepareTools(root string, noTools bool) (*toolSession, error) {
 	if noTools {
 		s.root = dir
 	}
-	// Decision: A dropped agent account must read these non-secret files.
 	if err := os.Chmod(dir, 0755); err != nil {
 		s.close()
 		return nil, err
@@ -86,10 +82,6 @@ func prepareTools(root string, noTools bool) (*toolSession, error) {
 	return s, nil
 }
 
-// Decision: the running binary wins when it is golem itself, so a hook never
-// calls an older golem on PATH lacking policy-check; otherwise golem must be
-// on PATH, as a missing hook binary would deny every tool call with no clear
-// reason.
 func golemBinary(executable func() (string, error), lookPath func(string) (string, error)) (string, error) {
 	if self, err := executable(); err == nil {
 		base := strings.ToLower(filepath.Base(self))
@@ -110,7 +102,6 @@ func (s *toolSession) hooks() map[string]any {
 	return map[string]any{"PreToolUse": []any{map[string]any{"matcher": ".*", "hooks": []any{map[string]any{"type": "command", "command": s.command}}}}}
 }
 func (s *toolSession) claude(argv []string) ([]string, error) {
-	// Decision: disableAllHooks=false wins over project and local settings that would switch the policy hook off.
 	data, err := json.Marshal(map[string]any{"hooks": s.hooks(), "disableAllHooks": false})
 	if err != nil {
 		return nil, err
@@ -126,11 +117,10 @@ func (s *toolSession) claude(argv []string) ([]string, error) {
 	return argv, nil
 }
 func (s *toolSession) codex(argv []string) ([]string, error) {
-	// Decision: Trust only this generated hook by its normalized declaration hash.
-	// Never bypass trust for unrelated user/project/plugin hooks.
+	// Decision: trust only this generated hook by its declaration hash; never
+	// bypass trust for other hooks.
 	encoded, _ := json.Marshal(s.command)
 	hook := `hooks.PreToolUse=[{matcher=".*",hooks=[{type="command",command=` + string(encoded) + `}]}]`
-	// Decision: Keep stdin's trailing dash last.
 	at := len(argv)
 	if at > 0 && argv[at-1] == "-" {
 		at--
@@ -153,8 +143,6 @@ func (s *toolSession) codex(argv []string) ([]string, error) {
 	return append(out, argv[at:]...), nil
 }
 func (s *toolSession) openCodeEnv(existing string) ([]string, error) {
-	// Decision: A private plugin intercepts calls before execution, including tools that
-	// don't have a native permission entry. It delegates decisions to Go.
 	plugin := `import { spawnSync } from "node:child_process";
 export const GolemPolicy = async () => ({
  "tool.execute.before": async (input, output) => {
@@ -195,12 +183,9 @@ export const GolemPolicy = async () => ({
 	if err != nil {
 		return nil, err
 	}
-	// Decision: Explicit configuration is higher precedence than repository config.
 	return []string{"OPENCODE_CONFIG_CONTENT=" + string(data)}, nil
 }
 
-// Decision: Merge against exactly the effective environment the backend process receives,
-// including operator overrides, rather than inheriting an unrelated raw value.
 func openCodeContent(opts Options) string {
 	var content string
 	for _, pair := range append(agentenv.Environ(), agentenv.FilterPairs(opts.Env)...) {
@@ -212,8 +197,6 @@ func openCodeContent(opts Options) string {
 	return content
 }
 
-// Decision: fileURL renders an absolute path as a file URL. A Windows volume path needs
-// the extra slash (file:///C:/x), otherwise C: parses as the host.
 func fileURL(path string) string {
 	slashed := filepath.ToSlash(path)
 	if !strings.HasPrefix(slashed, "/") {

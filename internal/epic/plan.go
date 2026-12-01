@@ -1,6 +1,3 @@
-// Decision: a plan is data, and every rule here must hold no matter who wrote
-// it: nothing here talks to GitHub, runs a model, or knows how a plan was
-// produced.
 package epic
 
 import (
@@ -12,20 +9,12 @@ import (
 	"strings"
 )
 
-// Decision: MaxNodes bounds a single plan revision. A larger spec is planned in
-// rolling waves, not as one unreviewable graph.
 const MaxNodes = 200
 
-// Decision: immutable once approved; an edit is a new Plan with a new hash.
 type Plan struct {
-	// Decision: every requirement is covered by at least one node and every
-	// node exists for a requirement: no uncovered outcome, no orphan work.
 	Requirements []Requirement `json:"requirements"`
-	// Decision: plan order is the stable tie-break for scheduling priority.
-	Nodes []Node `json:"nodes"`
-	// Decision: edges are hard dependencies; soft file-overlap hints are
-	// resource constraints, never edges.
-	Edges []Edge `json:"edges"`
+	Nodes        []Node        `json:"nodes"`
+	Edges        []Edge        `json:"edges"`
 }
 
 type Requirement struct {
@@ -51,12 +40,8 @@ type Edge struct {
 	Reason      string `json:"reason"`
 }
 
-// Decision: idShape keeps keys and requirement IDs safe for URLs, branch names and
-// log lines without quoting surprises.
 var idShape = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_.-]*$`)
 
-// Decision: returns every problem found, not the first, so a human fixes a
-// rejected plan in one pass.
 func Validate(p Plan) []error {
 	var errs []error
 	errf := func(format string, args ...any) {
@@ -90,7 +75,6 @@ func Validate(p Plan) []error {
 		if !idShape.MatchString(n.Key) {
 			errf("node key %q is not a well-formed identifier", n.Key)
 		}
-		// Decision: Case-insensitive: ticket IDs lower-case the key.
 		if lower[strings.ToLower(n.Key)] {
 			errf("duplicate node key %q", n.Key)
 		}
@@ -141,7 +125,7 @@ func Validate(p Plan) []error {
 	return errs
 }
 
-// Decision: approvals bind to the hash, so any edit requires a new approval.
+// Decision: approvals bind to this hash, so any edit needs a new approval.
 func Hash(p Plan) (string, error) {
 	data, err := json.Marshal(p)
 	if err != nil {
@@ -195,9 +179,6 @@ func findCycle(p Plan) []string {
 	return nil
 }
 
-// Decision: the shared rule for every path a plan enters by (pasted JSON,
-// generated draft, validate command); call it before Validate, which rejects
-// a node with no branch target.
 func ApplyBranchTarget(p *Plan, target string) []error {
 	var errs []error
 	for i, n := range p.Nodes {
@@ -212,8 +193,6 @@ func ApplyBranchTarget(p *Plan, target string) []error {
 	return errs
 }
 
-// Decision: the one gate every plan passes through however it enters the
-// system.
 func CanonicalPlan(data []byte, target string) (string, []error) {
 	var plan Plan
 	if err := json.Unmarshal(data, &plan); err != nil {

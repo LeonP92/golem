@@ -20,8 +20,6 @@ type BackendConfig struct {
 	Env            map[string]string `yaml:"env"`
 	models.Catalog `yaml:",inline"`
 
-	// Decision: set holds the keys the block declared, so an explicit
-	// `supports_selection: false` differs from an absent one.
 	set map[string]bool
 }
 
@@ -30,8 +28,6 @@ var backendKeys = map[string]bool{
 	"supports_selection": true, "tiers": true, "models": true, "stage_defaults": true,
 }
 
-// Decision: UnmarshalYAML decodes the block, rejecting unknown keys so a misspelling
-// fails at startup instead of silently taking the default.
 func (b *BackendConfig) UnmarshalYAML(n *yaml.Node) error {
 	type plain BackendConfig
 	if err := n.Decode((*plain)(b)); err != nil {
@@ -110,7 +106,6 @@ func (b BackendConfig) Write(path string) error {
 	if err := os.WriteFile(path, data, 0o644); err != nil { //nolint:gosec // read by the agent account
 		return err
 	}
-	// Decision: WriteFile's mode is masked by the umask.
 	return os.Chmod(path, 0o644)
 }
 

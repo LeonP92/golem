@@ -97,9 +97,6 @@ func TestAckHumanInput(t *testing.T) {
 	seedShemForHuman(t, h, "shem-human-2", "humankey2")
 	assignTicketToShem(t, h, ticket.ID, "shem-human-2")
 
-	// Decision: feedback, because it is the only kind a shem key may resolve
-	// (consumeFeedback acking what it has read); the subject is that the ack
-	// succeeds at all.
 	input := db.HumanInput{
 		TicketID:  ticket.ID,
 		Kind:      "feedback",

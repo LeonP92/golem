@@ -11,10 +11,6 @@ import (
 	"github.com/leonp92/golem/internal/orchestrator/rbac"
 )
 
-// Decision: pins every manualSync refusal to JSON: the Sync now button's
-// fetch() guards on content-type, so text/plain failures all rendered the
-// same Failed message. Status codes are unchanged; each error string must be
-// distinct.
 func TestManualSyncFailuresAreJSON(t *testing.T) {
 	tests := []struct {
 		name       string
@@ -96,9 +92,6 @@ func TestManualSyncFailuresAreJSON(t *testing.T) {
 	}
 }
 
-// Decision: TestManualSyncNamesTheConfiguredTokenVariable: github.token_env is
-// configurable, so a deployment that renamed it must not be told to set
-// GOLEM_GITHUB_TOKEN, which nothing would read.
 func TestManualSyncNamesTheConfiguredTokenVariable(t *testing.T) {
 	tests := []struct {
 		name     string

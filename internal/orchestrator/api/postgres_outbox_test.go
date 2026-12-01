@@ -22,10 +22,6 @@ import (
 	ws "github.com/leonp92/golem/internal/orchestrator/ws"
 )
 
-// Decision: points these tests at a throwaway PostgreSQL cluster; every other
-// test uses SQLite, which reports a unique violation without aborting the
-// surrounding transaction, so the outbox's swallowed duplicate is harmless
-// there and catastrophic on PostgreSQL. Skipped unless the DSN is set.
 const postgresDSNEnv = "GOLEM_TEST_POSTGRES_DSN"
 
 func openPostgres(t *testing.T) *gorm.DB {
@@ -51,10 +47,6 @@ func openPostgres(t *testing.T) *gorm.DB {
 	return gdb
 }
 
-// Decision: a ticket re-entering a visited phase re-derives an idempotency
-// key the outbox already holds; on PostgreSQL the 23505 aborts the caller's
-// transaction, so swallowing the error lost the phase write and the handler
-// answered 500 forever.
 func TestPostgresPhaseReEntryDoesNotPoisonTheTransaction(t *testing.T) {
 	gdb := openPostgres(t)
 	h := api.NewHandlers(gdb, ws.NewHub(), sse.NewBroker())
@@ -112,9 +104,6 @@ func TestPostgresPhaseReEntryDoesNotPoisonTheTransaction(t *testing.T) {
 	}
 }
 
-// Decision: an issue author who edits after approval re-gates the ticket;
-// approving again re-derives the same <ticket>:label:unassigned key, which
-// 500ed on PostgreSQL and left the ticket permanently unapprovable.
 func TestPostgresReGatedTicketCanBeApprovedAgain(t *testing.T) {
 	gdb := openPostgres(t)
 	h := api.NewHandlers(gdb, ws.NewHub(), sse.NewBroker())
@@ -153,9 +142,6 @@ func TestPostgresReGatedTicketCanBeApprovedAgain(t *testing.T) {
 		t.Fatalf("ingested phase = %q, want pending-approval", ticket.Phase)
 	}
 
-	// Decision: each call re-reads body_hash first, as the operator's page
-	// does before rendering the approval control; after the re-gate it has
-	// moved, so the operator reloads, reads the new text and approves that.
 	start := func() int {
 		var shown db.Ticket
 		if err := gdb.First(&shown, "id = ?", ticket.ID).Error; err != nil {
@@ -205,8 +191,6 @@ func TestPostgresReGatedTicketCanBeApprovedAgain(t *testing.T) {
 		t.Errorf("after second approve: phase=%q intake_approved=%v, want unassigned/true",
 			final.Phase, final.IntakeApproved)
 	}
-	// Decision: the approval must bind to the text the human just
-	// re-reviewed, not the text before the edit.
 	if final.ApprovedBodyHash != final.BodyHash {
 		t.Errorf("approved_body_hash=%q body_hash=%q — approval did not bind to the current text",
 			final.ApprovedBodyHash, final.BodyHash)

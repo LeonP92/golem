@@ -22,19 +22,12 @@ import (
 	"github.com/leonp92/golem/internal/ticket"
 )
 
-// Decision: qaEvidenceFile holds the latest QA run's evidence in the ticket directory.
-// The tester prompt reads it back and keeps it only when its head matches.
 const qaEvidenceFile = "qa-evidence.md"
 
 const maxQARounds = 2
 
-// Decision: qaScenarioTimeout bounds one smoke scenario; anything it left running in
-// its process group is killed when it ends.
 const qaScenarioTimeout = 3 * time.Minute
 
-// Decision: both judge the same head and neither moves the branch: QA works
-// in its own detached worktree. QA never blocks a ticket, except that an
-// exchange QA and the worker cannot settle parks it for a person.
 func (e *GolemExecutor) reviewWithQA(ctx context.Context, c *client.Client,
 	claim *client.ClaimResponse, repoPath, ticketDir string,
 ) error {
@@ -61,10 +54,6 @@ func (e *GolemExecutor) reviewWithQA(ctx context.Context, c *client.Client,
 		})
 }
 
-// Decision: reviewThenQA sequences the review gate and the QA stage. A review that
-// could not run wins over anything QA says. A gate that ran and rejected the
-// head also wins: finishWorkPhase reports its evidence, and QA's call for a
-// person would only hide it. after_review skips QA on such a head.
 func reviewThenQA(afterReview bool, review func() error, passed func() bool, runQA func() error, note func(string)) error {
 	if afterReview {
 		if err := review(); err != nil {
@@ -104,9 +93,8 @@ func qaConfig(repoPath string) config.QAConfig {
 	return cfg.QA
 }
 
-// Decision: qaPolicy is the host's tool policy, read from the repository checkout (never
-// from the candidate) and widened to loopback: a smoke scenario calls the app
-// it booted, and the sandbox's network namespace keeps loopback local.
+// Decision: the tool policy is read from the repository checkout, never from
+// the candidate, so a ticket cannot set its own policy.
 func qaPolicy(repoPath string) config.PolicyConfig {
 	p := config.PolicyConfig{AllowWorktreeOnly: true}
 	if cfg, err := config.Load(filepath.Join(repoPath, ".golem", "config.yaml")); err == nil {
@@ -116,9 +104,6 @@ func qaPolicy(repoPath string) config.PolicyConfig {
 	return p
 }
 
-// Decision: policyAllowed keeps the scenarios the tool policy would let an agent run.
-// A scenario is a model-written command run outside any agent session, so it
-// passes the same check an agent's shell call does. Refusals are described.
 func policyAllowed(policy config.PolicyConfig, dir string, ss []qa.Scenario) ([]qa.Scenario, []string) {
 	var ok []qa.Scenario
 	var refused []string
@@ -132,9 +117,6 @@ func policyAllowed(policy config.PolicyConfig, dir string, ss []qa.Scenario) ([]
 	return ok, refused
 }
 
-// Decision: resetCopy puts the QA copy back at head. The agents in the exchange run
-// with tools in it; whatever they changed must not be what the scenarios
-// measure as head.
 func resetCopy(ctx context.Context, dir, head string) error {
 	for _, args := range [][]string{{"reset", "--hard", "-q", head}, {"clean", "-fdq"}} {
 		cmd := asAgent(exec.CommandContext(ctx, "git", args...))
@@ -146,10 +128,6 @@ func resetCopy(ctx context.Context, dir, head string) error {
 	return nil
 }
 
-// Decision: runQAStage asks the QA agent for scenarios, runs them in the tester sandbox
-// on a detached copy of the head, and records the evidence on the ticket log
-// and in the ticket directory. Tooling failures are posted and swallowed; the
-// only error returned is a QA/worker disagreement that needs a person.
 func (e *GolemExecutor) runQAStage(ctx context.Context, c *client.Client,
 	claim *client.ClaimResponse, repoPath, ticketDir, model string,
 ) error {
@@ -166,7 +144,6 @@ func (e *GolemExecutor) runQAStage(ctx context.Context, c *client.Client,
 	_ = os.Remove(filepath.Join(ticketDir, qaEvidenceFile))
 
 	copyDir := filepath.Join(ticketDir, "qa-worktree")
-	// Decision: A shem that died mid-QA left the copy behind; it would refuse the add.
 	stale := asAgent(exec.CommandContext(ctx, "git", "worktree", "remove", "--force", copyDir))
 	stale.Dir = worktree
 	_ = stale.Run()
@@ -261,8 +238,6 @@ rounds:
 		}
 		if res.Settled {
 			outcome = "the worker agrees the failing scenarios are real defects"
-			// Decision: A tester will fail the ticket on this evidence. Without one,
-			// nobody else would stop a confirmed defect, so a person does.
 			unresolved = !testerRequired(claim)
 			break
 		}

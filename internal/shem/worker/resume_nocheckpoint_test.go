@@ -23,11 +23,6 @@ func (e *recordingExecutor) RunTicket(_ context.Context, _ *config.Config, _ *cl
 	return nil
 }
 
-// Decision: the startup resume of a ticket with no checkpoint (a shem that
-// died in its first phase): /api/tickets/resumable used to require a
-// checkpoint, so widening it makes nil the normal case for precisely the
-// stuck tickets, and an unguarded deref is a panic in a goroutine that takes
-// the whole shem down.
 func TestWorker_ResumesTicketWithNoCheckpoint(t *testing.T) {
 	const ticketID = "uuid-no-checkpoint"
 
@@ -67,8 +62,6 @@ func TestWorker_ResumesTicketWithNoCheckpoint(t *testing.T) {
 		if got.TicketID != ticketID {
 			t.Errorf("resumed ticket %q, want %q", got.TicketID, ticketID)
 		}
-		// Decision: RunTicket branches on this: nil means "start the phase over",
-		// non-nil means "skip everything up to here".
 		if got.CheckpointPhase != nil {
 			t.Errorf("claim reached the executor with checkpoint %q; it must stay nil "+
 				"so RunTicket restarts the phase instead of skipping it", *got.CheckpointPhase)

@@ -63,9 +63,6 @@ func newSessionCookie(t *testing.T, h *api.Handlers, userID uint) *http.Cookie {
 	return nil
 }
 
-// Decision: drives the whole feature over real HTTP with an in-memory
-// database; the generated JSON flows through the same gate as a hand-pasted
-// plan.
 func TestEpicPlanJobEndToEnd(t *testing.T) {
 	gdb := openTestDB(t)
 	seedTestShem(t, gdb, "shem-1", "key-1")
@@ -115,8 +112,6 @@ func TestEpicPlanJobEndToEnd(t *testing.T) {
 	w := worker.New(&config.Config{
 		Repos: []config.RepoConfig{{Path: repoPath, Remote: "https://github.com/org/repo", NormalizedRemote: "https://github.com/org/repo"}},
 	}, c, nil, &worker.Agent{Adapter: adapter, Catalog: adapter.DefaultCatalog()})
-	// Decision: The ws push is what a live shem reacts to; HandleMessage dispatches
-	// the job on a goroutine exactly as it does for tickets.
 	w.HandleMessage(ws.WSMessage{Type: "epic_plan", JobID: &job.ID})
 	waitForPlanJob(t, gdb, e.ID, epics.PlanJobDone)
 
@@ -217,7 +212,6 @@ func TestPlanJobFailureEndToEnd(t *testing.T) {
 	if finished.Status != epics.PlanJobFailed || !strings.Contains(finished.Err, "did not write") {
 		t.Fatalf("job = %+v, want failed naming the missing file", finished)
 	}
-	// Decision: The failure does not wedge the epic: a new job can be requested.
 	if _, _, err := epics.RequestPlanJob(gdb, e.ID); err != nil {
 		t.Fatalf("re-generate after failure: %v", err)
 	}

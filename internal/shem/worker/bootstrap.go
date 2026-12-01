@@ -50,15 +50,12 @@ func (e *GolemExecutor) prepareWorktree(ctx context.Context, cfg *config.Config,
 	if len(commands) == 0 {
 		return nil
 	}
-	// Decision: A retry preserves edits; do not key on moving HEAD and re-install every
-	// time the implementer commits. Recreated worktrees lose their marker.
 	base := ""
 	if state, err := ticket.Load(ticketDir); err == nil {
 		base = state.BranchBaseSHA
 	}
 	sum := sha256.Sum256([]byte(strings.Join(commands, "\x00") + "\x00" + base))
 	key := hex.EncodeToString(sum[:])
-	// Decision: The worktree's own git dir keeps the marker out of the checkout and dies with the worktree.
 	gitDir := asAgent(exec.CommandContext(ctx, "git", "rev-parse", "--absolute-git-dir"))
 	gitDir.Dir = worktree
 	out, err := gitDir.Output()

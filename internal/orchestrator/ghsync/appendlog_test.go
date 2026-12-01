@@ -13,10 +13,6 @@ import (
 	"github.com/leonp92/golem/internal/orchestrator/ghsync"
 )
 
-// Decision: ghsync's appendLog discarded the error from its MAX(sequence_num)
-// scan: nextSeq silently fell back to 1 and the Create violated
-// idx_ticket_seq, so the operator saw a unique-constraint violation instead
-// of the real cause and the ingest cursor froze on that misleading error.
 func TestAppendLogSurfacesItsSequenceQueryFailure(t *testing.T) {
 	gdb, err := db.Open(":memory:")
 	if err != nil {
@@ -24,8 +20,6 @@ func TestAppendLogSurfacesItsSequenceQueryFailure(t *testing.T) {
 	}
 	repo := newRepo(t, gdb)
 
-	// Decision: A ticket that is approved and already has a log entry, so the fallback
-	// sequence number of 1 collides.
 	tk := db.Ticket{
 		ID: "t1", RepoRemote: repo.RepoRemote, Title: "t", Branch: "b",
 		BaseBranch: "main", Description: "approved body", Phase: "unassigned",
@@ -43,9 +37,6 @@ func TestAppendLogSurfacesItsSequenceQueryFailure(t *testing.T) {
 		t.Fatalf("seed log entry: %v", err)
 	}
 
-	// Decision: Fail only the MAX(sequence_num) lookup, leaving the insert that
-	// follows it working — the interleaving that made the old code fall
-	// back to sequence 1.
 	name := "test:fail_max_sequence_query"
 	if err := gdb.Callback().Row().Before("gorm:row").Register(name, func(tx *gorm.DB) {
 		if tx.Statement == nil {

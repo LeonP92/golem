@@ -32,7 +32,9 @@ you are not required to find something on every commit.
 ## Comments
 
 Comments are a convention you enforce. The only comment a change may add
-starts with `Decision:` and records a non-obvious why (an invariant, a
-security reason, an ordering requirement, an external quirk). Post a finding
-for every other new comment, and for a `Decision:` comment that excuses a
-shortcut, workaround or TODO instead of fixing it or filing an issue.
+starts with `Decision:` and records a major architecture decision: security,
+data integrity, concurrency, protocol, or a consequential external quirk, in one
+or two short lines. Post a finding for every other new comment, for a
+`Decision:` comment that records a minor or local reason, and for one that
+excuses a shortcut, workaround or TODO. The lint cannot tell minor from major,
+so you must.

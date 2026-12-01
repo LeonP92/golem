@@ -7,10 +7,6 @@ import (
 	"github.com/leonp92/golem/internal/slug"
 )
 
-// Decision: the prompt must carry the real branch: both prompts built
-// ticket/<ticketID>, which does not exist; orchestrator tickets are created
-// on slug.Branch(title, id), so the agent was told a branch it was not
-// standing on.
 func TestPrompts_CarryTheRealBranchName(t *testing.T) {
 	const (
 		ticketID = "2de16a96-33bc-40f1-a40e-3e2bd919a331"
@@ -32,8 +28,6 @@ func TestPrompts_CarryTheRealBranchName(t *testing.T) {
 			if !strings.Contains(c.prompt, "branch "+branch) {
 				t.Errorf("prompt does not name the real branch %q", branch)
 			}
-			// Decision: The old guess must not appear at all: an agent given both
-			// would have no way to tell which is authoritative.
 			if strings.Contains(c.prompt, "branch ticket/"+ticketID) {
 				t.Errorf("prompt still names the non-existent branch ticket/%s", ticketID)
 			}

@@ -14,10 +14,6 @@ import (
 	"github.com/leonp92/golem/internal/orchestrator/ghsync"
 )
 
-// Decision: runs apply once right after the first SELECT on the tickets
-// table, standing in for a concurrent ghsync.applyIssue commit landing
-// between a handler's pre-transaction read and its transaction: the only way
-// to force that READ COMMITTED interleaving deterministically.
 func interleaveOnceAfterTicketRead(t *testing.T, gdb *gorm.DB, apply func(gdb *gorm.DB)) {
 	t.Helper()
 	var once sync.Once
@@ -38,11 +34,6 @@ func interleaveOnceAfterTicketRead(t *testing.T, gdb *gorm.DB, apply func(gdb *g
 	})
 }
 
-// Decision: the reviewed-hash check must be made against the row re-read
-// INSIDE the transaction, and a mismatch must refuse cleanly and recoverably.
-// Comparing against the pre-transaction snapshot would see the old hash on
-// both sides, pass and approve the new text, failing open; only an
-// interleaving inside the request catches that.
 func TestActionStartChecksTheReviewedHashInsideItsOwnTransaction(t *testing.T) {
 	h, mux, cookie := setupActionTest(t)
 	h.RegisterTicketRoutes(mux)
@@ -87,9 +78,6 @@ func TestActionStartChecksTheReviewedHashInsideItsOwnTransaction(t *testing.T) {
 		t.Errorf("after the refusal: intake_approved=%v approved_body_hash=%q phase=%q, want false/empty/pending-approval",
 			got.IntakeApproved, got.ApprovedBodyHash, got.Phase)
 	}
-	// Decision: body_hash is owned by ingest alone. actionStart must never write it:
-	// stamping both hashes from one read is what would make new, unreviewed
-	// text claimable.
 	if got.BodyHash != ghsync.HashDescription("new text") {
 		t.Errorf("body_hash = %q, want the ingest-written hash of %q — actionStart must not write body_hash",
 			got.BodyHash, "new text")
@@ -98,8 +86,6 @@ func TestActionStartChecksTheReviewedHashInsideItsOwnTransaction(t *testing.T) {
 		t.Error("ticket is claimable after a refused approval")
 	}
 
-	// Decision: Recovery is a reload, and the approval it produces leaves the ticket
-	// genuinely claimable — the liveness half of I5.
 	body, _ = json.Marshal(map[string]string{
 		"action": "start", "reviewed_body_hash": ghsync.HashDescription("new text"),
 	})
@@ -122,9 +108,6 @@ func TestActionStartChecksTheReviewedHashInsideItsOwnTransaction(t *testing.T) {
 	}
 }
 
-// Decision: actionClose took a plain pre-transaction read and decided from
-// it, inside the transaction, whether the ticket had a linked issue to close;
-// the same defect class as the stale approval snapshot.
 func TestActionCloseDecidesFromItsOwnTransaction(t *testing.T) {
 	h, mux, cookie := setupActionTest(t)
 

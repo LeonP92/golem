@@ -105,14 +105,12 @@ func TestRegisterReportsTheBackend(t *testing.T) {
 		t.Errorf("catalog = %+v, want one model", got.ModelCatalog())
 	}
 
-	// Decision: An older shem sends no backend; it must not blank what a newer one wrote.
 	put(t, map[string]any{"name": "node-a", "repos": []string{}})
 	got = reload(t)
 	if got.Backend != "claude-code" || len(got.ModelCatalog().Models) != 1 {
 		t.Errorf("a backend-less registration blanked the columns: %q / %s", got.Backend, got.Catalog)
 	}
 
-	// Decision: Deregistering keeps them: the catalog describes a machine, not a session.
 	req := httptest.NewRequest(http.MethodDelete, "/api/shems/me", nil)
 	req.Header.Set("Authorization", "Bearer key1")
 	req.Header.Set("X-Shem-Name", "node-a")
@@ -511,8 +509,6 @@ func TestListModels(t *testing.T) {
 	}
 }
 
-// Decision: A set-models landing between the catalog check and the claim update leaves
-// the ticket unclaimed instead of handing this shem a model it lacks.
 func TestClaimFailsWhenSelectionsChangeMidClaim(t *testing.T) {
 	h, gdb := modelsTestDB(t)
 	shem := seedShemWithCatalog(t, gdb, "node-a", "key1", "claude-code", modelCatalog("opus"))

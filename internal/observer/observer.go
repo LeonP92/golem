@@ -12,10 +12,8 @@ import (
 	"github.com/leonp92/golem/internal/blog"
 )
 
-// Decision: claims signals before dispatching so two goroutines never answer
-// the same signal twice. `claimed` is in-memory only; resume-safety comes
-// from DispatchForCommit checking the log first, since a FINDING/BLOCKER
-// already logged for a role+commitSHA proves the work happened.
+// Decision: signals are claimed in memory before dispatch so two goroutines
+// never answer one signal; across restarts the log itself proves prior work.
 type Observer struct {
 	logPath string
 	runner  agentrunner.Runner
@@ -53,8 +51,6 @@ func alreadyLogged(entries []blog.Entry, role, commitSHA string) bool {
 	return false
 }
 
-// Decision: prevents duplicate FINDING/BLOCKER entries for one signal across
-// racing goroutines and observer restarts.
 func (o *Observer) DispatchForCommit(role, commitSHA, diff, rolePrompt string) error {
 	key := claimKey(role, commitSHA)
 
@@ -94,8 +90,6 @@ func (o *Observer) DispatchForCommit(role, commitSHA, diff, rolePrompt string) e
 		return err
 	}
 
-	// Decision: silence is a valid outcome; it is logged as a STATUS so the
-	// reviewer can see the check ran.
 	entryType, msg := classify(result.Output), result.Output
 	if entryType == "" {
 		entryType, msg = blog.TypeStatus, fmt.Sprintf("%s reviewed %s: no findings", role, commitSHA)

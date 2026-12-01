@@ -61,10 +61,6 @@ func setupParkedTest(t *testing.T) (*ui.Handlers, *http.ServeMux, *http.Cookie, 
 	return h, mux, cookie, row
 }
 
-// Decision: publish.go claimed a parked row was surfaced in the dashboard but
-// LastError appeared in no template, handler or CLI, so a parked write was
-// lost behind one log line and made every later 304 poll pay a full
-// reconcile.
 func TestGitHubSettingsShowsParkedOutboxRows(t *testing.T) {
 	_, mux, cookie, row := setupParkedTest(t)
 
@@ -85,8 +81,6 @@ func TestGitHubSettingsShowsParkedOutboxRows(t *testing.T) {
 	if !strings.Contains(body, fmt.Sprintf("/settings/github/outbox/%d/retry", row.ID)) {
 		t.Error("settings page offers no way to retry a parked row")
 	}
-	// Decision: LastError is raw text from the GitHub API, so it must be escaped like
-	// every other untrusted value on this page.
 	if strings.Contains(body, "<img src=x") {
 		t.Error("parked row LastError rendered unescaped")
 	}
@@ -119,8 +113,6 @@ func TestRetryParkedOutboxRow(t *testing.T) {
 	}
 }
 
-// Decision: keeps the new state-changing POST in line with every other
-// session-authenticated POST.
 func TestRetryParkedOutboxRowRequiresCSRF(t *testing.T) {
 	h, mux, cookie, row := setupParkedTest(t)
 

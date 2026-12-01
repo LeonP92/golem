@@ -10,10 +10,6 @@ import (
 	"github.com/leonp92/golem/internal/orchestrator/db"
 )
 
-// Decision: Self-verification is the default for every ticket: an ordinary ticket
-// claims with verify_disabled unset, and a ticket that opted out at
-// creation keeps its opt-out in the claim — including an epic child,
-// whose run never sets the flag.
 func TestClaimCarriesVerifyOptOut(t *testing.T) {
 	h, mux := setupTicketTest(t)
 	seedShem(t, h, "shem-a", "testkey")

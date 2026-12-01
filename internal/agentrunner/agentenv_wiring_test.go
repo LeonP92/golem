@@ -8,11 +8,6 @@ import (
 	"testing"
 )
 
-// Decision: the CLI path also runs an agent on untrusted issue text, with no
-// approval gate, so the claim that the agent never sees golem's credentials
-// must hold here too. The shem worker has the mirror of this file; gate
-// commands are covered in internal/gate/env_test.go.
-
 func fakeClaude(t *testing.T) string {
 	t.Helper()
 	skipWithoutShell(t)

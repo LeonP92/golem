@@ -84,8 +84,6 @@ func TestTriggerSyncCoalesces(t *testing.T) {
 	repo := newRepo(t, gdb)
 	w := ghsync.NewWorker(ghsync.NewSyncer(gdb, github.NewFake()), time.Hour, time.Hour)
 
-	// Decision: Without Start, nothing consumes the channel: the first send buffers and
-	// the second must be dropped rather than block.
 	if !w.TriggerSync(repo.ID) {
 		t.Error("first TriggerSync = false, want true")
 	}
@@ -94,11 +92,6 @@ func TestTriggerSyncCoalesces(t *testing.T) {
 	}
 }
 
-// Decision: whichever path consumes a trigger releases the repo's slot
-// afterwards, so a later TriggerSync can queue again; asserted across
-// success, an IngestRepo error and a nonexistent repo ID. It does not catch
-// releaseSlot reordered before ingestOne;
-// TestTriggerSyncHoldsSlotWhileIngestInFlight pins that ordering.
 func TestTriggerSyncReleasesSlotAfterCompletion(t *testing.T) {
 	tests := []struct {
 		name      string
@@ -142,11 +135,6 @@ func TestTriggerSyncReleasesSlotAfterCompletion(t *testing.T) {
 			w.Start(ctx)
 			defer w.Stop()
 
-			// Decision: ingestLoop runs one unconditional ingestAll at
-			// startup before its select loop; synchronize on a probe
-			// trigger's full round trip before seeding, otherwise that
-			// startup pass could consume an armed FailNext and the test would
-			// test nothing.
 			const probeRepoID = 999998
 			if !w.TriggerSync(probeRepoID) {
 				t.Fatal("probe TriggerSync returned false")
@@ -161,11 +149,6 @@ func TestTriggerSyncReleasesSlotAfterCompletion(t *testing.T) {
 				t.Fatal("first TriggerSync = false, want true")
 			}
 			if tt.wantError {
-				// Decision: Checked before the release-verification poll below. That
-				// poll itself queues one more (by-then-successful, since
-				// FailNext is consumed on first use) pass, which would
-				// otherwise race this read by clearing LastError back to ""
-				// again before we ever got to look at it.
 				waitFor(t, time.Second, func() bool {
 					var repo db.GitHubRepo
 					if err := gdb.First(&repo, repoID).Error; err != nil {
@@ -174,10 +157,6 @@ func TestTriggerSyncReleasesSlotAfterCompletion(t *testing.T) {
 					return repo.LastError != ""
 				}, "IngestRepo's armed failure was recorded on the repo — proves the error path actually ran rather than silently succeeding")
 			}
-			// Decision: While the first trigger is queued or being processed, a second
-			// TriggerSync for the same repo must fail (the slot is still
-			// held). It must eventually succeed once ingestLoop's consumer
-			// releases the slot — that transition is the release itself.
 			waitFor(t, time.Second, func() bool {
 				return w.TriggerSync(repoID)
 			}, "slot released after ingestOne completed so a second TriggerSync can queue")
@@ -202,11 +181,6 @@ func (c *blockingIngestClient) ListIssuesSince(ctx context.Context, owner, repo,
 	return c.Fake.ListIssuesSince(ctx, owner, repo, label, since, etag)
 }
 
-// Decision: the release test only observes release eventually, so a
-// regression moving releaseSlot before ingestOne (reintroducing overlapping
-// ingests and interleaved cursor writes) would still pass; this uses a client
-// whose ListIssuesSince blocks on demand to assert the slot is still HELD
-// while an ingest is in flight.
 func TestTriggerSyncHoldsSlotWhileIngestInFlight(t *testing.T) {
 	gdb, _ := db.Open(":memory:")
 	blocking := newBlockingIngestClient(github.NewFake())
@@ -216,11 +190,6 @@ func TestTriggerSyncHoldsSlotWhileIngestInFlight(t *testing.T) {
 	w.Start(ctx)
 	defer w.Stop()
 
-	// Decision: Synchronize past the worker's one-time startup ingest pass using an
-	// unrelated repo ID as a probe (see the identical technique, and the
-	// fuller explanation, in TestTriggerSyncReleasesSlotAfterCompletion). The
-	// DB has no repos at all yet, so this pass never touches the blocking
-	// client.
 	const probeRepoID = 999997
 	if !w.TriggerSync(probeRepoID) {
 		t.Fatal("probe TriggerSync returned false")
@@ -229,9 +198,6 @@ func TestTriggerSyncHoldsSlotWhileIngestInFlight(t *testing.T) {
 		return w.TriggerSync(probeRepoID)
 	}, "probe's slot released — confirms ingestLoop is past its startup pass")
 
-	// Decision: Only now create the real repo: no further automatic ingestAll pass can
-	// run before the (1-hour) ticker fires, so from here on the only way
-	// IngestRepo can be called for it is through our manual trigger below.
 	repo := newRepo(t, gdb)
 	blocking.AddIssue(github.Issue{Number: 7, Title: "t", State: "open",
 		UpdatedAt: time.Now(), Labels: []string{"golem"}})
@@ -245,10 +211,6 @@ func TestTriggerSyncHoldsSlotWhileIngestInFlight(t *testing.T) {
 		t.Fatal("ingest never started — IngestRepo (ListIssuesSince) was not called")
 	}
 
-	// Decision: The ingest is now blocked inside ListIssuesSince, with ingestOne not
-	// yet returned. If releaseSlot ran before ingestOne (the regression this
-	// test exists to catch), the slot would already be free here and this
-	// would wrongly report true.
 	if w.TriggerSync(repo.ID) {
 		t.Error("TriggerSync returned true while the repo's ingest is still in flight — releaseSlot ran too early (before ingestOne returned)")
 	}
@@ -260,15 +222,9 @@ func TestTriggerSyncHoldsSlotWhileIngestInFlight(t *testing.T) {
 	}, "slot released once the blocked ingest completed")
 }
 
-// Decision: without the fix (an unguarded notify send after a slot claim) a
-// 65th distinct repo's TriggerSync blocks forever once notify's buffer is
-// full; a watchdog goroutine bounds the wait so a regression fails fast
-// instead of hanging.
 func TestTriggerSyncOnSaturatedNotifyDoesNotBlock(t *testing.T) {
 	gdb, _ := db.Open(":memory:")
 	w := ghsync.NewWorker(ghsync.NewSyncer(gdb, github.NewFake()), time.Hour, time.Hour)
-	// Decision: No Start(): nothing ever drains notify, so its buffer fills and stays
-	// full — the exact condition that exposed the hang.
 	for i := uint(1); i <= 64; i++ {
 		if !w.TriggerSync(i) {
 			t.Fatalf("TriggerSync(%d) = false, want true (buffer not yet full)", i)
@@ -289,13 +245,6 @@ func TestTriggerSyncOnSaturatedNotifyDoesNotBlock(t *testing.T) {
 	}
 }
 
-// Decision: the stop guard checked only w.stop, but both loops also exit on
-// ctx.Done(); a cancelled ctx with no Stop would let TriggerSync keep
-// claiming slots and enqueueing to a notify nobody drains, stranding every
-// repo. The test deliberately does not call TriggerSync in a loop while
-// waiting: each success enqueues onto notify and select picks
-// pseudo-randomly, so polling itself can delay the exit and cause a false
-// failure; it cancels, waits quietly, then makes one check.
 func TestTriggerSyncReturnsFalseAfterContextCancellation(t *testing.T) {
 	gdb, _ := db.Open(":memory:")
 	w := ghsync.NewWorker(ghsync.NewSyncer(gdb, github.NewFake()), time.Hour, time.Hour)
@@ -312,8 +261,6 @@ func TestTriggerSyncReturnsFalseAfterContextCancellation(t *testing.T) {
 	w.Stop()
 }
 
-// Decision: Stop must be safe to call before Start and more than once,
-// including concurrently, returning rather than deadlocking.
 func TestStopIsIdempotent(t *testing.T) {
 	t.Run("stop before start returns immediately", func(t *testing.T) {
 		gdb, _ := db.Open(":memory:")

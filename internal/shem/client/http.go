@@ -39,31 +39,24 @@ type LogPayload struct {
 	Backend   string `json:"backend"`
 }
 
-// Decision: there is deliberately no Title field: the title is already
-// composed into Description, which the approval hash covers and every prompt
-// builder interpolates; decoding it separately would read like a second path
-// from issue text to an agent prompt that the approval hash does not cover.
 type ClaimResponse struct {
-	TicketID        string            `json:"ticket_id"`
-	Branch          string            `json:"branch"`
-	BaseBranch      string            `json:"base_branch"`
-	RepoRemote      string            `json:"repo_remote"`
-	Description     string            `json:"description"`
-	CheckpointPhase *string           `json:"checkpoint_phase"`
-	CheckpointSHA   *string           `json:"checkpoint_sha"`
-	RetryPhase      string            `json:"retry_phase,omitempty"`
-	LogEntries      []db.LogEntry     `json:"log_entries"`
-	Backend         string            `json:"backend"`
-	Models          map[string]string `json:"models"`
-	ManualApproval  bool              `json:"manual_approval"`
-	TesterRequired  bool              `json:"tester_required"`
-	VerifyDisabled  bool              `json:"verify_disabled"`
-	// Decision: AskDecisions and DecisionGuidance: how agents treat open questions;
-	// AskDecisions false (also from an orchestrator that predates it) is
-	// autonomous.
-	AskDecisions     bool       `json:"ask_decisions"`
-	DecisionGuidance string     `json:"decision_guidance"`
-	Epic             *EpicClaim `json:"epic,omitempty"`
+	TicketID         string            `json:"ticket_id"`
+	Branch           string            `json:"branch"`
+	BaseBranch       string            `json:"base_branch"`
+	RepoRemote       string            `json:"repo_remote"`
+	Description      string            `json:"description"`
+	CheckpointPhase  *string           `json:"checkpoint_phase"`
+	CheckpointSHA    *string           `json:"checkpoint_sha"`
+	RetryPhase       string            `json:"retry_phase,omitempty"`
+	LogEntries       []db.LogEntry     `json:"log_entries"`
+	Backend          string            `json:"backend"`
+	Models           map[string]string `json:"models"`
+	ManualApproval   bool              `json:"manual_approval"`
+	TesterRequired   bool              `json:"tester_required"`
+	VerifyDisabled   bool              `json:"verify_disabled"`
+	AskDecisions     bool              `json:"ask_decisions"`
+	DecisionGuidance string            `json:"decision_guidance"`
+	Epic             *EpicClaim        `json:"epic,omitempty"`
 }
 
 type EpicClaim struct {
@@ -170,7 +163,6 @@ func (c *Client) Register(name string, repos []string, backend string, catalog m
 		return 0, err
 	}
 	defer func() { _ = resp.Body.Close() }()
-	// Decision: An invalid catalog is refused with plain text, not JSON.
 	if err := statusError(resp); err != nil {
 		return 0, err
 	}
@@ -197,11 +189,9 @@ func (c *Client) Deregister() error {
 }
 
 type AssignedTicket struct {
-	TicketID   string `json:"ticket_id"`
-	Phase      string `json:"phase"`
-	RepoRemote string `json:"repo_remote"`
-	// Decision: Branch and the epic coordinates let a restarted shem re-run the
-	// integration lane for a child it finished but never merged.
+	TicketID          string `json:"ticket_id"`
+	Phase             string `json:"phase"`
+	RepoRemote        string `json:"repo_remote"`
 	Branch            string `json:"branch,omitempty"`
 	EpicID            string `json:"epic_id,omitempty"`
 	EpicNodeKey       string `json:"epic_node_key,omitempty"`
@@ -350,9 +340,6 @@ func (c *Client) PostPhase(ticketID string, phase string) error {
 	return nil
 }
 
-// Decision: prBody may be empty: the orchestrator falls back to a minimal
-// body rather than withholding the pull request, because the branch is pushed
-// and the work is done.
 func (c *Client) PostBranchPushed(ticketID, prBody string) error {
 	var payload any
 	if prBody != "" {
@@ -379,9 +366,6 @@ func (c *Client) PostCheckpoint(ticketID string, phase, sha string) error {
 		return err
 	}
 	defer func() { _ = resp.Body.Close() }()
-	// Decision: The checkpoint endpoint answers a non-owner with 404 ("not found or
-	// not owner"); 409 is the convention the other ownership-scoped writes
-	// use, so both mean the same here.
 	if resp.StatusCode == http.StatusNotFound || resp.StatusCode == http.StatusConflict {
 		return ErrNotOwner
 	}
@@ -395,9 +379,6 @@ func (c *Client) PostLog(ticketID string, p LogPayload) (uint, error) {
 		return 0, err
 	}
 	defer func() { _ = resp.Body.Close() }()
-	// Decision: Refusals are plain text. Decoding one as JSON reported
-	// "invalid character 'i' in literal true" — the "ti" of "ticket not
-	// owned" — instead of the refusal itself.
 	if resp.StatusCode == http.StatusConflict {
 		return 0, ErrNotOwner
 	}
@@ -644,8 +625,6 @@ func (c *Client) PostGraphBuildResult(repoRemote, buildErr string) error {
 	return nil
 }
 
-// Decision: the lane still matches the head SHA before it merges, so a
-// verdict here is evidence, never an order.
 func (c *Client) PostEpicVerdict(epicID string, v EpicVerdictPayload) error {
 	v.Scenarios = evidence.Clean(v.Scenarios)
 	v.Evidence = evidence.Clean(v.Evidence)
@@ -666,8 +645,6 @@ type TicketVerdictPayload struct {
 	Backend   string `json:"backend"`
 }
 
-// Decision: PostTicketVerdict records the tester stage's structured verdict for a
-// standalone ticket. It is evidence on the ticket, never an order.
 func (c *Client) PostTicketVerdict(ticketID string, v TicketVerdictPayload) error {
 	v.Scenarios = evidence.Clean(v.Scenarios)
 	v.Evidence = evidence.Clean(v.Evidence)
@@ -717,8 +694,6 @@ func (c *Client) GetAvailablePlanJob(repo string) (*PlanJob, error) {
 	return &jobs[0], nil
 }
 
-// Decision: ErrPlanJobNotClaimable mirrors the ticket claim's ErrNotAvailable: losing
-// the claim race is routine, not an error worth logging.
 var ErrPlanJobNotClaimable = errors.New("plan job not claimable")
 
 func (c *Client) ClaimPlanJob(id string) (*PlanJobClaim, error) {

@@ -13,12 +13,9 @@ import (
 )
 
 // Decision: serialises read-modify-write of ~/.claude.json, which every
-// repository shares, so repoMutex cannot guard it.
+// repository shares.
 var claudeJSONMu sync.Mutex
 
-// Decision: pre-accepts the workspace trust dialog so the agent honours the
-// repository's .claude/settings.json; the container entrypoint only covers
-// directories existing at start, and repositories are cloned on demand.
 func (c ClaudeCode) PrepareHost(repoPath string) error {
 	home, err := os.UserHomeDir()
 	if err != nil {
@@ -36,9 +33,6 @@ func (c ClaudeCode) PrepareHost(repoPath string) error {
 			errs = append(errs, err)
 			continue
 		}
-		// Decision: this root process rewrote a file the agent must read;
-		// without handing ownership back the agent cannot load its
-		// credentials and the phase hangs.
 		if acct != nil && h == acct.Home {
 			if err := os.Chown(configPath, int(acct.UID), int(acct.GID)); err != nil {
 				errs = append(errs, fmt.Errorf("could not hand %s back to %s: %w", configPath, acct.Name, err))
@@ -48,8 +42,6 @@ func (c ClaudeCode) PrepareHost(repoPath string) error {
 	return errors.Join(errs...)
 }
 
-// Decision: an absent config stays absent: the entrypoint bootstraps it only
-// when missing, and a stub here would skip that and break headless auth.
 func setWorkspaceTrusted(configPath, repoPath string) error {
 	claudeJSONMu.Lock()
 	defer claudeJSONMu.Unlock()
@@ -62,8 +54,6 @@ func setWorkspaceTrusted(configPath, repoPath string) error {
 		return fmt.Errorf("reading %s: %w", configPath, err)
 	}
 
-	// Decision: decoded into a map so unknown keys survive the round trip;
-	// the file holds auth state.
 	var cfg map[string]any
 	if err := json.Unmarshal(raw, &cfg); err != nil {
 		return fmt.Errorf("parsing %s: %w", configPath, err)
@@ -91,11 +81,7 @@ func setWorkspaceTrusted(configPath, repoPath string) error {
 	if err != nil {
 		return fmt.Errorf("encoding %s: %w", configPath, err)
 	}
-	// Decision: written via a temp file and renamed, since a partial write
-	// would leave invalid JSON for Claude Code to read.
 	tmp := configPath + ".golem.tmp"
-	// Decision: 0644, not 0600: the reader may be a different user from the writer.
-	// The shem writes this as root on behalf of the agent account.
 	if err := os.WriteFile(tmp, out, 0o644); err != nil { //nolint:gosec
 		return fmt.Errorf("writing %s: %w", tmp, err)
 	}

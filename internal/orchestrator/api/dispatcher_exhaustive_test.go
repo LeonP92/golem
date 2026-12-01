@@ -18,13 +18,6 @@ import (
 	"github.com/leonp92/golem/internal/orchestrator/ghsync"
 )
 
-// Decision: parses ticketAction's switch out of human.go so the
-// exhaustiveness test is driven by the dispatcher's own cases and a new
-// action must be consciously classified. The extractor must not pass
-// vacuously: a switch counts only if its tag is the selector body.Action
-// (name-coupled to human.go's local variable; the fatal below forces a rename
-// to be noticed), a non-literal case fails loudly, and a second switch on
-// body.Action fails loudly.
 func dispatcherActions(t *testing.T) []string {
 	t.Helper()
 
@@ -108,13 +101,7 @@ func isDispatcherSwitch(sw *ast.SwitchStmt) bool {
 	return isIdent && ident.Name == "body"
 }
 
-// Decision: every action the dispatcher knows (enumerated from human.go, not
-// a hand-copied list) runs against a pending-approval ticket; each must leave
-// the phase unchanged except the two exceptions in wantPhase, so a new action
-// fails until consciously classified.
 func TestEveryDispatcherActionOnPendingApprovalTicket(t *testing.T) {
-	// Decision: the only exception list: add an action only after
-	// deliberately deciding it may release a pending-approval ticket.
 	wantPhase := map[string]string{
 		"start": "unassigned",
 		"close": "closed",
@@ -125,9 +112,6 @@ func TestEveryDispatcherActionOnPendingApprovalTicket(t *testing.T) {
 		t.Run(action, func(t *testing.T) {
 			h, mux, cookie := setupActionTest(t)
 
-			// Decision: IssueNumber is set because a real pending-approval
-			// ticket is always GitHub-linked, and actionStart requires
-			// issue_number IS NOT NULL.
 			ticket := db.Ticket{RepoRemote: "r", Branch: "b", Description: "d",
 				BodyHash: ghsync.HashDescription("d"),
 				Phase:    "pending-approval", IssueNumber: &n}
@@ -138,9 +122,6 @@ func TestEveryDispatcherActionOnPendingApprovalTicket(t *testing.T) {
 			body := map[string]any{"action": action}
 			switch action {
 			case "answer":
-				// Decision: a resolvable HumanInput so the request reaches
-				// actionAnswer's own logic rather than the dispatcher's
-				// validation.
 				hi := db.HumanInput{TicketID: ticket.ID, Kind: "question_answer", Prompt: "q"}
 				if err := h.DB.Create(&hi).Error; err != nil {
 					t.Fatalf("seed human input: %v", err)
@@ -150,10 +131,6 @@ func TestEveryDispatcherActionOnPendingApprovalTicket(t *testing.T) {
 			case "request-changes":
 				body["feedback"] = "please fix"
 			case "start":
-				// Decision: the approval control submits the body_hash its
-				// page was rendered from and the dispatcher requires it; the
-				// matching hash keeps this case testing whether start may
-				// release the ticket.
 				body["reviewed_body_hash"] = ghsync.HashDescription("d")
 			}
 

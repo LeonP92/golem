@@ -7,9 +7,6 @@ import (
 	"github.com/leonp92/golem/internal/orchestrator/db"
 )
 
-// Decision: A build that finishes in the same clock tick it started is finished.
-// Equal timestamps are common on a coarse clock; the row used to read
-// "building…" for the whole 45-minute timeout.
 func TestGraphBuildFinishedInTheSameTickIsNotRunning(t *testing.T) {
 	now := time.Now().UTC()
 	repo := db.GitHubRepo{GraphBuildStartedAt: &now, GraphBuildFinishedAt: &now}

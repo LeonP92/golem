@@ -8,8 +8,6 @@ import (
 	"testing"
 )
 
-// Decision: The shem runs whichever adapter it is configured with, so no string literal
-// in this package may name a vendor. Comments and test data are exempt.
 func TestNoVendorNameInShemCode(t *testing.T) {
 	literal := regexp.MustCompile(`"[^"]*(?i:claude|anthropic|codex|gemini)[^"]*"`)
 

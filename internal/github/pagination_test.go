@@ -12,9 +12,6 @@ import (
 	"github.com/leonp92/golem/internal/github"
 )
 
-// Decision: covers the pagination loop: first-page ETag capture and the
-// IsPullRequest skip; pins that If-None-Match goes out on the first page
-// only.
 func TestListIssuesSincePagination(t *testing.T) {
 	var conditional []string
 	var pages []string
@@ -27,8 +24,6 @@ func TestListIssuesSincePagination(t *testing.T) {
 		if page == "" {
 			w.Header().Set("ETag", `W/"first-page"`)
 			w.Header().Set("Link", fmt.Sprintf(`<%s?page=2>; rel="next"`, r.URL.Path))
-			// Decision: One real issue and one pull request, which the issues
-			// endpoint also returns and which must be skipped.
 			_, _ = w.Write([]byte(`[
 				{"number":1,"title":"one","state":"open","updated_at":"2026-01-01T00:00:00Z"},
 				{"number":2,"title":"a pr","state":"open","pull_request":{"url":"x"}}
@@ -75,10 +70,6 @@ func TestListIssuesSincePagination(t *testing.T) {
 	}
 }
 
-// Decision: pins the parameter that broke the integration against real GitHub
-// on its first request: a zero cursor formatted as 0001-01-01T00:00:00Z draws
-// a 422, and the failure is not self-healing. No test caught it because
-// github.Fake records the argument rather than validating it.
 func TestListIssuesSinceOmitsAZeroCursor(t *testing.T) {
 	tests := []struct {
 		name     string

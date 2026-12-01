@@ -9,8 +9,7 @@ import (
 )
 
 type GateConfig struct {
-	Commands []string `yaml:"commands"`
-	// Decision: EnvironmentChecks run before code checks and never trigger automatic code repair.
+	Commands          []string `yaml:"commands"`
 	EnvironmentChecks []string `yaml:"environment_checks"`
 }
 
@@ -25,12 +24,11 @@ type GraphConfig struct {
 	ExtraExtensions []string `yaml:"extra_extensions"`
 }
 
-// Decision: Write defaults to false: an orchestrator-managed repository must
-// have exactly one writer or the CLI and orchestrator post duplicate comments
-// and fight over labels; golem init sets it true for standalone use, the shem
-// sets it false for managed repos.
+// Decision: exactly one GitHub writer per repo: orchestrator-managed repos
+// have Write false, or the CLI and orchestrator post duplicate comments and
+// fight over labels.
 type GitHubConfig struct {
-	Repo  string `yaml:"repo"` // Decision: "org/repo" (required; not inferred from the git remote)
+	Repo  string `yaml:"repo"`
 	Label string `yaml:"label"`
 	Write bool   `yaml:"write"`
 }
@@ -47,12 +45,8 @@ type Config struct {
 	QA                QAConfig          `yaml:"qa"`
 }
 
-// Decision: the zero value is off, so a repo that never mentions qa behaves
-// as before.
 type QAConfig struct {
-	Enabled bool `yaml:"enabled"`
-	// Decision: AfterReview runs QA only once the review gate has passed, trading
-	// latency for not spending a QA run on a ticket the reviewer rejects.
+	Enabled     bool `yaml:"enabled"`
 	AfterReview bool `yaml:"after_review"`
 }
 
@@ -69,14 +63,11 @@ func (c *Config) ReviewMaxDiffBytes() int {
 	return DefaultReviewMaxDiffBytes
 }
 
-// Decision: backend is required: golem init never writes a config without
-// one, so there is no silent default.
 func Load(path string) (*Config, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, err
 	}
-	// Decision: An absent tool_policy block keeps worktree-only writes on; an explicit false turns them off.
 	cfg := Config{ToolPolicy: PolicyConfig{AllowWorktreeOnly: true}}
 	if err := yaml.Unmarshal(data, &cfg); err != nil {
 		return nil, fmt.Errorf("parsing %s: %w", path, err)

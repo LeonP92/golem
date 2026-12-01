@@ -11,20 +11,12 @@ import (
 	"github.com/leonp92/golem/internal/orchestrator/ghsync"
 )
 
-// Decision: outbox delivery is at-least-once: a failure between GitHub
-// accepting CreatePullRequest and done_at landing redelivers the row; against
-// real GitHub the redelivery answers 422 already exists, which never
-// succeeds, so the row parks and a real pull request is orphaned. label and
-// close_issue survive redelivery; KindPR must converge on the existing pull
-// request.
 func TestDrainPRRedeliveryConvergesOnTheExistingPullRequest(t *testing.T) {
 	gdb, _ := db.Open(":memory:")
 	seedLinkedTicket(t, gdb, "ready-for-review")
 	f := github.NewFake()
 	f.AddIssue(github.Issue{Number: 7, State: "open", Labels: []string{"golem"}})
 
-	// Decision: Fail the done_at write so the first delivery's local commit rolls
-	// back after GitHub has already created the pull request.
 	if err := gdb.Exec(`
 		CREATE TRIGGER outbox_done_write_fails
 		BEFORE UPDATE OF done_at ON git_hub_outboxes
@@ -91,9 +83,6 @@ func TestDrainPRRedeliveryConvergesOnTheExistingPullRequest(t *testing.T) {
 	}
 }
 
-// Decision: unprocessableGH answers every CreatePullRequest with a 422 and reports no
-// existing pull request for any head — a 422 that does NOT mean "one already
-// exists" (an invalid base branch, for instance).
 type unprocessableGH struct {
 	*github.Fake
 	finds int
@@ -109,9 +98,6 @@ func (g *unprocessableGH) FindPullRequest(_ context.Context, _, _, _ string) (gi
 	return github.PullRequest{}, false, nil
 }
 
-// Decision: a 422 may only be absorbed when the lookup actually finds the
-// pull request it claims exists; any other 422 keeps the retry-and-park path
-// so the operator learns the base branch was wrong.
 func TestDrainPRUnprocessableWithNoExistingPRStillFails(t *testing.T) {
 	gdb, _ := db.Open(":memory:")
 	seedLinkedTicket(t, gdb, "ready-for-review")

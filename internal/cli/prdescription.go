@@ -17,16 +17,8 @@ import (
 	"github.com/leonp92/golem/internal/ticket"
 )
 
-// Decision: GitHub rejects a pull request body over 65536 characters; a
-// description that long is a role prompt failure, not something to pass
-// along.
 const maxPRBody = 60000
 
-// Decision: a separate command because the orchestrator has no checkout: the
-// description is written from the branch diff and ticket log, which exist
-// only on the shem. Failure is not fatal by design: the shem falls back to
-// the minimal body, since a missing description is an inconvenience and a
-// missing pull request is lost work.
 func TicketPRDescription(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("ticket pr-description", flag.ContinueOnError)
 	fs.SetOutput(stderr)
@@ -58,10 +50,6 @@ func TicketPRDescription(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "loading ticket %s: %v\n", *id, err)
 		return 1
 	}
-	// Decision: the repository's own role file wins but falls back to the
-	// embedded default: golem init only unpacks roles into a repo with no
-	// .golem, so an initialised repo would never receive a newly shipped
-	// role.
 	rolePrompt, err := os.ReadFile(filepath.Join(golemDir, "roles", "pr-description.md"))
 	if os.IsNotExist(err) {
 		rolePrompt, err = roles.Defaults.ReadFile("defaults/pr-description.md")
@@ -76,17 +64,12 @@ func TicketPRDescription(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 
-	// Decision: the log is the evidence for the Automated tests section:
-	// handing it over lets the role report real results instead of guessing.
 	prompt := string(rolePrompt)
 	if *issue > 0 {
 		prompt += fmt.Sprintf("\n\n## This pull request\n\nIt closes issue #%d. "+
 			"Put `Closes #%d` on its own line at the end of the Outcome section, "+
 			"and use no other issue number anywhere.\n", *issue, *issue)
 	} else {
-		// Decision: no number given: the orchestrator appends the closing
-		// reference from the ticket row, the only place that knows it; the
-		// role must not guess.
 		prompt += "\n\n## This pull request\n\nYou have not been given an issue number. " +
 			"Do not write a `Closes` line and do not invent an issue number; one is " +
 			"added by the caller when there is an issue to close.\n"

@@ -83,9 +83,6 @@ func skipped(rel string, skips []string) bool {
 	return false
 }
 
-// Decision: git's exit status 128 means not a git repository; cmd.Output()
-// captures its stderr onto the ExitError, and returning the bare error hid
-// the cause.
 func gitListError(repoRoot string, err error) error {
 	var exitErr *exec.ExitError
 	if !errors.As(err, &exitErr) || len(exitErr.Stderr) == 0 {

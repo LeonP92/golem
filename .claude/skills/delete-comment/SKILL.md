@@ -6,8 +6,9 @@ description: Audit and delete code comments in this Go repository, then tighten 
 # delete-comment
 
 Repeat the comment audit. Argument: an optional path (default: the whole repo).
-The rule: the only comment this repo keeps is one that starts with `Decision:`
-and records a non-obvious why. `go run ./cmd/commentlint` enforces it with a
+The rule: the only comment this repo keeps is a short (one or two lines)
+`Decision:` comment recording a major architecture decision: security, data
+integrity, concurrency, protocol, or a consequential external quirk. `go run ./cmd/commentlint` enforces it with a
 ratchet baseline (`.commentlint-baseline`).
 
 ## 1. Collect every comment block
@@ -29,12 +30,14 @@ the blocks and read them in batches.
   limit (including `shortcut:` and `ponytail:` comments). Delete the comment and
   file an issue that describes the hack and the proper fix. Do not leave the
   excuse behind as a `Decision:`.
-- **Decision**: explains a non-obvious why (invariant, security reason, ordering
-  requirement, external quirk, trade-off a reader would undo). Keep it, rewritten
-  to start with `Decision:` and trimmed to the why. A block that mixes a decision
-  with filler is cut down to the decision.
-- When unsure between Decision and Tautology on security, concurrency, crypto or
-  policy code, keep it.
+- **Decision**: a major architectural, security, data-integrity, concurrency or
+  protocol decision (cross-cutting, or an invariant whose loss would plausibly
+  make someone break the system), or a consequential external quirk. Keep it,
+  rewritten to start with `Decision:` in one or two short lines. Everything else
+  is deleted: local implementation reasons, test-pinning notes, naming or shape
+  choices, small ordering notes, anything the code or tests reveal. When in doubt,
+  delete; expect to keep a small fraction (single to low double digit percent).
+  The lint accepts any `Decision:` block, so this judgement is yours.
 
 Record one verdict per block id in a file outside the repo. You may not guess a
 verdict for a block you did not read; if you cannot finish, do the highest-value

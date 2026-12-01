@@ -17,8 +17,6 @@ import (
 	"github.com/leonp92/golem/internal/orchestrator/ui"
 )
 
-// Decision: newUIMux builds a fully templated ui.Handlers and its mux. The /users page
-// renders, so these tests cannot use ui.NewHandlers(gdb, nil).
 func newUIMux(t *testing.T) (*ui.Handlers, *http.ServeMux, *gorm.DB) {
 	t.Helper()
 	gdb, err := db.Open(":memory:")
@@ -35,9 +33,6 @@ func newUIMux(t *testing.T) (*ui.Handlers, *http.ServeMux, *gorm.DB) {
 	return h, mux, gdb
 }
 
-// Decision: seedUISession creates a user with the given role and returns it plus a
-// session cookie. The role is always set explicitly, so no test depends on
-// db.Open's admin bootstrap.
 func seedUISession(t *testing.T, gdb *gorm.DB, username string, role rbac.Role) (db.User, *http.Cookie) {
 	t.Helper()
 	user := db.User{Username: username, PasswordHash: "x", Role: string(role)}
@@ -56,12 +51,6 @@ func do(mux *http.ServeMux, method, path string, cookie *http.Cookie, form strin
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	if cookie != nil {
 		req.AddCookie(cookie)
-		// Decision: The user-management POSTs create accounts, change roles and delete
-		// users, so they are behind RequireCSRF like every other
-		// state-changing session route — an injected same-origin form in a
-		// markdown sink would otherwise be a privilege escalation. A browser
-		// sends this from the <meta> the layout publishes; the tests send it
-		// the same way. Safe methods pass through without one.
 		if method != http.MethodGet && method != http.MethodHead {
 			req.Header.Set(auth.CSRFHeader, auth.CSRFTokenForSession(cookie.Value))
 		}
@@ -207,10 +196,6 @@ func TestUsersDelete_RefusesSelf(t *testing.T) {
 	}
 }
 
-// Decision: only an admin may call this route, so the only session that can
-// target the last admin is the last admin's own, which is why the request is
-// refused; admin.UsersRemove's ErrLastAdmin guard (the CLI path) is covered
-// in internal/orchestrator/admin.
 func TestUsersDelete_RefusesLastAdmin(t *testing.T) {
 	_, mux, gdb := newUIMux(t)
 	root, cookie := seedUISession(t, gdb, "root", rbac.RoleAdmin)

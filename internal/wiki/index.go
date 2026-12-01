@@ -16,11 +16,6 @@ type Match struct {
 	Via   string
 }
 
-// Decision: TF-IDF instead of an embeddings index: an embedding provider
-// would mean an external API dependency (contradicting Golem stores no
-// credentials) or an arbitrary vendor choice; TF-IDF cosine similarity gives
-// better-than-grep retrieval with zero network calls and credentials, pure
-// Go, no cgo.
 type Index struct {
 	Docs    []Doc
 	Vocab   map[string]int
@@ -77,9 +72,6 @@ func Build(docs []Doc) *Index {
 	return &Index{Docs: docs, Vocab: vocab, Vectors: vectors, Links: buildLinks(docs)}
 }
 
-// Decision: multi-token stems are skipped as too ambiguous to match against
-// prose; only single-word stems are used so the matching is the same
-// deterministic token scan the index uses, with no substring false positives.
 func buildLinks(docs []Doc) map[string][]string {
 	stems := make(map[string]string, len(docs))
 	for _, d := range docs {
@@ -153,11 +145,6 @@ func (idx *Index) Search(query string, topK int) []Match {
 	return matches
 }
 
-// Decision: SearchExpanded returns the topK TF-IDF matches, then appends any docs
-// that those matches link to (one hop only) and are not already in the
-// direct results. Linked results score at half the referring doc's score
-// so they always sort after direct matches. The Via field on each linked
-// Match names the doc that mentioned it, so callers can show provenance.
 func (idx *Index) SearchExpanded(query string, topK int) []Match {
 	direct := idx.Search(query, topK)
 	if len(idx.Links) == 0 {
@@ -187,8 +174,6 @@ func SaveToFile(idx *Index, path string) error {
 	if err != nil {
 		return err
 	}
-	// Decision: Checked, not deferred: this writes the index, so a close that fails
-	// after a successful Encode still means the file on disk is incomplete.
 	if err := gob.NewEncoder(f).Encode(idx); err != nil {
 		_ = f.Close()
 		return err

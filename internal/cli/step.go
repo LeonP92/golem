@@ -66,8 +66,6 @@ func countChangedLines(worktreePath, sha string) (int, error) {
 	return count, nil
 }
 
-// Decision: records are added\tdeleted\tpath\0, or for a rename
-// added\tdeleted\t\0old\0new\0; binary files report - and contribute zero.
 func commitNumstat(worktreePath, sha string) ([]fileStat, error) {
 	cmd := exec.Command("git", "show", "--numstat", "-z", "--format=", sha)
 	cmd.Dir = worktreePath

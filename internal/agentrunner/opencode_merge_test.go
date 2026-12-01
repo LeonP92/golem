@@ -9,8 +9,6 @@ import (
 	"testing"
 )
 
-// Decision: A config opencode accepts but encoding/json does not (comments) must not
-// be replaced: that would delete the operator's providers.
 func TestOpenCodeConfigLeavesUnparseableFileAlone(t *testing.T) {
 	dir := t.TempDir()
 	seed := "{\n  // local provider\n  \"provider\": {\"x\": {}}\n}\n"
@@ -26,8 +24,6 @@ func TestOpenCodeConfigLeavesUnparseableFileAlone(t *testing.T) {
 	}
 }
 
-// Decision: The operator's own permission rules survive; golem's denies still come
-// last so they win under opencode's last-match rule.
 func TestOpenCodeConfigMergesOperatorPermissions(t *testing.T) {
 	dir := t.TempDir()
 	seed := `{"model":"m","permission":{"bash":{"terraform *":"allow","git push *":"allow"},"edit":"ask","skill":"deny"}}`
@@ -73,7 +69,6 @@ func TestOpenCodeConfigMergesOperatorPermissions(t *testing.T) {
 	}
 }
 
-// Decision: A bare string for bash is opencode's catch-all; it replaces golem's.
 func TestOpenCodeConfigBashString(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "opencode.json")
@@ -97,7 +92,6 @@ func TestOpenCodeConfigBashString(t *testing.T) {
 	}
 }
 
-// Decision: Golem's rewrite of a tracked opencode.json must not reach `git add -A`.
 func TestOpenCodeWorktreeSetupSkipsWorktreeForTrackedConfig(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "opencode.json"), []byte("{}\n"), 0o644); err != nil {
@@ -117,16 +111,12 @@ func TestOpenCodeWorktreeSetupSkipsWorktreeForTrackedConfig(t *testing.T) {
 	}
 }
 
-// Decision: `opencode run` auto-rejects an "ask" and ends the run, so golem's block
-// must never produce one.
 func TestOpenCodePermissionHasNoAsk(t *testing.T) {
 	if s := string(opencodePermissionJSON()); strings.Contains(s, `"ask"`) {
 		t.Errorf("permission block contains an ask: %s", s)
 	}
 }
 
-// Decision: opencode writes $schema into a config that lacks it, so golem's file
-// carries it already.
 func TestOpenCodeConfigHasSchema(t *testing.T) {
 	dir := t.TempDir()
 	if err := writeOpenCodeConfig(dir); err != nil {

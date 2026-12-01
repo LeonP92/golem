@@ -23,8 +23,6 @@ type AttentionClaim struct {
 	WaitResume bool           `json:"wait_resume,omitempty"`
 }
 
-// Decision: AttentionDecision is the decided route's record. It rides the resolve so
-// the decision and the resume it authorizes commit together.
 type AttentionDecision struct {
 	Question string `json:"question"`
 	Choice   string `json:"choice"`
@@ -32,15 +30,11 @@ type AttentionDecision struct {
 	Basis    string `json:"basis"`
 }
 
-// Decision: the server owns every budget and rejects an exhausted one.
 type AttentionResult struct {
-	Token    string `json:"token"`
-	Retry    bool   `json:"retry"`
-	Feedback string `json:"feedback"`
-	Reason   string `json:"reason"`
-	// Decision: Wait asks the server to park the ticket on the supervisor's clock:
-	// "transient" or "usage_limit". The server sets the delay; for a usage
-	// limit ResetAt is the reset time the shem parsed, if any.
+	Token    string             `json:"token"`
+	Retry    bool               `json:"retry"`
+	Feedback string             `json:"feedback"`
+	Reason   string             `json:"reason"`
 	Wait     string             `json:"wait,omitempty"`
 	ResetAt  *time.Time         `json:"reset_at,omitempty"`
 	Decision *AttentionDecision `json:"decision,omitempty"`
@@ -104,8 +98,6 @@ func (c *Client) ResolveAttention(id string, result AttentionResult) (*ClaimResp
 	return &out, nil
 }
 
-// Decision: PostFailure opts only worker-originated failures into bounded diagnosis.
-// Legacy PostPhase("needs-attention") and human parks remain untouched.
 func (c *Client) PostFailure(id, reason string) error {
 	reason = evidence.Clean(reason)
 	resp, err := c.do(http.MethodPatch, fmt.Sprintf("/api/tickets/%s/phase", id), map[string]string{"phase": "needs-attention", "attention_reason": reason})
@@ -138,8 +130,6 @@ func (c *Client) BackendLimit() (time.Time, error) {
 	return out.LimitedUntil, err
 }
 
-// Decision: ReportBackendLimit records on the server that this shem hit a usage limit
-// lifting at until, so a restart still holds.
 func (c *Client) ReportBackendLimit(until time.Time) error {
 	resp, err := c.do(http.MethodPost, "/api/backend-limit", map[string]any{"limited_until": until})
 	if err != nil {

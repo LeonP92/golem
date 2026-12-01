@@ -12,9 +12,6 @@ import (
 	"github.com/leonp92/golem/internal/ticket"
 )
 
-// Decision: runs the gate plus acceptance commands as the worker's
-// self-verification; it never replaces the review gate. Exit codes: 0 passed,
-// 1 could not run, 2 a check failed.
 func TicketVerify(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("ticket verify", flag.ContinueOnError)
 	fs.SetOutput(stderr)

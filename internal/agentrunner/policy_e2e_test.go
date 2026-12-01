@@ -103,7 +103,6 @@ func TestTicketScopesReadHostPolicy(t *testing.T) {
 	for _, root := range []string{filepath.Join(repo, ".golem", "tickets", "one"), filepath.Join(repo, ".golem", "tickets", "one", "worktree"),
 		filepath.Join(repo, ".golem", "tickets", "one", "qa-worktree")} {
 		os.MkdirAll(filepath.Join(root, ".golem"), 0755)
-		// Decision: The candidate's own config must never set its policy.
 		os.WriteFile(filepath.Join(root, ".golem", "config.yaml"), []byte("backend: claude-code\ntool_policy:\n  allow_network: [candidate.test]\n"), 0644)
 		s, err := prepareTools(root, false)
 		if err != nil {

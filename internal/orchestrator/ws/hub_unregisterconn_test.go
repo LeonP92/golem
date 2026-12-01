@@ -11,9 +11,6 @@ import (
 	ws "github.com/leonp92/golem/internal/orchestrator/ws"
 )
 
-// Decision: the read loop of an OLD connection must not tear down the NEW
-// one: it exited and unregistered by shem ID alone, closing the replacement
-// and leaving the shem heartbeating as online while every push failed.
 func TestHub_UnregisterConnLeavesANewerConnection(t *testing.T) {
 	hub := ws.NewHub()
 	upgrader := websocket.Upgrader{CheckOrigin: func(r *http.Request) bool { return true }}

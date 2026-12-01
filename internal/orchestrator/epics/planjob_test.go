@@ -130,9 +130,6 @@ func TestPlanJobStaleLeaseIsReclaimedOnce(t *testing.T) {
 }
 
 func TestHandWrittenPlanFlowUntouchedByPlanner(t *testing.T) {
-	// Decision: The manual path must work with no plan job ever created: add a
-	// revision, approve it, start the run — exactly as before planner jobs
-	// existed.
 	gdb, _ := db.Open(":memory:")
 	e := createEpic(t, gdb)
 	if _, err := AddRevision(gdb, e.ID, validPlan(), ""); err != nil {
@@ -195,9 +192,6 @@ func TestCompletePlanJobAutoStartWhenOptedIn(t *testing.T) {
 	}
 }
 
-// Decision: A failed auto-start must leave no half-done chain: Start refusing after
-// the revision and approval were written would otherwise strand the epic
-// approved but never started.
 func TestCompletePlanJobAutoStartFailureLeavesEpicUntouched(t *testing.T) {
 	gdb, _ := db.Open(":memory:")
 	e, err := Create(gdb, CreateParams{

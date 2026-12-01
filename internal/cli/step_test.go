@@ -166,8 +166,6 @@ func assertNoFindings(t *testing.T, repo, ticketID string) {
 	}
 }
 
-// Decision: regression: a plan saying ~150 lines + 1 generated JSON fixture
-// was flagged because the fixture's lines were counted.
 func TestCheckBloatIgnoresGeneratedFiles(t *testing.T) {
 	repo, worktree, ticketID := setUpTicketForStepTest(t)
 	SetStep([]string{"--repo", repo, "--ticket", ticketID, "--expected-lines", "10"}, &bytes.Buffer{}, &bytes.Buffer{})

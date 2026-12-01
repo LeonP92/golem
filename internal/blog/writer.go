@@ -8,8 +8,8 @@ import (
 	"github.com/leonp92/golem/internal/evidence"
 )
 
-// Decision: all agent processes append through this single writer, never to
-// the file directly, so concurrent appends never interleave.
+// Decision: all agent processes append through this single writer, so
+// concurrent appends never interleave.
 type Writer struct {
 	mu   sync.Mutex
 	file *os.File
@@ -41,8 +41,6 @@ func (w *Writer) Close() error {
 	return w.file.Close()
 }
 
-// Decision: a missing file is an empty log: a not-yet-created ticket log is a
-// normal state.
 func ReadAll(path string) ([]Entry, error) {
 	f, err := os.Open(path)
 	if os.IsNotExist(err) {
@@ -51,7 +49,7 @@ func ReadAll(path string) ([]Entry, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer func() { _ = f.Close() }() // Decision: read-only: a close error cannot affect what was read
+	defer func() { _ = f.Close() }()
 
 	var entries []Entry
 	err = ForEach(f, func(e *Entry, err error, _ bool) error {

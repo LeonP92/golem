@@ -1,13 +1,9 @@
-// Decision: the worker runs the scenarios in the tester sandbox; the tester
-// judges the recorded results.
 package qa
 
 import "strings"
 
 const MaxScenarios = 5
 
-// Decision: appended to every QA prompt, so an old or customized qa.md still
-// yields parseable scenarios.
 const Contract = `
 
 ## Required output

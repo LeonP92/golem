@@ -10,19 +10,12 @@ import (
 	"github.com/leonp92/golem/internal/orchestrator/db"
 )
 
-// Decision: attaches the session cookie and the CSRF token derived from it,
-// as a real browser does; tests of the absence of a token add the cookie
-// directly.
 func withSession(req *http.Request, cookie *http.Cookie) *http.Request {
 	req.AddCookie(cookie)
 	req.Header.Set(auth.CSRFHeader, auth.CSRFTokenForSession(cookie.Value))
 	return req
 }
 
-// Decision: the dispatcher used r.FormValue, which merges the URL query for a
-// POST, so an action in the query of an empty body was honoured; that is what
-// makes an injected <form action=...?action=start> work, since DOMPurify
-// strips name= from inputs.
 func TestTicketAction_IgnoresQueryStringAction(t *testing.T) {
 	tests := []struct {
 		name  string
@@ -78,9 +71,6 @@ func TestTicketAction_IgnoresQueryStringAction(t *testing.T) {
 	}
 }
 
-// Decision: the attack is same-origin, so SameSite=Lax does nothing; only a
-// secret the injected markup cannot read separates a real click from a click
-// on an attacker's overlay.
 func TestTicketAction_RequiresCSRFToken(t *testing.T) {
 	tests := []struct {
 		name        string
@@ -121,7 +111,6 @@ func TestTicketAction_RequiresCSRFToken(t *testing.T) {
 			contentType: "application/x-www-form-urlencoded",
 			body:        "action=needs-attention",
 			decorate: func(req *http.Request, c *http.Cookie) {
-				// Decision: The CSRF token must not simply BE the session token.
 				req.Header.Set(auth.CSRFHeader, c.Value)
 			},
 			wantCode:  http.StatusForbidden,

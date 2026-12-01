@@ -39,8 +39,6 @@ func TestOpenCodeRejectsInvalidModel(t *testing.T) {
 	}
 }
 
-// Decision: Opencode's last matching permission rule wins, so the emission order is
-// the security property: catch-all first, allows next, denies last.
 func TestOpenCodePermissionOrder(t *testing.T) {
 	raw := opencodePermissionJSON()
 	var perm struct {

@@ -15,8 +15,6 @@ import (
 	"github.com/leonp92/golem/internal/orchestrator/ui"
 )
 
-// Decision: these tests render real pages, because a handler that crashes
-// template execution only fails the user, not the build.
 func setupEpicUITest(t *testing.T) (*gorm.DB, *http.ServeMux, *http.Cookie) {
 	t.Helper()
 	gdb, err := db.Open(":memory:")
@@ -65,9 +63,6 @@ const epicUITestPlan = `{"requirements":[{"id":"R1","text":"model"}],
 "nodes":[{"key":"T1","title":"schema","acceptance_commands":["go test ./..."],
 "requirement_ids":["R1"]}],"edges":[]}`
 
-// Decision: The full human loop the design asks for: create the epic, save a plan
-// revision, approve it — with the approve form carrying the exact hash the
-// page rendered, so approval can never drift onto content nobody saw.
 func TestEpicPages_CreateReviseApprove(t *testing.T) {
 	gdb, mux, cookie := setupEpicUITest(t)
 
@@ -135,8 +130,6 @@ func TestEpicRevisionRejectsInvalidPlan(t *testing.T) {
 	if loc := w.Header().Get("Location"); !strings.Contains(loc, "error=") {
 		t.Fatalf("unparseable plan did not surface an error: %q", loc)
 	}
-	// Decision: A structurally invalid plan fails closed too, with the validator's
-	// reasons on the page.
 	w = epicFormPost(t, mux, cookie, detail+"/revisions", url.Values{"plan_json": {`{"requirements":[],"nodes":[],"edges":[]}`}})
 	if loc := w.Header().Get("Location"); !strings.Contains(loc, "error=") {
 		t.Fatalf("invalid plan did not surface an error: %q", loc)
@@ -218,8 +211,6 @@ func TestEpicDetail_StartAndProgress(t *testing.T) {
 	}
 }
 
-// Decision: The plan-job block renders in every job state, including none: an
-// unguarded .PlanJob field access on a jobless epic breaks the whole page.
 func TestEpicDetailRendersPlanJobStates(t *testing.T) {
 	_, mux, cookie := setupEpicUITest(t)
 	w := epicFormPost(t, mux, cookie, "/epics/new", url.Values{

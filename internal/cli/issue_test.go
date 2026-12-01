@@ -97,8 +97,6 @@ func TestIssueSyncPullsTitleAndBodyPreservingOtherFields(t *testing.T) {
 	}
 }
 
-// Decision: creating a ticket from an issue then syncing against the
-// unchanged issue must be a no-op on the description.
 func TestFromIssueThenSyncLeavesDescriptionUnchanged(t *testing.T) {
 	f := github.NewFake()
 	f.AddIssue(github.Issue{Number: 21, Title: "Fix the flaky test", Body: "Steps to reproduce...",

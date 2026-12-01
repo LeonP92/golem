@@ -1,7 +1,5 @@
 package epic
 
-// Decision: integrated means merged into the branch target; a closed or
-// ready-for-review ticket does not count.
 func Ready(p Plan, integrated map[string]bool) map[string]bool {
 	ready := map[string]bool{}
 	for _, n := range p.Nodes {

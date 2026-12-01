@@ -34,9 +34,6 @@ func LoadTemplates() (map[string]*template.Template, error) {
 	return loadTemplatesFromFS(embeddedFS)
 }
 
-// Decision: the exact bytes LoadTemplates parses; callers that reason about
-// rendered bytes (e.g. CSP script hashes) must read from this, not disk: a
-// disk copy can be stale or modified, and a binary-only image has none.
 func TemplateFS() fs.FS {
 	return embeddedFS
 }
@@ -141,13 +138,8 @@ func loadTemplatesFromFS(fs embed.FS) (map[string]*template.Template, error) {
 type Handlers struct {
 	DB *gorm.DB
 
-	// Decision: empty falls back to golem, so a Handlers built without it
-	// behaves as before.
 	GitHubDefaultLabel string
 
-	// Decision: Hub is the websocket hub used to ask a shem to run a graph build. Nil
-	// in tests that do not exercise it, and the handler reports that rather
-	// than leaving a row reading "building…" that nothing will finish.
 	Hub *ws.Hub
 
 	secureCookie bool
@@ -173,16 +165,9 @@ func NewHandlersWithMap(gdb *gorm.DB, tmpls map[string]*template.Template, secur
 func (h *Handlers) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /login", h.loginPage)
 	mux.HandleFunc("POST /login", h.loginSubmit)
-	// Decision: POST with the token: logging out is a state change, and as a
-	// GET it was reachable from the markdown sink (img src survives the
-	// sanitizer by design), logging the operator out on every page load. No
-	// permission gate: signing out is not a privilege.
 	mux.Handle("POST /logout", h.authWriteRoute(h.logout))
 	mux.Handle("GET /dashboard", h.sessionRoute(rbac.PermTicketView, h.dashboard))
 	mux.Handle("GET /shems", h.sessionRoute(rbac.PermShemView, h.shems))
-	// Decision: Viewing sync state is a developer concern; changing it is infrastructure
-	// administration, so the writes sit behind PermShemManage (admin-only)
-	// alongside the CSRF token every state-changing session route carries.
 	mux.Handle("GET /settings/github", h.sessionRoute(rbac.PermShemView, h.githubSettings))
 	mux.Handle("POST /settings/github", h.sessionWriteRoute(rbac.PermShemManage, h.githubSettingsSubmit))
 	mux.Handle("POST /settings/github/outbox/{id}/retry",
@@ -208,8 +193,6 @@ func (h *Handlers) RegisterRoutes(mux *http.ServeMux) {
 	mux.Handle("POST /users", h.sessionWriteRoute(rbac.PermUserManage, h.usersCreate))
 	mux.Handle("POST /users/{id}/role", h.sessionWriteRoute(rbac.PermUserManage, h.usersSetRole))
 	mux.Handle("POST /users/{id}/delete", h.sessionWriteRoute(rbac.PermUserManage, h.usersDelete))
-	// Decision: Self-service settings — no permission gate; adding a section is a
-	// one-line route addition plus a {{define "settings_<name>"}} block.
 	mux.Handle("GET /settings", h.authRoute(h.settingsIndex))
 	mux.Handle("GET /settings/security", h.authRoute(h.settingsSecurity))
 	mux.Handle("POST /settings/security/password", h.authWriteRoute(h.settingsChangePassword))
@@ -222,22 +205,14 @@ func (h *Handlers) RegisterRoutes(mux *http.ServeMux) {
 	})
 }
 
-// Decision: every permission-gated UI route goes through here, so the route
-// table doubles as the audit list of who may call what.
 func (h *Handlers) sessionRoute(p rbac.Permission, fn http.HandlerFunc) http.Handler {
 	return auth.RequireSession(h.DB)(rbac.Require(p)(fn))
 }
 
-// Decision: authRoute is sessionRoute without a permission gate — use it for routes any
-// signed-in user is allowed on (e.g. self-service settings). Keeps the route
-// table the single audit surface for authz decisions.
 func (h *Handlers) authRoute(fn http.HandlerFunc) http.Handler {
 	return auth.RequireSession(h.DB)(fn)
 }
 
-// Decision: every state-changing session route goes through here: an injected
-// same-origin form in a markdown sink could otherwise make the operator's
-// browser perform the action, and SameSite does nothing about same-origin.
 func (h *Handlers) sessionWriteRoute(p rbac.Permission, fn http.HandlerFunc) http.Handler {
 	return auth.RequireSession(h.DB)(auth.RequireCSRF(rbac.Require(p)(fn)))
 }
@@ -246,10 +221,6 @@ func (h *Handlers) authWriteRoute(fn http.HandlerFunc) http.Handler {
 	return auth.RequireSession(h.DB)(auth.RequireCSRF(fn))
 }
 
-// Decision: base returns the render map every authenticated page starts from: the nav key
-// plus the current user's identity and the permission flags the layout needs to
-// decide which controls to show. Pass nav="" for pages that render without the
-// nav bar (the ticket detail page).
 func (h *Handlers) base(r *http.Request, nav string) map[string]any {
 	u := auth.SessionUser(r)
 	m := map[string]any{
@@ -268,10 +239,6 @@ func (h *Handlers) base(r *http.Request, nav string) map[string]any {
 	return m
 }
 
-// Decision: injects CSRFToken into the data for every map-shaped payload so
-// the layout publishes it once (a meta every htmx request picks up) and forms
-// embed it, without each handler remembering; a page rendered outside a
-// session gets an empty token, which RequireCSRF rejects.
 func (h *Handlers) render(w http.ResponseWriter, r *http.Request, page string, data any) {
 	var t *template.Template
 	if h.tmpls != nil {
@@ -293,9 +260,6 @@ func (h *Handlers) render(w http.ResponseWriter, r *http.Request, page string, d
 }
 
 func (h *Handlers) loginPage(w http.ResponseWriter, r *http.Request) {
-	// Decision: minted here, not by render's injection: render derives the
-	// token from the SESSION and there is none yet; under its own key so the
-	// two are never confused.
 	token, err := auth.EnsureLoginCSRF(w, r, h.secureCookie)
 	if err != nil {
 		http.Error(w, "could not prepare the login form", http.StatusInternalServerError)
@@ -313,12 +277,6 @@ func (h *Handlers) loginSubmit(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/login?error=1", http.StatusFound)
 		return
 	}
-	// Decision: checked before the credentials are looked at: a cross-site
-	// POST with the attacker's credentials would sign the operator into the
-	// attacker's account, where everything they did next would be readable by
-	// the attacker. Sending them back to a fresh form rather than a bare 403
-	// is deliberate: the one legitimate case is a form open past the nonce's
-	// lifetime.
 	if !auth.VerifyLoginCSRF(r) {
 		http.Redirect(w, r, "/login?expired=1", http.StatusFound)
 		return
@@ -339,8 +297,6 @@ func (h *Handlers) loginSubmit(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "session error", http.StatusInternalServerError)
 		return
 	}
-	// Decision: The session-derived token governs from here; the pre-session nonce has
-	// done its job and should not outlive it.
 	auth.ClearLoginCSRF(w)
 	http.Redirect(w, r, "/dashboard", http.StatusFound)
 }
@@ -372,8 +328,6 @@ type ShemRow struct {
 	Heartbeat     string
 }
 
-// Decision: Dashboard views, selected by ?view=. Anything unrecognised is the active
-// worklist, so a stale or hand-typed link still lands somewhere useful.
 const (
 	dashboardViewActive = "active"
 	dashboardViewClosed = "closed"
@@ -414,7 +368,6 @@ func (h *Handlers) dashboard(w http.ResponseWriter, r *http.Request) {
 
 	creatorNames := db.CreatorNames(h.DB, tickets)
 
-	// Decision: One query for the whole page, not one per row.
 	fleet, err := db.LoadFleet(h.DB)
 	if err != nil {
 		http.Error(w, "internal error", http.StatusInternalServerError)
@@ -610,8 +563,6 @@ func (h *Handlers) ticketDetail(w http.ResponseWriter, r *http.Request) {
 		allEntries = []db.LogEntry{}
 	}
 
-	// Decision: Separate SPEC/PLAN documents from the regular log stream.
-	// Both are shown in dedicated collapsible sections; the last one of each type wins.
 	var spec, plan *db.LogEntry
 	logEntries := make([]db.LogEntry, 0, len(allEntries))
 	for i := range allEntries {
@@ -625,17 +576,10 @@ func (h *Handlers) ticketDetail(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	// Decision: Newest first for display. The scan above stays ASCENDING on purpose —
-	// "the last one of each type wins" for SPEC and PLAN depends on that
-	// order — so the reversal happens here, on the display slice only.
 	for i, j := 0, len(logEntries)-1; i < j; i, j = i+1, j-1 {
 		logEntries[i], logEntries[j] = logEntries[j], logEntries[i]
 	}
 
-	// Decision: Find rather than First: most tickets have no pending question, and
-	// First logs "record not found" at error level for every one of them —
-	// on a page that polls, so the log fills with a red line describing the
-	// normal case. Same reason as ReposRemove and ensureAdmin.
 	var pending *db.HumanInput
 	var found []db.HumanInput
 	if err := h.DB.Where("ticket_id = ? AND resolved_at IS NULL AND kind != 'feedback'", rawID).
@@ -645,9 +589,6 @@ func (h *Handlers) ticketDetail(w http.ResponseWriter, r *http.Request) {
 		pending = &found[0]
 	}
 
-	// Decision: The latest tester verdict for this ticket, if the tester stage has
-	// run. Find rather than First: most tickets have no verdict, and First
-	// logs "record not found" at error level on a page that polls.
 	var verdicts []db.TesterVerdict
 	verdictQuery := h.DB.Where("ticket_id = ?", rawID)
 	if ticket.EpicID != nil {
@@ -666,8 +607,6 @@ func (h *Handlers) ticketDetail(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
-	// Decision: A claimed ticket runs on its shem's catalog, so both the read-only models
-	// and the requeue/revise selects come from that shem's backend.
 	var assigned *db.Shem
 	pickerBackend := ticket.ModelBackend
 	if ticket.AssignedShem != nil {

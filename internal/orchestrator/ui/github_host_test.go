@@ -12,10 +12,6 @@ import (
 	"github.com/leonp92/golem/internal/orchestrator/ui"
 )
 
-// Decision: owner and name go straight into GitHub API paths; before the host
-// check, saving a look-alike host stored an ordinary-looking row and the sync
-// loop read from and posted to a repository the operator never named, with
-// nothing on the page showing the substitution.
 func TestGitHubSettings_RejectsNonGitHubRemote(t *testing.T) {
 	for _, remote := range []string{
 		"https://github.com.evil.example/acme/widgets",
@@ -67,8 +63,6 @@ func TestGitHubSettings_RejectsNonGitHubRemote(t *testing.T) {
 	}
 }
 
-// Decision: The canonical case must still work, or the check has simply broken the
-// feature.
 func TestGitHubSettings_AcceptsGitHubRemote(t *testing.T) {
 	gdb, err := db.Open(":memory:")
 	if err != nil {

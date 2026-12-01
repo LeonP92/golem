@@ -78,8 +78,6 @@ func TestDispatchForCommitSkipsIfAlreadyLoggedFromPriorRun(t *testing.T) {
 	w.Append(prior)
 	w.Close()
 
-	// Decision: A brand-new Observer has an empty in-memory claim map — it must
-	// consult the log, not just memory, to avoid re-dispatching.
 	mock := agentrunner.NewMock()
 	o := New(logPath, mock, "")
 
@@ -96,8 +94,6 @@ func TestDispatchForCommitSkipsIfAlreadyLoggedFromPriorRun(t *testing.T) {
 	}
 }
 
-// Decision: A silent observer still leaves evidence it ran: the gating reviewer
-// fails any category it cannot see checked.
 func TestDispatchForCommitRecordsSilenceAsNoFindings(t *testing.T) {
 	logPath := filepath.Join(t.TempDir(), "log.jsonl")
 	mock := agentrunner.NewMock()
@@ -119,7 +115,6 @@ func TestDispatchForCommitRecordsSilenceAsNoFindings(t *testing.T) {
 	}
 }
 
-// Decision: The spec observer must receive the plan, not infer it from the diff.
 type contextRunner struct {
 	*agentrunner.Mock
 	input agentrunner.Context

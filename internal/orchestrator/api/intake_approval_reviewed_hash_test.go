@@ -32,8 +32,6 @@ func startRequest(t *testing.T, mux *http.ServeMux, cookie *http.Cookie, ticketI
 	return w
 }
 
-// Decision: pendingTicketIssueNumber hands out a distinct issue number per seeded
-// ticket, since (repo_remote, issue_number) is unique.
 var pendingTicketIssueNumber atomic.Int64
 
 func seedPendingTicket(t *testing.T, h *api.Handlers, description string) db.Ticket {
@@ -61,12 +59,6 @@ func ingestCommits(t *testing.T, h *api.Handlers, ticketID, newBody string) {
 	}
 }
 
-// Decision: binding the approval to the text read at POST time rather than
-// render time fails open: an ingest pass committing new text between page
-// render and the Approve click would be certified unreviewed. The window is
-// however long a human reads, and nothing in the request says what was shown,
-// so the page renders the body_hash, the approval submits it and actionStart
-// requires it to still match inside its transaction.
 func TestStartRefusesTextTheOperatorNeverSaw(t *testing.T) {
 	h, mux, cookie := setupActionTest(t)
 	h.RegisterTicketRoutes(mux)
@@ -167,10 +159,6 @@ func TestStartWithoutInterleavingApprovesInOneClick(t *testing.T) {
 	}
 }
 
-// Decision: TestStartRejectsAMissingOrWrongReviewedHash covers the rest of the contract.
-// A start with no reviewed hash at all is the shape a page cached from before
-// this change produces, and is also the shape any caller would use to opt out
-// of the check — so it must be refused rather than treated as "no opinion".
 func TestStartRejectsAMissingOrWrongReviewedHash(t *testing.T) {
 	cases := []struct {
 		name     string
@@ -221,9 +209,6 @@ func TestStartRejectsAMissingOrWrongReviewedHash(t *testing.T) {
 	}
 }
 
-// Decision: htmx serialises hx-vals into an urlencoded body for a POST, the
-// shape the dashboard's control sends; it must keep coming from the BODY,
-// never the query string.
 func TestStartAcceptsTheReviewedHashFromAFormBody(t *testing.T) {
 	h, mux, cookie := setupActionTest(t)
 	ticket := seedPendingTicket(t, h, "a description")
@@ -239,8 +224,6 @@ func TestStartAcceptsTheReviewedHashFromAFormBody(t *testing.T) {
 		t.Fatalf("status = %d, want 204: %s", w.Code, w.Body.String())
 	}
 
-	// Decision: the same hash in the query string of an otherwise bodyless
-	// POST must not work: that is the injected-form shape.
 	other := seedPendingTicket(t, h, "another description")
 	req = httptest.NewRequest(http.MethodPost,
 		"/api/tickets/"+other.ID+"/actions?action=start&reviewed_body_hash="+other.BodyHash, nil)

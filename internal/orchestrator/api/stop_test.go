@@ -25,9 +25,6 @@ func postAction(t *testing.T, mux *http.ServeMux, cookie *http.Cookie, id string
 	return w
 }
 
-// Decision: stays stopped is the whole feature: every other phase is picked
-// up by an automatic mechanism (poll loop, resumableTickets, revising, PR
-// monitor); a stop any of them could undo is not a stop.
 func TestStopAndResume(t *testing.T) {
 	h, mux := setupTicketTest(t)
 	shem := seedShem(t, h, "stop-shem", "stopkey")
@@ -92,8 +89,6 @@ func TestStopAndResume(t *testing.T) {
 	}
 }
 
-// Decision: Resume is only meaningful from stopped. Allowing it from anywhere would
-// make it a way to rewrite a running ticket's phase from the UI.
 func TestResumeOnlyFromStopped(t *testing.T) {
 	h, mux := setupTicketTest(t)
 	_, cookie := seedSessionUser(t, h.DB, "operator", string(rbac.RoleAdmin))
@@ -106,14 +101,9 @@ func TestResumeOnlyFromStopped(t *testing.T) {
 	}
 }
 
-// Decision: Stopping a ticket that is already finished is meaningless and must not
-// resurrect it into a phase a human then has to clear.
 func TestStopRejectsTerminalPhases(t *testing.T) {
 	h, mux := setupTicketTest(t)
 	_, cookie := seedSessionUser(t, h.DB, "operator", string(rbac.RoleAdmin))
-	// Decision: pending-approval is in this list because the intake gate's invariant
-	// is that approval is the only way out of it; a stop would be a second
-	// exit, and there is nothing running to interrupt anyway.
 	for _, phase := range []string{"closed", "stopped", "pending-approval"} {
 		tk := db.Ticket{RepoRemote: "r", Branch: "b" + phase, Description: "d", Phase: phase}
 		if err := h.DB.Create(&tk).Error; err != nil {
@@ -125,11 +115,6 @@ func TestStopRejectsTerminalPhases(t *testing.T) {
 	}
 }
 
-// Decision: a shem's phase report must not undo a stop: stop leaves
-// assigned_shem set and updatePhase's WHERE once checked only id and
-// assigned_shem, so an in-flight phase report (likely, since cancelling the
-// agent is asynchronous) wrote over the stop and left the ticket assigned,
-// idle and resumable.
 func TestStoppedTicketRejectsShemPhaseUpdates(t *testing.T) {
 	h, mux := setupTicketTest(t)
 	shem := seedShem(t, h, "racing-shem", "racingkey")

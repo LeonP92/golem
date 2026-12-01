@@ -22,10 +22,6 @@ func withSession(req *http.Request, cookie *http.Cookie) *http.Request {
 	return req
 }
 
-// Decision: proves the token reaches the browser on every
-// session-authenticated page (the meta element the htmx listener reads, and a
-// hidden field for pages submitted by ordinary navigation): a server that
-// enforces a token the page never renders is an outage.
 func TestPagesPublishCSRFToken(t *testing.T) {
 	gdb, err := db.Open(":memory:")
 	if err != nil {
@@ -91,9 +87,6 @@ func TestPagesPublishCSRFToken(t *testing.T) {
 	}
 }
 
-// Decision: /settings/github is session-authenticated and state-changing, so
-// it is reachable by the same injected same-origin form as the ticket action
-// dispatcher.
 func TestGitHubSettingsSubmit_RequiresCSRFToken(t *testing.T) {
 	const formBody = "repo_remote=https://github.com/org/new&enabled=on&label=evil"
 
@@ -159,10 +152,6 @@ func TestGitHubSettingsSubmit_RequiresCSRFToken(t *testing.T) {
 	}
 }
 
-// Decision: applyPhaseLabel strips every golem:* label except the one it
-// applies, so a trigger label inside that namespace is removed on the first
-// phase transition and the issue leaves its own opt-in filter; the default
-// golem and near-misses outside the namespace must keep working.
 func TestGitHubSettingsSubmit_RejectsTriggerLabelInGolemNamespace(t *testing.T) {
 	tests := []struct {
 		name       string
@@ -238,10 +227,6 @@ func TestGitHubSettingsSubmit_RejectsTriggerLabelInGolemNamespace(t *testing.T) 
 	}
 }
 
-// Decision: /logout cleared the session cookie on a GET: img src survives the
-// markdown sanitizer by design, so ![](/logout) in an issue body logged the
-// operator out on every page load; a state-changing GET reachable from
-// untrusted text, so logout is POST-only.
 func TestLogoutIsNotReachableByGET(t *testing.T) {
 	gdb, err := db.Open(":memory:")
 	if err != nil {
@@ -326,9 +311,6 @@ func TestLogoutIsNotReachableByGET(t *testing.T) {
 	}
 }
 
-// Decision: TestLayoutLogoutControlPostsWithAToken keeps the server-side change above
-// from breaking the only way an operator logs out. A plain <a href> can no
-// longer reach the handler, so the nav control has to be a form.
 func TestLayoutLogoutControlPostsWithAToken(t *testing.T) {
 	src, err := os.ReadFile(filepath.Join("templates", "layout.html"))
 	if err != nil {
@@ -338,11 +320,6 @@ func TestLayoutLogoutControlPostsWithAToken(t *testing.T) {
 	if strings.Contains(body, `<a href="/logout"`) {
 		t.Error("the nav still links to /logout with an anchor; a GET no longer logs out")
 	}
-	// Decision: Attribute order and case are the template author's business, so match on
-	// the tag's contents rather than one exact spelling — the claim under test
-	// is "logging out is a POST form", not "the attributes appear in this
-	// order". An earlier version pinned the spelling and broke when RBAC
-	// merged a form written the other way round.
 	logoutForm := regexp.MustCompile(`(?is)<form[^>]*action="/logout"[^>]*>`)
 	tag := logoutForm.FindString(body)
 	if tag == "" || !regexp.MustCompile(`(?i)method="post"`).MatchString(tag) {

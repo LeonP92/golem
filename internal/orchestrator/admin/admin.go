@@ -24,12 +24,8 @@ var ErrWeakPassword = errors.New("password too weak")
 
 var ErrWrongPassword = errors.New("current password is incorrect")
 
-// Decision: enforced at every entry point (CLI, HTTP form,
-// GOLEM_ADMIN_PASSWORD env var).
 const MinPasswordLen = 8
 
-// Decision: the single source of truth so the UI, CLI and env-var seed cannot
-// drift.
 func ValidatePassword(pass string) error {
 	if len(pass) < MinPasswordLen {
 		return fmt.Errorf("%w: must be at least %d characters", ErrWeakPassword, MinPasswordLen)
@@ -106,8 +102,6 @@ func UsersSetRole(gdb *gorm.DB, username, role string) error {
 	return gdb.Model(&user).Update("role", string(parsed)).Error
 }
 
-// Decision: hard-deletes the user along with their sessions so access is
-// revoked immediately; refuses to remove the last admin.
 func UsersRemove(gdb *gorm.DB, username string) error {
 	var user db.User
 	if err := gdb.Where("username = ?", username).First(&user).Error; err != nil {
@@ -192,8 +186,6 @@ func ShemsRemove(gdb *gorm.DB, name string) error {
 	return gdb.Where("name = ?", name).Delete(&db.Shem{}).Error
 }
 
-// Decision: sessions are not revoked so the caller stays signed in on the
-// device they used to change it.
 func ChangePassword(gdb *gorm.DB, userID uint, oldPass, newPass string) error {
 	var user db.User
 	if err := gdb.First(&user, userID).Error; err != nil {
@@ -214,23 +206,15 @@ func ChangePassword(gdb *gorm.DB, userID uint, oldPass, newPass string) error {
 
 var ErrRepoInUse = errors.New("repo still has tickets")
 
-// Decision: the settings page shows the union of these rows and the remotes
-// registered shems declare; only rows are removable, since a declared remote
-// returns on the shem's next registration.
 func ReposList(gdb *gorm.DB) ([]db.GitHubRepo, error) {
 	var repos []db.GitHubRepo
 	err := gdb.Order("id asc").Find(&repos).Error
 	return repos, err
 }
 
-// Decision: refuses while tickets from that repo exist unless force is set:
-// they keep their issue_number and repo_remote and the claim predicates
-// require a matching approval, so deleting the row underneath leaves work
-// that can never sync. The caller is told the count.
+// Decision: refuses removing a repo while its tickets exist unless forced:
+// they keep issue_number and repo_remote and would be left unable to sync.
 func ReposRemove(gdb *gorm.DB, remote string, force bool) error {
-	// Decision: Find rather than First: "no such repo" is ordinary, and First
-	// logs a scary record-not-found line at error level. Same reasoning as
-	// ensureAdmin in the db package.
 	var found []db.GitHubRepo
 	if err := gdb.Where("repo_remote = ?", remote).Limit(1).Find(&found).Error; err != nil {
 		return err
@@ -249,9 +233,6 @@ func ReposRemove(gdb *gorm.DB, remote string, force bool) error {
 	}
 
 	return gdb.Transaction(func(tx *gorm.DB) error {
-		// Decision: outbox rows are keyed by ticket, so they are cleared via
-		// the remote's tickets; left behind they would retry forever against
-		// settings that no longer exist.
 		var ticketIDs []string
 		if err := tx.Model(&db.Ticket{}).Where("repo_remote = ?", remote).
 			Pluck("id", &ticketIDs).Error; err != nil {

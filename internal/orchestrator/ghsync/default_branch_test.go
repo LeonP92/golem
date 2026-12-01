@@ -12,10 +12,6 @@ import (
 	"github.com/leonp92/golem/internal/orchestrator/ghsync"
 )
 
-// Decision: failingDefaultBranchGH answers DefaultBranch with an error (or an empty
-// name) for the first n calls, then behaves like the wrapped fake. The fake's
-// own FailNext lever cannot be used here: it fires on whichever method is
-// called first, which for an ingest pass is ListIssuesSince.
 type failingDefaultBranchGH struct {
 	*github.Fake
 	remaining int
@@ -36,10 +32,6 @@ func (g *failingDefaultBranchGH) DefaultBranch(ctx context.Context, owner, repo 
 	return g.Fake.DefaultBranch(ctx, owner, repo)
 }
 
-// Decision: evidence that DefaultBranch is consulted at all: base_branch is
-// taken verbatim into the pull request, so a wrong value either 422s every
-// attempt or opens the pull request into a non-default branch where Closes #N
-// never fires.
 func TestCreateTicketUsesTheRepositoryDefaultBranch(t *testing.T) {
 	for _, defaultBranch := range []string{"main", "master", "develop", "trunk"} {
 		t.Run(defaultBranch, func(t *testing.T) {
@@ -69,11 +61,6 @@ func TestCreateTicketUsesTheRepositoryDefaultBranch(t *testing.T) {
 	}
 }
 
-// Decision: a DefaultBranch failure used to fall back to main silently,
-// permanently pinning the ticket's base_branch after one transient 403. The
-// failure now propagates into the partial-failure guard, which leaves the
-// cursor and ETag, so the next poll retries the issue; it costs one poll
-// interval, the right price for a transient error.
 func TestCreateTicketRetriesWhenDefaultBranchFails(t *testing.T) {
 	cases := []struct {
 		name  string
@@ -100,9 +87,6 @@ func TestCreateTicketRetriesWhenDefaultBranchFails(t *testing.T) {
 			}
 
 			s := ghsync.NewSyncer(gdb, gh)
-			// Decision: The pass itself is not an error to the caller — one bad issue
-			// must not abandon the rest of the page — but it must be
-			// recorded and the cursor must not move.
 			if err := s.IngestRepo(context.Background(), repo); err != nil {
 				t.Fatalf("IngestRepo: %v", err)
 			}

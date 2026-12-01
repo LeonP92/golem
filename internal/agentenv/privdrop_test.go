@@ -5,8 +5,6 @@ import (
 	"testing"
 )
 
-// Decision: overrideEnv stops the dropped process inheriting root's identity;
-// HOME matters most since /root is unwritable for the agent.
 func TestOverrideEnv(t *testing.T) {
 	in := []string{"PATH=/usr/bin", "HOME=/root", "USER=root", "LANG=C"}
 	out := overrideEnv(in, map[string]string{
@@ -32,9 +30,6 @@ func TestOverrideEnv(t *testing.T) {
 	}
 }
 
-// Decision: outside a container there is no account to drop to;
-// DropPrivileges must leave the command alone since a Credential would fail
-// with EPERM.
 func TestDropPrivileges_NoAccountIsANoOp(t *testing.T) {
 	t.Setenv(UserEnv, "")
 	agentOnce = onceReset()

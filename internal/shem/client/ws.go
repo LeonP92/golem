@@ -31,9 +31,6 @@ func (wc *WSClient) Connect(url, apiKey, name string) error {
 }
 
 func (wc *WSClient) Listen(onMsg func(ws.WSMessage)) error {
-	// Decision: Start a goroutine to send heartbeat pings every 30 seconds.
-	// Use a done channel so the goroutine exits cleanly when Listen returns;
-	// Ticker.Stop does not close the channel, which would leak the goroutine.
 	wc.done = make(chan struct{})
 	wc.pingTicker = time.NewTicker(30 * time.Second)
 	defer func() {

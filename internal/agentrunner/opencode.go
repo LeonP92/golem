@@ -15,10 +15,6 @@ import (
 	"github.com/leonp92/golem/internal/models"
 )
 
-// Decision: the adapter for OpenAI-compatible endpoints (custom providers are
-// first-class config); the prompt goes on stdin to keep untrusted text out of
-// the process list. Auth is the operator's: a saved credential or a provider
-// env var.
 type OpenCode struct{ opts Options }
 
 func init() {
@@ -27,10 +23,6 @@ func init() {
 
 func (o OpenCode) Name() string { return "opencode" }
 
-// Decision: ReservedArgs are the tokens this adapter sets itself. --format is
-// reserved because golem parses stdout as the agent's plain-text answer;
-// --agent because roles are inlined into the prompt, not selected as
-// opencode agents.
 func (o OpenCode) ReservedArgs() []string {
 	return []string{"run", "--model", "-m", "--agent", "--format"}
 }
@@ -50,8 +42,6 @@ func (o OpenCode) argv(model string) ([]string, error) {
 	return append(args, o.opts.ExtraArgs...), nil
 }
 
-// Decision: opencode matches against the whole command string, so claude's
-// Bash(git *) stays git *; PowerShell entries have no counterpart.
 var opencodeBashAllow = []string{
 	"git *",
 	"golem *", "./golem *", "./golem.exe *",
@@ -68,8 +58,6 @@ type jsonField struct {
 	Value json.RawMessage
 }
 
-// Decision: orderedObject decodes a JSON object without losing key order, which
-// opencode's last-match-wins permission rules depend on.
 func orderedObject(raw []byte) ([]jsonField, error) {
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	if tok, err := dec.Token(); err != nil || tok != json.Delim('{') {
@@ -136,10 +124,9 @@ func jsonString(s string) json.RawMessage {
 	return out
 }
 
-// Decision: opencode applies the last matching rule, so bash order is
+// Decision: opencode applies the last matching rule, so rule order is
 // load-bearing: golem's catch-all and allows, the operator's entries, then
-// golem's denies. Never "ask": `opencode run` auto-rejects an ask and ends
-// the whole run.
+// golem's denies.
 func mergeOpenCodePermission(existing json.RawMessage) (json.RawMessage, error) {
 	var perm []jsonField
 	if len(existing) > 0 {
@@ -176,8 +163,6 @@ func mergeOpenCodePermission(existing json.RawMessage) (json.RawMessage, error) 
 		bash = append(bash, jsonField{g, jsonString("deny")})
 	}
 	perm = setField(perm, "bash", encodeObject(bash))
-	// Decision: the rest default to ask in opencode, so pin them to deny (an
-	// ask ends the run).
 	for _, d := range []jsonField{
 		{"edit", jsonString("allow")}, {"webfetch", jsonString("deny")},
 		{"external_directory", jsonString("deny")}, {"doom_loop", jsonString("deny")},
@@ -194,8 +179,6 @@ func opencodePermissionJSON() json.RawMessage {
 	return out
 }
 
-// Decision: a file encoding/json cannot read (opencode accepts comments) is
-// left alone rather than replaced; an unchanged result is not rewritten.
 func writeOpenCodeConfig(dir string) error {
 	configPath := filepath.Join(dir, "opencode.json")
 	existing, err := os.ReadFile(configPath) //nolint:gosec // path inside the worked repo
@@ -217,7 +200,6 @@ func writeOpenCodeConfig(dir string) error {
 		return nil
 	}
 	top = setField(top, "permission", perm)
-	// Decision: opencode adds $schema itself on first run, dirtying the checkout.
 	if _, ok := getField(top, "$schema"); !ok {
 		top = append([]jsonField{{"$schema", jsonString("https://opencode.ai/config.json")}}, top...)
 	}
@@ -232,8 +214,6 @@ func writeOpenCodeConfig(dir string) error {
 	return os.WriteFile(configPath, out.Bytes(), 0o644) //nolint:gosec // not secret
 }
 
-// Decision: mode subagent: golem selects roles through its own prompt, never
-// opencode's Tab-cycle.
 const openCodeAgentFrontmatter = `---
 description: Golem %s role
 mode: subagent
@@ -271,9 +251,6 @@ func (o OpenCode) WorktreeSetup(worktreePath string) error {
 	return nil
 }
 
-// Decision: PrepareHost has nothing to do: opencode has no workspace-trust system to
-// pre-accept and its auth lives in the user's home, which the deployment
-// layer already arranges.
 func (o OpenCode) PrepareHost(repoPath string) error { return nil }
 
 func (o OpenCode) RunAgent(ctx context.Context, role string, in Context, model string) (Result, error) {
@@ -296,7 +273,7 @@ func (o OpenCode) RunAgent(ctx context.Context, role string, in Context, model s
 	}
 	cmd := agentCmd(ctx, o.opts, cwd, argv...)
 	cmd.Env = append(cmd.Env, policyEnv...)
-	in.SpillUnreadable = session.noTools // Decision: a no-tool session cannot open the saved files; the excerpt is all it has
+	in.SpillUnreadable = session.noTools
 	cmd.Stdin = strings.NewReader(BuildPrompt(in))
 
 	var stdout, stderr bytes.Buffer

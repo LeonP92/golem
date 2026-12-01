@@ -27,9 +27,6 @@ func entryLine(t *testing.T, e Entry) string {
 	return string(b)
 }
 
-// Decision: An entry over the line limit is kept as a truncated entry instead of
-// failing the whole read: its fields and both ends of its message survive,
-// decoded back to plain text.
 func TestReadAllTruncatesOverlongLine(t *testing.T) {
 	for name, body := range map[string]string{
 		"plain":    strings.Repeat("gate output\n", 1<<20/12),
@@ -137,8 +134,6 @@ func TestReadAllRejectsMalformedLines(t *testing.T) {
 	}
 }
 
-// Decision: ForEach says which line ended without a newline, so a tailer can wait for
-// the rest of it.
 func TestForEachReportsUnterminatedLine(t *testing.T) {
 	var ends []bool
 	err := ForEach(strings.NewReader(entryLine(t, NewEntry("a", TypeStatus, "x"))+"\n"+sizedLine(t, maxLine+10)), func(_ *Entry, err error, terminated bool) error {
@@ -150,8 +145,6 @@ func TestForEachReportsUnterminatedLine(t *testing.T) {
 	}
 }
 
-// Decision: The cut edge of a fragment may split an escape, a rune or a surrogate
-// pair; what is left of the split character is dropped, nothing else.
 func TestUnquoteFragmentCutEdges(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
@@ -181,8 +174,6 @@ func TestUnquoteFragmentCutEdges(t *testing.T) {
 	}
 }
 
-// Decision: A long line whose last quote is escaped has no closing quote; its tail is
-// kept raw rather than decoded as if the string ended there.
 func TestReadAllKeepsUnclosedLongLineRaw(t *testing.T) {
 	line := `{"role":"r","type":"STATUS","message":"` + strings.Repeat("x", maxLine) + `\"}`
 	entries, err := ReadAll(writeLog(t, line+"\n"))

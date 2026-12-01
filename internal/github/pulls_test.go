@@ -11,10 +11,6 @@ import (
 	"github.com/leonp92/golem/internal/github"
 )
 
-// Decision: pins the 422 detection that makes a redelivered KindPR row
-// converge instead of parking; classification is by status code, not message
-// text, so the table covers a 422 that does not say already exists and a
-// non-422 failure that does.
 func TestCreatePullRequestClassifiesUnprocessable(t *testing.T) {
 	cases := []struct {
 		name             string
@@ -182,8 +178,6 @@ func TestMergePullRequest(t *testing.T) {
 	}
 }
 
-// Decision: TestFakeMergePullRequest pins the fake to the same contract so lane tests
-// can exercise the stale-head path without a server.
 func TestFakeMergePullRequest(t *testing.T) {
 	f := github.NewFake()
 	f.PRStatuses = map[int]github.PullRequestStatus{7: github.PullRequestStatus{Number: 7, State: "open", HeadSHA: "oldsha"}}

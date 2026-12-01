@@ -125,10 +125,6 @@ func TestEpicGate_AvailableAndClaim(t *testing.T) {
 	}
 }
 
-// Decision: The resume paths: an assigned child stays resumable while its epic runs
-// on the approved revision, and drops out the moment that stops being
-// true — a claim handed work to the agent, and the epic's approval is
-// what keeps that hand-off valid.
 func TestEpicGate_ResumeAndReclaim(t *testing.T) {
 	h, mux := setupTicketTest(t)
 	shem := seedShem(t, h, "shem-a", "testkey")
@@ -175,9 +171,6 @@ func TestEpicGate_ResumeAndReclaim(t *testing.T) {
 	}
 }
 
-// Decision: The revision gate: a child materialized from revision 1 stops being
-// claimable if the approved revision pointer moves (defense in depth —
-// v1 blocks plan edits mid-run, and the predicate does not rely on that).
 func TestEpicGate_RevisionMismatch(t *testing.T) {
 	h, mux := setupTicketTest(t)
 	seedShem(t, h, "shem-a", "testkey")
@@ -319,8 +312,6 @@ func TestPostEpicVerdict(t *testing.T) {
 		return w
 	}
 	post := func(body string) *httptest.ResponseRecorder { return postAs("shem-a", "testkey", body) }
-	// Decision: Only the shem holding the node's ticket may vouch for it, and the
-	// final candidate (empty node key) is not a shem's to pass.
 	if w := postAs("shem-b", "otherkey", `{"epic_node_key":"A","head_sha":"head1","verdict":"pass"}`); w.Code != http.StatusConflict {
 		t.Fatalf("non-owner verdict: %d", w.Code)
 	}
@@ -347,8 +338,6 @@ func TestPostEpicVerdict(t *testing.T) {
 	}
 }
 
-// Decision: The epic SQL (claim gates, idempotent start inside a transaction,
-// receipts) on PostgreSQL, where a failed statement aborts the transaction.
 func TestPostgresEpicRun(t *testing.T) {
 	gdb := openPostgres(t)
 	h := api.NewHandlers(gdb, ws.NewHub(), sse.NewBroker())
@@ -416,7 +405,6 @@ func TestLegacyShemCannotRunEpicChildren(t *testing.T) {
 	if w.Code != http.StatusConflict {
 		t.Fatalf("legacy reclaim: %d %s", w.Code, w.Body.String())
 	}
-	// Decision: Reconnecting an old binary must clear a previously advertised capability.
 	h.DB.Model(&old).Update("supports_epics", true)
 	req := shemRequest(http.MethodPut, "/api/shems/me", "legacy", "key")
 	req.Body = io.NopCloser(strings.NewReader(`{"name":"legacy","repos":[]}`))

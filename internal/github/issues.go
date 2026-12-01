@@ -12,9 +12,6 @@ import (
 	gh "github.com/google/go-github/v69/github"
 )
 
-// Decision: bypasses Issues.ListByRepo because go-github gives no way to
-// attach a request header through it; the request is built by hand so
-// If-None-Match can be set.
 func (c *client) ListIssuesSince(ctx context.Context, owner, repo, label string, since time.Time, etag string) (IssuePage, error) {
 	path := fmt.Sprintf("repos/%s/%s/issues", owner, repo)
 
@@ -27,11 +24,8 @@ func (c *client) ListIssuesSince(ctx context.Context, owner, repo, label string,
 		if label != "" {
 			q.Set("labels", label)
 		}
-		// Decision: omitted when there is no cursor: a zero time formats to
-		// 0001-01-01T00:00:00Z, which GitHub rejects with a 422, and since
-		// the cursor only advances after a successful poll a never-synced
-		// repository could never sync. Omitting asks for the full history,
-		// which is what a first poll wants.
+		// Decision: omit since when there is no cursor: GitHub rejects a zero
+		// time with a 422.
 		if !since.IsZero() {
 			q.Set("since", since.Format(time.RFC3339))
 		}
@@ -44,11 +38,8 @@ func (c *client) ListIssuesSince(ctx context.Context, owner, repo, label string,
 		if err != nil {
 			return IssuePage{}, fmt.Errorf("list issues for %s/%s: %w", owner, repo, err)
 		}
-		// Decision: only the first page is conditional: the stored ETag
-		// identifies the listing as a whole, and a 304 on page 2 would
-		// discard page 1's issues and report nothing changed while
-		// IngestRepo's 304 path advances neither cursor nor ETag, a permanent
-		// stall.
+		// Decision: only the first page is conditional: a 304 on a later page
+		// would discard the earlier pages and stall the cursor.
 		if etag != "" && pageNum == 0 {
 			req.Header.Set("If-None-Match", etag)
 		}
@@ -64,15 +55,12 @@ func (c *client) ListIssuesSince(ctx context.Context, owner, repo, label string,
 			return IssuePage{}, fmt.Errorf("list issues for %s/%s: %w", owner, repo, err)
 		}
 
-		// Decision: capture the ETag of the first page once and ignore ETags
-		// on later pages.
 		if !haveETag {
 			page.ETag = resp.Header.Get("ETag")
 			haveETag = true
 		}
 
 		for _, in := range issues {
-			// Decision: Pull requests come back from the issues endpoint too; skip them.
 			if in.IsPullRequest() {
 				continue
 			}

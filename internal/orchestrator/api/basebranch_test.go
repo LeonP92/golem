@@ -10,9 +10,6 @@ import (
 	"github.com/leonp92/golem/internal/orchestrator/db"
 )
 
-// Decision: every claim must name the base branch: the shem needs it to merge
-// a conflict and cannot read it from the worktree's config, which the agent
-// owns.
 func TestClaimsCarryTheBaseBranch(t *testing.T) {
 	h, mux := setupTicketTest(t)
 	shem := seedShem(t, h, "base-shem", "basekey")
@@ -62,8 +59,6 @@ func TestClaimsCarryTheBaseBranch(t *testing.T) {
 	}
 }
 
-// Decision: The JSON key matters as much as the field: the shem decodes into its own
-// struct, so a mismatch here is a silently empty base branch on that side.
 func TestClaimResponseBaseBranchJSONKey(t *testing.T) {
 	b, err := json.Marshal(api.ClaimResponse{BaseBranch: "main"})
 	if err != nil {

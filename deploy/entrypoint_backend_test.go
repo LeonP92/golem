@@ -57,8 +57,6 @@ func runEntrypointForBackend(t *testing.T, backend string, env map[string]string
 	return string(out), code, home
 }
 
-// Decision: GOLEM_BACKEND is required; unset, the entrypoint names the valid
-// values and stops rather than guessing a backend.
 func TestEntrypointRequiresBackend(t *testing.T) {
 	out, code, home := runEntrypointForBackend(t, "", map[string]string{
 		"CLAUDE_CODE_OAUTH_TOKEN": "sk-test",
@@ -74,8 +72,6 @@ func TestEntrypointRequiresBackend(t *testing.T) {
 	}
 }
 
-// Decision: An unknown backend stops the container rather than surfacing as an
-// unauthenticated agent later.
 func TestEntrypointRejectsUnknownBackend(t *testing.T) {
 	out, code, _ := runEntrypointForBackend(t, "bogus", nil, allBackendCLIs)
 	if code == 0 {
@@ -86,8 +82,6 @@ func TestEntrypointRejectsUnknownBackend(t *testing.T) {
 	}
 }
 
-// Decision: A backend whose CLI is not in the image fails its first ticket otherwise;
-// the entrypoint names the missing GOLEM_BACKENDS entry at startup instead.
 func TestEntrypointRejectsMissingCLI(t *testing.T) {
 	out, code, _ := runEntrypointForBackend(t, "claude-code", map[string]string{
 		"CLAUDE_CODE_OAUTH_TOKEN": "sk-test",
@@ -100,8 +94,6 @@ func TestEntrypointRejectsMissingCLI(t *testing.T) {
 	}
 }
 
-// Decision: A selected backend with no credentials cannot run a single phase; that is
-// a startup error, not a warning.
 func TestEntrypointRejectsMissingCredentials(t *testing.T) {
 	for _, tc := range []struct {
 		backend string
@@ -127,8 +119,6 @@ func TestEntrypointRejectsMissingCredentials(t *testing.T) {
 	}
 }
 
-// Decision: Another backend must not get the claude bootstrap: a codex deployment
-// writes codex config, not a .claude.json.
 func TestEntrypointCodexSkipsClaudeBootstrap(t *testing.T) {
 	out, code, home := runEntrypointForBackend(t, "codex", map[string]string{
 		"CODEX_API_KEY": "sk-test",
@@ -142,8 +132,6 @@ func TestEntrypointCodexSkipsClaudeBootstrap(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(home, ".claude.json")); !os.IsNotExist(err) {
 		t.Errorf(".claude.json exists under GOLEM_BACKEND=codex")
 	}
-	// Decision: The codex trust file is created even when no repos are mounted yet, so
-	// the adapter's PrepareHost appends into a file that already exists.
 	if _, err := os.Stat(filepath.Join(home, ".codex", "config.toml")); err != nil {
 		t.Errorf("no codex config.toml prepared: %v", err)
 	}
@@ -164,8 +152,6 @@ func TestEntrypointOpencodeSkipsClaudeBootstrap(t *testing.T) {
 	}
 }
 
-// Decision: The session mount is found by its contents, not by CODEX_HOME, which
-// compose does not pass in; and the host's config is only read.
 func TestEntrypointCodexCopiesMountedSession(t *testing.T) {
 	mount := t.TempDir()
 	for name, body := range map[string]string{"auth.json": "{}", "config.toml": "model = \"x\"\n"} {
@@ -219,8 +205,6 @@ func TestEntrypointOpencodeCopiesMountedAuth(t *testing.T) {
 	}
 }
 
-// Decision: A backend that authenticates by a route the check does not know (cloud
-// credentials, a gateway token) opts out explicitly and is told it did.
 func TestEntrypointCredentialCheckOptOut(t *testing.T) {
 	out, code, _ := runEntrypointForBackend(t, "claude-code", map[string]string{
 		"GOLEM_SKIP_CREDENTIAL_CHECK": "1",

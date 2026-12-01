@@ -7,8 +7,6 @@ import (
 	"testing"
 )
 
-// Decision: the entrypoint only trusts directories existing at start; an
-// on-demand clone would otherwise run without the repository's allow-list.
 func TestSetWorkspaceTrusted(t *testing.T) {
 	const repo = "/repos/omnicore-platform"
 
@@ -45,8 +43,6 @@ func TestSetWorkspaceTrusted(t *testing.T) {
 	})
 
 	t.Run("preserves every key it does not understand", func(t *testing.T) {
-		// Decision: the file holds auth state, so the round trip must be
-		// lossless.
 		cfgPath := filepath.Join(t.TempDir(), ".claude.json")
 		seed := `{"oauthAccount":{"emailAddress":"a@b.c"},"numStartups":7,` +
 			`"projects":{"/repos/test":{"hasTrustDialogAccepted":true,"history":["x"]}}}`
@@ -77,8 +73,6 @@ func TestSetWorkspaceTrusted(t *testing.T) {
 	})
 
 	t.Run("leaves an absent config absent", func(t *testing.T) {
-		// Decision: an absent file must stay absent: creating a stub would
-		// make the entrypoint bootstrap skip and break login.
 		cfgPath := filepath.Join(t.TempDir(), ".claude.json")
 		if err := setWorkspaceTrusted(cfgPath, repo); err != nil {
 			t.Fatalf("setWorkspaceTrusted: %v", err)

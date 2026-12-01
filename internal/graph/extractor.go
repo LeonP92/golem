@@ -16,8 +16,6 @@ import (
 	typescript "github.com/tree-sitter/tree-sitter-typescript/bindings/go"
 )
 
-// Decision: ExportFns and ExportTypes remain as name-only slices for backward
-// compatibility; richer records are in ExportedFuncs and ExportedTypes.
 type StructuralData struct {
 	PackageDoc    string
 	Imports       []string
@@ -137,9 +135,6 @@ type docStyle struct {
 	skip func(kind string) bool
 }
 
-// Decision: collectDocAbove walks previous siblings of node and returns the joined
-// doc-comment text. Comments are only associated when line-adjacent to the
-// declaration (no blank line between). Returns "" if none.
 func collectDocAbove(source []byte, node *sitter.Node, st docStyle) string {
 	var lines []string
 	lastStartRow := node.StartPosition().Row
@@ -237,7 +232,7 @@ func goSpecs(decl *sitter.Node, kind string) []*sitter.Node {
 		switch c.Kind() {
 		case kind:
 			specs = append(specs, c)
-		case kind + "_list": // Decision: newer grammars wrap groups in a list node
+		case kind + "_list":
 			for j := uint(0); j < c.NamedChildCount(); j++ {
 				if s := c.NamedChild(j); s.Kind() == kind {
 					specs = append(specs, s)
@@ -255,8 +250,6 @@ func extractGoTypes(source []byte, decl *sitter.Node, d *StructuralData) {
 		if !token.IsExported(nm) {
 			continue
 		}
-		// Decision: Each grouped spec carries its own doc; the declaration's doc only
-		// applies when it documents a single spec.
 		doc := collectDocAbove(source, spec, goDoc)
 		if doc == "" && len(specs) == 1 {
 			doc = collectDocAbove(source, decl, goDoc)
@@ -357,8 +350,6 @@ func extractGoConsts(source []byte, decl *sitter.Node, d *StructuralData) {
 	}
 }
 
-// Decision: Source ranges are 1-based and inclusive. Include decorators/export wrappers
-// and immediately adjacent comments so a bounded read keeps local context.
 func sourceStartLine(n *sitter.Node) int {
 	if parent := n.Parent(); parent != nil && (parent.Kind() == "decorated_definition" || parent.Kind() == "export_statement" || parent.Kind() == "type_declaration") {
 		n = parent

@@ -7,12 +7,6 @@ import (
 	"github.com/leonp92/golem/internal/config"
 )
 
-// Decision: a gate command is a line of shell out of .golem/config.yaml,
-// inside the repository an agent can edit, run later by whichever process
-// next runs `golem ticket review`; so it must get the allow-listed
-// environment or the agent could read GOLEM_GITHUB_TOKEN from the operator's
-// shell. GOLEM_AGENT_ENV remains the escape hatch and cannot re-add the
-// GOLEM_ namespace.
 func TestRunDoesNotLeakGolemEnvironmentToGateCommands(t *testing.T) {
 	tests := []struct {
 		name    string

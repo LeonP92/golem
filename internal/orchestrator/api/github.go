@@ -17,26 +17,16 @@ import (
 	"gorm.io/gorm"
 )
 
-// Decision: SyncTrigger requests an immediate ingest pass for one repository. It is
-// satisfied by *ghsync.Worker; the interface keeps this package free of a
-// dependency on the worker's internals and lets tests substitute a stub.
 type SyncTrigger interface {
 	TriggerSync(repoID uint) bool
 }
 
-// Decision: a defensive fallback so a missing cooldown never degrades into no
-// cooldown at all, which would let a held-down button exhaust the hourly
-// GitHub rate limit.
 const defaultManualSyncCooldown = time.Minute
 
-// Decision: defaultGitHubTokenEnv mirrors config.defaultTokenEnv. It is only ever used
-// to name the variable in an error message when Handlers.GitHubTokenEnv was
-// not wired; the token itself is never read in this package.
 const defaultGitHubTokenEnv = "GOLEM_GITHUB_TOKEN"
 
-// Decision: manual sync is session-authenticated only: it is a deliberate
-// human action, and a shem with a valid API key must not drive GitHub
-// polling.
+// Decision: manual sync is session-authenticated only: a shem API key must
+// not drive GitHub polling.
 func (h *Handlers) RegisterGitHubRoutes(mux *http.ServeMux) {
 	mux.Handle("POST /api/github/repos/{id}/sync",
 		auth.RequireSession(h.DB)(auth.RequireCSRF(http.HandlerFunc(h.manualSync))))
@@ -46,10 +36,6 @@ func (h *Handlers) RegisterGitHubRoutes(mux *http.ServeMux) {
 		auth.RequireAPIKey(h.DB)(http.HandlerFunc(h.graphBuildResult)))
 }
 
-// Decision: deliberately not scoped to the shem's declared repositories: a
-// shem that declares a repo can already claim and run its tickets, so a
-// tighter check would guard nothing and would break a shem whose declared set
-// changed mid-build.
 func (h *Handlers) graphBuildResult(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		RepoRemote string `json:"repo_remote"`
@@ -81,13 +67,9 @@ func (h *Handlers) graphBuildResult(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// Decision: the repo is resolved and its Enabled flag checked BEFORE
-// h.Sync.TriggerSync, in that order: Worker.triggers is an unbounded map
-// keyed by repo ID that is never pruned, so an unvalidated ID would let any
-// caller grow it without bound. Do not reorder. LastManualSync is stamped
-// only once TriggerSync was called. Every refusal answers JSON, since the
-// Sync now button's fetch() refuses non-JSON bodies and would render distinct
-// failures identically.
+// Decision: resolve the repo and check Enabled before TriggerSync:
+// Worker.triggers is an unbounded map keyed by repo ID, so an unvalidated ID
+// would grow it without bound.
 func (h *Handlers) manualSync(w http.ResponseWriter, r *http.Request) {
 	id64, err := strconv.ParseUint(r.PathValue("id"), 10, 64)
 	if err != nil {
@@ -108,9 +90,6 @@ func (h *Handlers) manualSync(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Decision: the remaining causes of a nil Sync are an unset token or a
-	// client that failed to initialise, neither fixable from this page; name
-	// the variable this deployment reads (github.token_env is configurable).
 	if h.Sync == nil {
 		writeJSONError(w, http.StatusServiceUnavailable,
 			"GitHub sync is not running on this orchestrator — "+h.githubTokenEnv()+
@@ -146,13 +125,7 @@ func (h *Handlers) manualSync(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// Decision: whichever of the two events (ready-for-review, branch pushed)
-// happens second enqueues; both call sites use ghsync.PRKey so a race yields
-// exactly one pull request.
 func enqueuePRIfReady(tx *gorm.DB, ticket db.Ticket) error {
-	// Decision: only standalone tickets get a pull request; epic children
-	// merge into the run's target ref directly and the run-level final pull
-	// request is queued by ghsync.EnqueueFinalPR.
 	if ticket.IssueNumber == nil || !ticket.BranchPushed || ticket.Phase != "ready-for-review" {
 		return nil
 	}
@@ -160,8 +133,6 @@ func enqueuePRIfReady(tx *gorm.DB, ticket db.Ticket) error {
 	if base == "" {
 		base = "main"
 	}
-	// Decision: the closing reference is guaranteed here rather than trusted
-	// to the generator: the issue auto-closing on merge is load-bearing.
 	prBody := strings.TrimSpace(ticket.PRBody)
 	if closes := fmt.Sprintf("Closes #%d", *ticket.IssueNumber); prBody == "" {
 		prBody = closes + "\n\nOpened by Golem."
@@ -196,9 +167,6 @@ func (h *Handlers) branchPushed(w http.ResponseWriter, r *http.Request) {
 	}
 	shem := auth.ShemFromRequest(r)
 
-	// Decision: a decode failure is treated as no body rather than a bad
-	// request: withholding the pull request over a missing description would
-	// be the wrong trade, since the branch is pushed and the work done.
 	var body struct {
 		PRBody string `json:"pr_body"`
 	}
@@ -243,8 +211,6 @@ func writeJSON(w http.ResponseWriter, status int, body any) {
 	json.NewEncoder(w).Encode(body) //nolint:errcheck
 }
 
-// Decision: the fallback matters: a Handlers built without the field wired
-// must still name the variable right for deployments that did not rename it.
 func (h *Handlers) githubTokenEnv() string {
 	if h.GitHubTokenEnv == "" {
 		return defaultGitHubTokenEnv
@@ -252,8 +218,6 @@ func (h *Handlers) githubTokenEnv() string {
 	return h.GitHubTokenEnv
 }
 
-// Decision: the error key is the one the 429 cooldown response uses, so the
-// page has a single place to look.
 func writeJSONError(w http.ResponseWriter, status int, msg string) {
 	writeJSON(w, status, map[string]any{"error": msg})
 }

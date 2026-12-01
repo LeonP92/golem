@@ -6,9 +6,6 @@ import (
 	"testing"
 )
 
-// Decision: pins the -- separator that stops a GitHub issue body being parsed
-// as flags: the description is the only positional argument, so everything
-// after -- must be exactly it and nothing flag-like may precede it.
 func TestGolemTicketNewArgs_SeparatesDescription(t *testing.T) {
 	tests := []struct {
 		name        string
@@ -40,12 +37,10 @@ func TestGolemTicketNewArgs_SeparatesDescription(t *testing.T) {
 			if got := args[len(args)-1]; got != tc.description {
 				t.Errorf("description = %q, want %q", got, tc.description)
 			}
-			// Decision: The backend document is a flag, so it has to precede the separator.
 			cfg := slices.Index(args, "--backend-config")
 			if cfg == -1 || cfg > sep {
 				t.Errorf("--backend-config is missing or after the separator: %q", args)
 			}
-			// Decision: Nothing before the separator may be attacker-controlled.
 			for _, a := range args[:sep] {
 				if strings.Contains(a, tc.description) && tc.description != "" {
 					t.Errorf("description leaked into argv before the separator: %q", args)
@@ -55,9 +50,6 @@ func TestGolemTicketNewArgs_SeparatesDescription(t *testing.T) {
 	}
 }
 
-// Decision: The pinned base commit rides in the flag region: it is resolved locally
-// from git, never from the untrusted description, and must still precede
-// the separator so it is parsed as a flag.
 func TestGolemTicketNewArgs_BaseSHAPrecedesSeparator(t *testing.T) {
 	sha := "0123456789abcdef0123456789abcdef01234567"
 	args := golemTicketNewArgs("t1", "golem/branch", "desc", "/run/backend.yaml", sha)
@@ -79,8 +71,6 @@ func TestGolemTicketNewArgs_NoBaseSHAOmitsFlag(t *testing.T) {
 	}
 }
 
-// Decision: Acceptance commands travel as repeated --accept flags, before the
-// separator, in plan order.
 func TestGolemTicketNewArgs_AcceptPrecedesSeparator(t *testing.T) {
 	args := golemTicketNewArgs("t1", "b", "desc", "/run/backend.yaml", "", "sh a.sh", "sh b.sh")
 	sep := slices.Index(args, "--")

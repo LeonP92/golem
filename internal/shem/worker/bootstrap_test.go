@@ -87,7 +87,6 @@ func TestWorktreeSecretCheckWithoutSetupOrWithCachedSetup(t *testing.T) {
 			if err := os.WriteFile(filepath.Join(worktree, ".env"), []byte("SYNTHETIC=true"), 0600); err != nil {
 				t.Fatal(err)
 			}
-			// Decision: The parent scan intentionally skips .golem; the active worktree must be checked itself.
 			if err := evidence.CheckCheckout(repo); err != nil {
 				t.Fatal(err)
 			}

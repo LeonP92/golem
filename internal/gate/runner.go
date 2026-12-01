@@ -17,12 +17,9 @@ type Result struct {
 	Failure *Failure
 }
 
-// Decision: a gate command is a line of shell from .golem/config.yaml, which
-// an agent can edit and a later `golem ticket review` runs, so it gets the
-// agent's allow-listed environment (see internal/agentenv); otherwise an
-// agent could make a gate read GOLEM_GITHUB_TOKEN from an operator's shell.
-// Nothing here pushes: the branch push is a Golem command in the shem worker
-// and keeps the full environment. Run stops at the first failing command.
+// Decision: a gate command is a line of shell from the agent-editable
+// .golem/config.yaml, so it runs with the agent's allow-listed environment,
+// never Golem's credentials.
 func Run(dir string, cfg config.GateConfig) (Result, error) {
 	var output strings.Builder
 	env := agentenv.Environ()

@@ -21,17 +21,9 @@ var (
 	ErrIntegrationConflict = errors.New("epics: node already integrated with different content")
 )
 
-// Decision: child IDs are ordinary UUIDs; a repeated start creates nothing
-// because the (epic_id, epic_node_key) unique index rejects existing
-// children.
 func Start(gdb *gorm.DB, epicID string) (int, error) {
 	created := 0
 	err := gdb.Transaction(func(tx *gorm.DB) error {
-		// Decision: Lock by convention: this no-op write takes the run's row lock
-		// before the state is read, the lock Cancel's update also takes.
-		// Without it, on PostgreSQL a cancel that commits between the state
-		// check and the inserts below closes nothing (no children yet), and
-		// this Start then creates open children under a cancelled run.
 		if err := tx.Model(&db.Epic{}).Where("id = ?", epicID).Update("updated_at", time.Now()).Error; err != nil {
 			return err
 		}
@@ -63,8 +55,6 @@ func Start(gdb *gorm.DB, epicID string) (int, error) {
 				EpicNodeKey:      n.Key,
 				EpicPlanRevision: e.ApprovedRevision,
 				ManualApproval:   !e.AutoApprovePhases,
-				// Decision: snapshotted like ManualApproval so a later policy
-				// edit never silently changes an existing child's gate.
 				TesterRequired:   e.TesterRequired,
 				AskDecisions:     e.AskDecisions,
 				DecisionGuidance: e.DecisionGuidance,
@@ -136,16 +126,11 @@ func reconcileReadiness(tx *gorm.DB, epicID string, plan *epic.Plan) (allIntegra
 	return true, nil
 }
 
-// Decision: an identical repeat is a no-op, a different SHA a conflict. The
-// receipt releases the run's integration slot; emit hooks fire inside the
-// same transaction when the run reaches awaiting-final-review (the GitHub
-// add-on hangs its final-pull-request write on one; the core passes none).
 func RecordIntegration(gdb *gorm.DB, epicID, nodeKey, sha string, emit ...func(tx *gorm.DB, e *db.Epic) error) error {
 	if sha == "" {
 		return fmt.Errorf("%w: integration receipt needs the merged SHA", ErrInvalid)
 	}
 	return gdb.Transaction(func(tx *gorm.DB) error {
-		// Decision: Serialize receipt writes before reading siblings, including on PostgreSQL.
 		if err := tx.Model(&db.Epic{}).Where("id = ?", epicID).Update("updated_at", time.Now()).Error; err != nil {
 			return err
 		}
@@ -160,15 +145,8 @@ func RecordIntegration(gdb *gorm.DB, epicID, nodeKey, sha string, emit ...func(t
 			}
 			return err
 		}
-		// Decision: The repeat check comes before the state check on purpose: an
-		// identical receipt is a no-op even after the run moved on — a
-		// shem retrying after a crash lands here, and retrying must never
-		// fail. A DIFFERENT sha still conflicts in any state.
 		switch child.EpicIntegratedSHA {
 		case sha:
-			// Decision: A receipt closes the child. Repair legacy rows as well: older
-			// runs recorded the integration SHA but left the ticket at
-			// ready-for-review, which made a merged child look unfinished.
 			if child.Phase == "closed" {
 				return nil
 			}
@@ -228,12 +206,8 @@ func Resume(gdb *gorm.DB, epicID string) error {
 	return transition(gdb, epicID, StatePaused, StateRunning)
 }
 
-// Decision: branches and receipts stay; cancelling a cancelled run is a
-// no-op.
 func Cancel(gdb *gorm.DB, epicID, reason, actor string, closeChild func(tx *gorm.DB, child db.Ticket) error) (changed bool, err error) {
 	err = gdb.Transaction(func(tx *gorm.DB) error {
-		// Decision: The conditional update takes the run's row lock first, the same
-		// lock receipts, gates and Start take, so none of them interleave.
 		now := time.Now()
 		res := tx.Model(&db.Epic{}).Where("id = ? AND state NOT IN ?", epicID, []string{StateCompleted, StateCancelled}).
 			Updates(map[string]any{"state": StateCancelled, "cancel_reason": reason, "cancelled_by": actor, "cancelled_at": &now})

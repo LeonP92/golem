@@ -117,12 +117,6 @@ func TestWSClient_Listen(t *testing.T) {
 		t.Fatalf("Connect failed: %v", err)
 	}
 
-	// Decision: The callback runs on Listen's goroutine and the assertions on the
-	// test's, so the message travels over a channel rather than a counter
-	// read after a sleep — that pairing is a data race, and it was one.
-	// Sending the message rather than a bare signal also moves the
-	// assertions onto the test's goroutine, where a failure is attributed
-	// to this test and cannot land after it has returned.
 	received := make(chan ws.WSMessage, 8)
 	listenErr := make(chan error, 1)
 	go func() {

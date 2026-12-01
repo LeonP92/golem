@@ -13,10 +13,6 @@ import (
 	"github.com/leonp92/golem/internal/orchestrator/ui"
 )
 
-// Decision: actionStart refuses an approval without the body_hash the page
-// was rendered from, so the page must carry it; asserts the hash matches the
-// description the page actually displays, since a control wired to a constant
-// would satisfy a field-exists check while defeating the gate.
 func TestTicketDetailSubmitsTheHashItRendered(t *testing.T) {
 	gdb, err := db.Open(":memory:")
 	if err != nil {
@@ -62,9 +58,6 @@ func TestTicketDetailSubmitsTheHashItRendered(t *testing.T) {
 	if !strings.Contains(body, description) {
 		t.Fatal("the page does not render the description it is asking the operator to approve")
 	}
-	// Decision: hx-vals sits in a single-quoted attribute, so html/template
-	// leaves the JSON's double quotes alone and escapes only the interpolated
-	// value, a no-op for a hex hash.
 	want := `"reviewed_body_hash":"` + ghsync.HashDescription(description) + `"`
 	if !strings.Contains(body, want) {
 		t.Errorf("approval control does not submit the hash of the description it rendered; want %s", want)

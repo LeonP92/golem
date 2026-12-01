@@ -8,11 +8,6 @@ import (
 	"github.com/leonp92/golem/internal/orchestrator/db"
 )
 
-// Decision: The dashboard summary reads only what the orchestrator already stores: ticket
-// phases, log entries, human inputs, shem heartbeats and epic state.
-
-// Decision: stepperRoles are the roles golem runs per ticket, in order. "qa" is
-// inserted after "reviewer" only for a ticket whose log has QA entries.
 var stepperRoles = []string{"developer", "convention-enforcer", "spec-adherence", "gate", "reviewer", "tester", "ready"}
 
 const quietAfter = 6 * time.Hour
@@ -30,14 +25,12 @@ type stepperStep struct {
 }
 
 type liveAgent struct {
-	Ticket   db.Ticket
-	Shem     string
-	Backend  string
-	Steps    []stepperStep
-	LastLine string
-	Quiet    string
-	// Decision: all three come from the log: golem stores no phase timestamp;
-	// RunningFor counts from the oldest scanned log entry.
+	Ticket                         db.Ticket
+	Shem                           string
+	Backend                        string
+	Steps                          []stepperStep
+	LastLine                       string
+	Quiet                          string
 	StepLabel, StepFor, RunningFor string
 }
 
@@ -79,9 +72,6 @@ type pipelineColumn struct {
 	Tickets []db.Ticket
 }
 
-// Decision: pipelinePhases are the real ticket phases, in lifecycle order. Needs
-// attention and recovering are separate columns because only one of them
-// waits on a person.
 var pipelinePhases = []string{"pending-approval", "implement", "review", "ready-for-review", "needs-attention", "recovering"}
 
 func shortID(id string) string {
@@ -137,13 +127,8 @@ func (h *Handlers) commandCenter(active []db.Ticket, shemNames map[uint]string) 
 		ids[i] = t.ID
 	}
 
-	// Decision: One bounded scan serves the activity stream, the last line of each
-	// ticket and the stepper position.
 	var entries []db.LogEntry
 	if len(ids) > 0 {
-		// Decision: The page refreshes every 10s and shows at most a few hundred
-		// characters of any message; whole agent outputs and QA evidence
-		// stay in the database.
 		h.DB.Select("id, ticket_id, entry_type, from_role, created_at, substr(message, 1, ?) AS message", scanMessageChars).
 			Where("ticket_id IN ?", ids).Order("id desc").Limit(logEntryScan).Find(&entries)
 	}
@@ -304,8 +289,6 @@ func firstLine(s string) string {
 	return s
 }
 
-// Decision: qaStatus is the latest QA status line of a ticket, newest-first entries in.
-// "" means the ticket never reached the QA stage, so the page shows nothing.
 func qaStatus(newestFirst []db.LogEntry) string {
 	for _, e := range newestFirst {
 		if e.FromRole == "qa" && e.EntryType == "STATUS" && strings.HasPrefix(e.Message, "QA:") {
@@ -315,9 +298,6 @@ func qaStatus(newestFirst []db.LogEntry) string {
 	return ""
 }
 
-// Decision: in-step time runs from the first entry of the current role's
-// latest unbroken run; a ticket waiting on a person counts from its last
-// entry.
 func stepTiming(newestFirst []db.LogEntry, lastRole, phase string, now time.Time) (label, stepFor, runningFor string) {
 	if len(newestFirst) == 0 {
 		return "", "", ""

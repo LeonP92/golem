@@ -13,9 +13,6 @@ import (
 
 func intPtr(n int) *int { return &n }
 
-// Decision: covers which rows the backfill touches and which it must leave
-// alone: tickets left with body_hash = "" by a mid-branch deployment are
-// permanently unclaimable, and a quiet issue never heals itself.
 func TestBackfillBodyHash(t *testing.T) {
 	const desc = "the issue body a human read"
 	hash := ghsync.HashDescription(desc)
@@ -96,9 +93,6 @@ func TestBackfillBodyHash(t *testing.T) {
 			if got.BodyHash != tc.wantBodyHash {
 				t.Errorf("BodyHash = %q, want %q", got.BodyHash, tc.wantBodyHash)
 			}
-			// Decision: The backfill writes body_hash and nothing else. Writing either
-			// of these would make unreviewed text claimable, which is the one
-			// thing this tool must never be able to do.
 			if got.IntakeApproved != tc.ticket.IntakeApproved {
 				t.Errorf("IntakeApproved = %v, want %v (backfill must not touch it)",
 					got.IntakeApproved, tc.ticket.IntakeApproved)
@@ -145,8 +139,6 @@ func TestBackfillBodyHashDryRunWritesNothing(t *testing.T) {
 	}
 }
 
-// Decision: TestBackfillBodyHashIsIdempotent: a second run must find nothing to do,
-// so an operator who is unsure whether it already ran can just run it again.
 func TestBackfillBodyHashIsIdempotent(t *testing.T) {
 	gdb := openTestDB(t)
 	if err := gdb.Create(&db.Ticket{
@@ -199,10 +191,6 @@ func TestBackfillBodyHashMakesTheS5TicketClaimableAgain(t *testing.T) {
 	}
 }
 
-// Decision: couples the backfill to ingest: if it hashed different bytes it
-// would write a value the gate rejects while reporting success. Run a real
-// ingest, blank the column, run the backfill, and require the byte-identical
-// value.
 func TestBackfillWritesExactlyWhatIngestWouldHave(t *testing.T) {
 	tests := []struct {
 		name  string
@@ -271,11 +259,6 @@ func TestBackfillWritesExactlyWhatIngestWouldHave(t *testing.T) {
 	}
 }
 
-// Decision: an approved ticket from a build with intake_approved but no hash
-// columns migrates with empty hashes; the claim predicate refuses it and no
-// human action clears intake_approved, so the backfill performs applyIssue's
-// re-gate: back to pending-approval for one human re-read. It approves
-// nothing.
 func TestBackfillRegatesTheMigratedApprovalWithNoHash(t *testing.T) {
 	const desc = "TEXT NOBODY BOUND AN APPROVAL TO"
 	shemID := uint(7)
@@ -371,9 +354,6 @@ func TestBackfillRegatesTheMigratedApprovalWithNoHash(t *testing.T) {
 	}
 }
 
-// Decision: after the backfill the stranded row is back in the state the
-// Approve control can act on: body_hash stamped from its description and
-// intake_approved false so actionStart's WHERE matches.
 func TestBackfillRegateLeavesTheTicketApprovableAgain(t *testing.T) {
 	gdb := openTestDB(t)
 	const desc = "text the F1 upgrade left unbound"
@@ -413,8 +393,6 @@ func TestBackfillRegateLeavesTheTicketApprovableAgain(t *testing.T) {
 	}
 }
 
-// Decision: pins the line the subcommand prints, because the release note
-// quotes it verbatim.
 func TestBackfillResultString(t *testing.T) {
 	tests := []struct {
 		name string

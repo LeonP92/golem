@@ -87,8 +87,6 @@ func TestSupervisorWaitCycle(t *testing.T) {
 	if fresh.Phase != "implement" || fresh.AttentionWaitUntil != nil || fresh.AttentionWaitFingerprint == "" {
 		t.Fatalf("resume lost incident or phase: %+v", fresh)
 	}
-	// Decision: A repeat of the same transient fault continues the wait: no
-	// same-failure-twice stop, no new attempt spent.
 	f.fail(t, "API Error: 503 overloaded")
 	fresh = f.fresh(t)
 	if !fresh.AttentionEligible || strings.Contains(fresh.AttentionReason, "Same failure twice") {
@@ -205,9 +203,6 @@ func TestWaitIncidentClaimsSkipAttemptCap(t *testing.T) {
 	if out := f.resolveResult(t, c, &client.AttentionResult{Wait: "transient", Reason: "API Error: 529 overloaded"}); out.Code != 204 {
 		t.Fatalf("wait: %d", out.Code)
 	}
-	// Decision: Spend the whole diagnosis budget elsewhere, then let the wait come due:
-	// the resume must still be claimable, because waits do not burn repair
-	// dispatches.
 	f.h.DB.Model(&db.Ticket{}).Where("id = ?", f.ticket.ID).Updates(map[string]any{
 		"attention_attempts": 3, "attention_wait_until": time.Now().Add(-time.Minute)})
 	if code := f.claimCode(t, 3); code != 200 {
@@ -326,7 +321,6 @@ func TestShemLimitSurvivesHumanRetryAndIsPerShem(t *testing.T) {
 	if !strings.Contains(get(), "limited_until") {
 		t.Fatalf("limit lost when the wait was deleted: %s", get())
 	}
-	// Decision: A sibling shem on the same backend is not assumed to share the account.
 	other := seedShem(t, f.h, "sibling", "sibling-key")
 	f.h.DB.Model(&db.Shem{}).Where("id IN ?", []uint{f.shem.ID, other.ID}).Update("backend", "codex")
 	req := httptest.NewRequest("GET", "/api/shems/me", http.NoBody)
@@ -339,8 +333,6 @@ func TestShemLimitSurvivesHumanRetryAndIsPerShem(t *testing.T) {
 	}
 }
 
-// Decision: The server itself refuses work to a limited shem, whatever a stale or
-// restarted client believes, and the hold ends with the clock.
 func TestServerRefusesClaimsWhileShemLimited(t *testing.T) {
 	f := newRecoveryHarness(t)
 	u := db.Ticket{ID: "free-1", RepoRemote: "local://repo", Branch: "ticket/free", Description: "next", Phase: "unassigned"}
@@ -466,8 +458,6 @@ func TestMigrateRefusesIneligibleTickets(t *testing.T) {
 	}
 }
 
-// Decision: With every same-backend shem limited the ticket waits in the pool, and the
-// origin takes it back once its own limit ends: it is never stranded.
 func TestMigratedTicketIsNotStrandedWhenNoTargetIsFree(t *testing.T) {
 	f := newRecoveryHarness(t)
 	sha := f.waitingOnLimit(t, nil)
@@ -501,8 +491,6 @@ func TestMigrateRecordsTheCapturedCheckpoint(t *testing.T) {
 	}
 }
 
-// Decision: A genuine code failure spends the budget; a waited-out fault never does, from
-// zero or from a real earlier repair attempt, across repeated limits.
 func TestAttemptsOnlyCountRealFailures(t *testing.T) {
 	for _, start := range []int{0, 2} {
 		f := newRecoveryHarness(t)
@@ -747,8 +735,6 @@ func TestTransientIncidentsAreCappedPerTicket(t *testing.T) {
 	}
 }
 
-// Decision: display_phase is what people and scripts watch: needs-attention only when
-// a human must act, while the stored phase stays needs-attention throughout.
 func TestDisplayPhaseFollowsRecovery(t *testing.T) {
 	f := newRecoveryHarness(t)
 	show := func(want string) {

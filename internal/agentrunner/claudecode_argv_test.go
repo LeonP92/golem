@@ -36,8 +36,6 @@ func TestClaudeCodeArgv(t *testing.T) {
 	}
 }
 
-// Decision: An invalid model id is refused rather than dropped: running the vendor
-// default for a value the caller believed in hides a stale catalog.
 func TestInvalidModelIsRefusedWithNoProcessStarted(t *testing.T) {
 	dir := t.TempDir()
 	marker := filepath.Join(dir, "ran")

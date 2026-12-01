@@ -11,9 +11,6 @@ import (
 	"github.com/leonp92/golem/internal/orchestrator/ghsync"
 )
 
-// Decision: a ticket parked in needs-attention must not resume automatically:
-// when it was resumable, a ticket whose agent stopped for a reason a restart
-// cannot change re-ran a full implementation pass on every shem restart.
 func TestResumableExcludesNeedsAttention(t *testing.T) {
 	phase := "implement"
 	desc := "d"

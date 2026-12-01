@@ -24,19 +24,9 @@ func (r BackfillResult) String() string {
 		r.Scanned, verb, r.Repaired, map[bool]string{true: "would return", false: "returned"}[r.DryRun], r.Regated)
 }
 
-// Decision: repairs GitHub-linked tickets left half-migrated by builds that
-// shipped issue_number before body_hash and approved_body_hash; AutoMigrate
-// adds missing columns at their zero value. They do not heal themselves:
-// ingest rewrites body_hash only for issues returned by a label-filtered,
-// cursor-bounded query, and reconcile never writes the ticket row. It writes
-// body_hash and nothing else, using exactly ghsync.HashDescription over the
-// row's own stored description; any other bytes would be rejected by the gate
-// and strand the rows. It never grants approval (never sets intake_approved
-// or a non-empty approved_body_hash) and must never be wired into
-// actionStart, or approval would certify itself. Rows already carrying a
-// body_hash are skipped: a non-empty value came from ingest. Safe to repeat
-// and to run while the orchestrator is up: each update keeps the still-empty
-// condition it was selected by.
+// Decision: repairs tickets left half-migrated by builds that shipped
+// issue_number before the hash columns; it writes body_hash only via
+// ghsync.HashDescription and never grants approval.
 func BackfillBodyHash(gdb *gorm.DB, dryRun bool) (BackfillResult, error) {
 	var tickets []db.Ticket
 	if err := gdb.
@@ -57,9 +47,6 @@ func BackfillBodyHash(gdb *gorm.DB, dryRun bool) (BackfillResult, error) {
 		if result.Error != nil {
 			return res, fmt.Errorf("write body_hash for ticket %s: %w", ticket.ID, result.Error)
 		}
-		// Decision: RowsAffected == 0 means ingest filled this row in between the
-		// select and the update. That is the right outcome and not an error,
-		// but it is not a repair this tool performed either.
 		if result.RowsAffected > 0 {
 			res.Repaired++
 		}
@@ -73,13 +60,6 @@ func BackfillBodyHash(gdb *gorm.DB, dryRun bool) (BackfillResult, error) {
 	return res, nil
 }
 
-// Decision: returns to pending-approval every GitHub-linked, unclaimed,
-// non-closed ticket with intake_approved but an empty approved_body_hash. The
-// claim predicates now refuse such a row and no dashboard control clears
-// intake_approved, so without this a correct predicate would strand work. It
-// performs applyIssue's re-gate with its own conditions (assigned_shem IS
-// NULL so a running shem is never yanked; closing wins outright); it only
-// clears approval, never grants it.
 func regateUnboundApprovals(gdb *gorm.DB, dryRun bool) (int, error) {
 	scope := gdb.Model(&db.Ticket{}).
 		Where("issue_number IS NOT NULL AND intake_approved AND approved_body_hash = ? "+

@@ -11,9 +11,6 @@ import (
 	"github.com/leonp92/golem/internal/ticket"
 )
 
-// Decision: Self-verification runs the gate commands and records the evidence on
-// the ticket, pass or fail — the entry is the point, the exit code only
-// tells the worker whether to bounce the implementer.
 func TestTicketVerifyRecordsEvidence(t *testing.T) {
 	repo, _, ticketID := setUpTicketForStepTest(t)
 	os.WriteFile(filepath.Join(repo, ".golem", "config.yaml"),

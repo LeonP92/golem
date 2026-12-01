@@ -65,7 +65,6 @@ func (h *Handlers) postLog(w http.ResponseWriter, r *http.Request) {
 		CreatedAt:   time.Now(),
 	}
 	if err := h.DB.Create(&entry).Error; err != nil {
-		// Decision: Retry once on unique constraint (race with another appender).
 		nextSeq++
 		entry.SequenceNum = nextSeq
 		if err2 := h.DB.Create(&entry).Error; err2 != nil {
@@ -105,9 +104,6 @@ func (h *Handlers) postLog(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(map[string]uint{"sequence_num": entry.SequenceNum}) //nolint:errcheck
 }
 
-// Decision: streaming upload of a document (spec or plan); metadata comes in
-// the X-Entry-Type (SPEC|PLAN) and X-From-Role headers and the raw body is
-// the content. The ticket must be assigned to the calling shem.
 func (h *Handlers) postLogDocument(w http.ResponseWriter, r *http.Request) {
 	id, err := parseIDFromPath(r)
 	if err != nil {
@@ -135,8 +131,6 @@ func (h *Handlers) postLogDocument(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Decision: SPEC and PLAN are singletons per ticket — upsert so re-submissions
-	// replace the existing entry rather than accumulating duplicates.
 	var entry db.LogEntry
 	upsert := h.DB.
 		Where("ticket_id = ? AND entry_type = ?", id, entryType).

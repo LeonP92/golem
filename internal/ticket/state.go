@@ -21,14 +21,11 @@ const (
 )
 
 type State struct {
-	ID           string `json:"id"`
-	Description  string `json:"description"`
-	Phase        Phase  `json:"phase"`
-	Branch       string `json:"branch"`
-	WorktreePath string `json:"worktree_path"`
-	// Decision: epic child tickets must have it set: a child starting from
-	// whatever HEAD held is not guaranteed to include its integrated
-	// predecessors.
+	ID                       string   `json:"id"`
+	Description              string   `json:"description"`
+	Phase                    Phase    `json:"phase"`
+	Branch                   string   `json:"branch"`
+	WorktreePath             string   `json:"worktree_path"`
 	BranchBaseSHA            string   `json:"branch_base_sha,omitempty"`
 	AcceptanceCommands       []string `json:"acceptance_commands,omitempty"`
 	Trivial                  bool     `json:"trivial"`

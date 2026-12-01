@@ -1,7 +1,6 @@
-// Decision: a durable record a shem claims with a lease; the draft becomes a
-// plan revision only when a human saves it through AddRevision (unless
-// AutoStartGeneratedPlan), so the human approval gate holds by default
-// however the JSON was produced.
+// Decision: a plan draft becomes a revision only when a human saves it
+// (unless AutoStartGeneratedPlan), so approval stays bound to content a human
+// saw.
 package epics
 
 import (
@@ -24,13 +23,8 @@ const (
 	PlanJobFailed  = "failed"
 )
 
-// Decision: a running job whose claim is older than this is abandoned and may
-// be claimed again; the shem refreshes the claim with every progress post, so
-// this only fires when the shem is gone.
 const PlanJobStaleAfter = 5 * time.Minute
 
-// Decision: PlanJobMaxAttempts bounds agent sessions per job: the first try plus one
-// repair pass seeded with the validator's errors.
 const PlanJobMaxAttempts = 2
 
 var (
@@ -48,9 +42,6 @@ type PlanJobPayload struct {
 	BranchTarget string         `json:"branch_target"`
 }
 
-// Decision: one active job per epic; the partial unique index is the backstop
-// for concurrent requests; returns the epic so the caller can broadcast
-// without a second query.
 func RequestPlanJob(gdb *gorm.DB, epicID string) (*db.Epic, *db.EpicPlanJob, error) {
 	e, err := load(gdb, epicID)
 	if err != nil {
@@ -81,8 +72,6 @@ func LatestPlanJob(gdb *gorm.DB, epicID string) (*db.EpicPlanJob, error) {
 	return &job, nil
 }
 
-// Decision: AvailablePlanJobs lists jobs a shem on repo may claim: queued jobs, plus
-// running jobs whose lease went stale (the shem died mid-session).
 func AvailablePlanJobs(gdb *gorm.DB, repo string, now time.Time) ([]db.EpicPlanJob, error) {
 	var jobs []db.EpicPlanJob
 	stale := now.Add(-PlanJobStaleAfter)
@@ -94,9 +83,6 @@ func AvailablePlanJobs(gdb *gorm.DB, repo string, now time.Time) ([]db.EpicPlanJ
 	return jobs, q.Find(&jobs).Error
 }
 
-// Decision: the WHERE clause is the compare-and-swap: exactly one claimant
-// wins, and a reclaimed job keeps its attempt count so the repair bound
-// survives a shem restart.
 func ClaimPlanJob(gdb *gorm.DB, jobID string, shemID uint, now time.Time) (*PlanJobPayload, error) {
 	stale := now.Add(-PlanJobStaleAfter)
 	res := gdb.Model(&db.EpicPlanJob{}).
@@ -117,8 +103,6 @@ func ClaimPlanJob(gdb *gorm.DB, jobID string, shemID uint, now time.Time) (*Plan
 	if err != nil {
 		return nil, err
 	}
-	// Decision: A reclaimed job keeps its attempt count; once the budget is gone the
-	// job fails instead of bouncing between shems forever.
 	if payload.Job.Attempt >= PlanJobMaxAttempts {
 		uerr := gdb.Model(&db.EpicPlanJob{}).Where("id = ?", jobID).
 			Updates(map[string]any{"status": PlanJobFailed,
@@ -152,9 +136,6 @@ func loadPlanJobPayload(gdb *gorm.DB, jobID string) (*PlanJobPayload, error) {
 	}, nil
 }
 
-// Decision: PostPlanJobProgress refreshes the lease and stores the session log tail.
-// The attempt increment happens here because the shem posts progress once
-// per session start; reclaiming therefore consumes the attempt already.
 func PostPlanJobProgress(gdb *gorm.DB, jobID string, shemID uint, tail string, newAttempt bool, now time.Time) error {
 	updates := map[string]any{"claimed_at": now}
 	if tail != "" {
@@ -176,9 +157,6 @@ func PostPlanJobProgress(gdb *gorm.DB, jobID string, shemID uint, tail string, n
 	return nil
 }
 
-// Decision: the draft is validated exactly as AddRevision validates a
-// hand-pasted plan before it is stored: the shem's own validation is never
-// trusted.
 func CompletePlanJob(gdb *gorm.DB, jobID string, shemID uint, draftJSON, runErr string) error {
 	var job db.EpicPlanJob
 	if err := gdb.First(&job, "id = ?", jobID).Error; err != nil {
@@ -204,8 +182,6 @@ func CompletePlanJob(gdb *gorm.DB, jobID string, shemID uint, draftJSON, runErr 
 		canonical = c
 		updates["status"], updates["draft_json"] = PlanJobDone, canonical
 	}
-	// Decision: Guarded like the check above: a cancel can fail the job after it was
-	// read, and that outcome must not be overwritten.
 	res := gdb.Model(&db.EpicPlanJob{}).Where("id = ? AND status = ? AND shem_id = ?", jobID, PlanJobRunning, shemID).Updates(updates)
 	if res.Error != nil {
 		return res.Error
@@ -213,11 +189,6 @@ func CompletePlanJob(gdb *gorm.DB, jobID string, shemID uint, draftJSON, runErr 
 	if res.RowsAffected == 0 {
 		return ErrPlanJobNotOwned
 	}
-	// Decision: Opt-in automation: a valid generated draft flows straight into the
-	// ordinary revision -> approve -> start chain. Every step is the same
-	// exported function a human click would call, so the revision hash is
-	// recorded and bound exactly as a manual approval's; the actor names
-	// the automation, not a human.
 	if updates["status"] == PlanJobDone && e.AutoStartGeneratedPlan {
 		if err := autoStartGeneratedPlan(gdb, e.ID, canonical); err != nil {
 			return gdb.Model(&job).Update("error",
@@ -227,9 +198,6 @@ func CompletePlanJob(gdb *gorm.DB, jobID string, shemID uint, draftJSON, runErr 
 	return nil
 }
 
-// Decision: one transaction so a refusal at any step leaves the epic as it
-// was, never approved without being started; the error is returned for the
-// job record and the draft stays stored.
 func autoStartGeneratedPlan(gdb *gorm.DB, epicID, draftJSON string) error {
 	var plan epic.Plan
 	if err := json.Unmarshal([]byte(draftJSON), &plan); err != nil {

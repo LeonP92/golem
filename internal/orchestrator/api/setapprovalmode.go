@@ -6,9 +6,6 @@ import (
 	"github.com/leonp92/golem/internal/orchestrator/db"
 )
 
-// Decision: only applies to an unclaimed, open ticket: the shem reads the
-// mode once, at claim, so changing it under a running shem would silently do
-// nothing.
 func (h *Handlers) actionSetApprovalMode(w http.ResponseWriter, r *http.Request, id string, manual bool) {
 	result := h.DB.Model(&db.Ticket{}).
 		Where("id = ? AND assigned_shem IS NULL AND phase != 'closed'", id).

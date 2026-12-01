@@ -22,11 +22,6 @@ import (
 	ws "github.com/leonp92/golem/internal/orchestrator/ws"
 )
 
-// Decision: a narrow pin of the inline script count; users.html's handlers
-// moved from onclick= to addEventListener because the policy grants no
-// unsafe-inline. Scans ui.TemplateFS(), the embedded filesystem the renderer
-// uses. It does NOT prove the hashes authorize what a browser receives:
-// TestCSPAuthorizesEveryRenderedInlineScript does.
 func TestTemplateScanFindsExactlyEightInlineScripts(t *testing.T) {
 	hashes, err := server.InlineScriptHashes(ui.TemplateFS())
 	if err != nil {
@@ -37,14 +32,6 @@ func TestTemplateScanFindsExactlyEightInlineScripts(t *testing.T) {
 	}
 }
 
-// Decision: the load-bearing test: an earlier version built a policy from
-// InlineScriptHashes and asserted it contained them, which is tautological
-// and could not catch html/template eliding JS comments (4 of 6 scripts
-// hashed from the wrong bytes and blocked). This stands up server.Routes()
-// over a real in-memory DB, fetches real pages, independently extracts the
-// inline script bytes actually served (with regexes defined here: the scanner
-// under test must not do the checking), hashes them directly and asserts each
-// is authorized by the CSP header on the same response.
 func TestCSPAuthorizesEveryRenderedInlineScript(t *testing.T) {
 	gdb, err := db.Open(":memory:")
 	if err != nil {
@@ -59,9 +46,6 @@ func TestCSPAuthorizesEveryRenderedInlineScript(t *testing.T) {
 	if err := gdb.Create(&user).Error; err != nil {
 		t.Fatalf("create user: %v", err)
 	}
-	// Decision: A shem registered with a repo makes /tickets/new's AvailableRepos
-	// non-empty, which is what puts that page's inline <script> (inside
-	// {{if .AvailableRepos}}) on the page at all.
 	shem := db.Shem{Name: "shem1", APIKeyHash: "x", Repos: `["https://github.com/example/repo.git"]`}
 	if err := gdb.Create(&shem).Error; err != nil {
 		t.Fatalf("create shem: %v", err)
@@ -92,9 +76,6 @@ func TestCSPAuthorizesEveryRenderedInlineScript(t *testing.T) {
 	}
 	sessionCookie := cookies[0]
 
-	// Decision: Deliberately re-declared here rather than exported from csp.go: this
-	// test's job is to check csp.go's output against an independently
-	// derived view of what's actually on the page.
 	inlineScriptRE := regexp.MustCompile(`(?is)<script([^>]*)>(.*?)</script>`)
 	srcAttrRE := regexp.MustCompile(`(?i)\bsrc\s*=`)
 
@@ -149,11 +130,6 @@ func TestCSPAuthorizesEveryRenderedInlineScript(t *testing.T) {
 	}
 }
 
-// Decision: guards the prerequisite: a single native inline handler would
-// force script-src unsafe-inline and re-permit the injected <img onerror=...>
-// vector. hx-on::after-request is htmx's own attribute, not a native handler,
-// and is covered by unsafe-eval. Scans ui.TemplateFS(), what is embedded and
-// served.
 func TestNoNativeInlineEventHandlers(t *testing.T) {
 	handlerRE := regexp.MustCompile(`\son(change|click|load|error|submit|input|focus|blur)=`)
 	fsys := ui.TemplateFS()
@@ -202,9 +178,6 @@ func TestInlineScriptHashes_WalkErrorReturnsError(t *testing.T) {
 	}
 }
 
-// Decision: only a script WITHOUT src is hashed, over the exact bytes with no
-// trimming (for a comment-free body rendering is a no-op); fstest.MapFS
-// stands in for the template tree.
 func TestInlineScriptHashes_ExactBytesAndSrcSkip(t *testing.T) {
 	const inlineBody = "\n  console.log('hi');\n  var x = 1;\n"
 	page := "<html><head>" +
@@ -230,8 +203,6 @@ func TestInlineScriptHashes_ExactBytesAndSrcSkip(t *testing.T) {
 	}
 }
 
-// Decision: Browsers hash a script after the HTML parser turns CRLF and lone CR into
-// LF, so a CRLF checkout must hash the same as an LF one.
 func TestInlineScriptHashes_NormalizesNewlines(t *testing.T) {
 	const lf = "\n  var x = 1;\n  var y = 2;\n"
 	for name, body := range map[string]string{
@@ -253,11 +224,6 @@ func TestInlineScriptHashes_NormalizesNewlines(t *testing.T) {
 	}
 }
 
-// Decision: html/template elides JS comments while rendering (a line comment
-// is dropped; a block comment collapses to a space or a newline), so source
-// and served bytes differ; hashing the source silently blocks the script in
-// enforce mode. Expected rendered values were confirmed against
-// html/template's actual output.
 func TestInlineScriptHashes_HashesRenderedBytesNotSourceBytes(t *testing.T) {
 	tests := []struct {
 		name     string
@@ -315,11 +281,6 @@ func TestInlineScriptHashes_HashesRenderedBytesNotSourceBytes(t *testing.T) {
 	}
 }
 
-// Decision: a template action in the body makes the hash request-dependent so
-// it would be silently blocked on every request; in the opening tag's
-// attributes it is sharper: renderScriptBody slices the rendered output at
-// the source tag's length, so it would produce a wrong hash with a nil error
-// unless attrs are rejected first. Both must fail loudly.
 func TestInlineScriptHashes_RejectsScriptWithTemplateAction(t *testing.T) {
 	tests := []struct {
 		name string
@@ -353,10 +314,6 @@ func TestInlineScriptHashes_RejectsScriptWithTemplateAction(t *testing.T) {
 	}
 }
 
-// Decision: HTML terminates a script at </script followed by any of tab,
-// newline, formfeed, space, / , > or =; </script > is one a browser honors
-// that the regex does not, the silent under-production this check exists to
-// catch.
 func TestInlineScriptHashes_NonStandardClosingTagErrors(t *testing.T) {
 	fsys := fstest.MapFS{
 		"templates/page.html": &fstest.MapFile{Data: []byte("<html><script>doThing();</script ></html>")},

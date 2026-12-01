@@ -10,8 +10,6 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// Decision: only the service environment blocks are parsed, so unrelated
-// compose changes cannot break this test.
 type composeFile struct {
 	Services map[string]struct {
 		Environment []string `yaml:"environment"`
@@ -37,8 +35,6 @@ func envValue(env []string, name string) (string, bool) {
 	return "", false
 }
 
-// Decision: refuses a service with an env_file, which would deliver every
-// .env secret and satisfy checks for the wrong reason.
 func service(t *testing.T, compose composeFile, name string) []string {
 	t.Helper()
 	svc, ok := compose.Services[name]
@@ -60,10 +56,6 @@ func parseCompose(t *testing.T) composeFile {
 	return compose
 }
 
-// Decision: the orchestrator gets GOLEM_GITHUB_TOKEN; the shem gets a push
-// credential only through a second, separate variable, set when no_push is
-// turned off. The container-side name stays GOLEM_GITHUB_TOKEN so the
-// entrypoint's credential helper is unchanged.
 func TestComposeDeliversEachGitHubCredentialOnlyWhereItIsUsed(t *testing.T) {
 	compose := parseCompose(t)
 
@@ -134,9 +126,6 @@ type shemConfig struct {
 	} `yaml:"repos"`
 }
 
-// Decision: every shem repo must resolve to a mount, otherwise its checkout,
-// .golem state and worktrees vanish on container recreate with no visible
-// failure.
 func TestEveryShemRepoHasAMount(t *testing.T) {
 	var compose shemRepoPaths
 	if err := yaml.Unmarshal([]byte(repoFile(t, "docker-compose.yml")), &compose); err != nil {
@@ -157,7 +146,6 @@ func TestEveryShemRepoHasAMount(t *testing.T) {
 			continue
 		}
 		targets = append(targets, parts[1])
-		// Decision: A named volume must also be declared, or compose refuses to start.
 		if !strings.HasPrefix(parts[0], ".") && !strings.HasPrefix(parts[0], "/") &&
 			!strings.HasPrefix(parts[0], "$") {
 			if _, ok := compose.Volumes[parts[0]]; !ok {
@@ -183,8 +171,6 @@ func TestEveryShemRepoHasAMount(t *testing.T) {
 	}
 }
 
-// Decision: init is a compose tri-state (absent inherits the daemon default),
-// so a pointer tells not-set from false.
 type shemInit struct {
 	Services map[string]struct {
 		Build struct {
@@ -194,9 +180,6 @@ type shemInit struct {
 	} `yaml:"services"`
 }
 
-// Decision: every shem-image service needs an init process: golem-shem is PID
-// 1 and orphaned agent children pile up as zombies until PID exhaustion.
-// Checked by build target so extra shems are covered.
 func TestShemServicesRunUnderAnInit(t *testing.T) {
 	var compose shemInit
 	if err := yaml.Unmarshal([]byte(repoFile(t, "docker-compose.yml")), &compose); err != nil {
@@ -208,7 +191,6 @@ func TestShemServicesRunUnderAnInit(t *testing.T) {
 		if svc.Build.Target != "shem" {
 			continue
 		}
-		// Decision: repo-init only borrows git and spawns no agent tree.
 		if name == "repo-init" {
 			continue
 		}
@@ -234,9 +216,6 @@ type portsFile struct {
 	} `yaml:"services"`
 }
 
-// Decision: only the published host port is settable; the internal port,
-// healthcheck and shem URL stay fixed. Passing GOLEM_PORT into the
-// orchestrator would move its listener away from the healthcheck port.
 func TestOrchestratorPortIsConfigurableWithoutMovingTheInternalPort(t *testing.T) {
 	var compose portsFile
 	if err := yaml.Unmarshal([]byte(repoFile(t, "docker-compose.yml")), &compose); err != nil {
@@ -250,8 +229,6 @@ func TestOrchestratorPortIsConfigurableWithoutMovingTheInternalPort(t *testing.T
 		t.Fatalf("orchestrator publishes %d port mappings, want exactly 1: %v", len(orch.Ports), orch.Ports)
 	}
 
-	// Decision: Split on the LAST colon: the host side is "${GOLEM_PORT:-8080}", which
-	// contains a colon of its own inside the shell default syntax.
 	idx := strings.LastIndex(orch.Ports[0], ":")
 	if idx < 0 {
 		t.Fatalf("port mapping %q is not host:container", orch.Ports[0])
@@ -274,8 +251,6 @@ func TestOrchestratorPortIsConfigurableWithoutMovingTheInternalPort(t *testing.T
 			"on that port while the healthcheck and the shem still use %s", v, container)
 	}
 
-	// Decision: The healthcheck probes from inside the container, so it must use the
-	// internal port, not the published one.
 	probe := strings.Join(orch.Healthcheck.Test, " ")
 	if probe == "" {
 		t.Fatal("orchestrator has no healthcheck")
@@ -285,8 +260,6 @@ func TestOrchestratorPortIsConfigurableWithoutMovingTheInternalPort(t *testing.T
 			"unhealthy forever and compose will never start the shem", probe, container)
 	}
 
-	// Decision: And the shem reaches the orchestrator over the container network, so
-	// it must agree on the same internal port.
 	shemYAML := repoFile(t, "deploy/shem.yaml")
 	if !strings.Contains(shemYAML, "http://orchestrator:"+container) {
 		t.Errorf("deploy/shem.yaml does not point at orchestrator:%s; the shem would never "+
@@ -294,9 +267,6 @@ func TestOrchestratorPortIsConfigurableWithoutMovingTheInternalPort(t *testing.T
 	}
 }
 
-// Decision: the list is derived from the config package's constants so a
-// newly added setting is covered; a setting not wired into compose is
-// silently dropped.
 func TestOrchestratorReceivesEveryEnvSettingItReads(t *testing.T) {
 	src := repoFile(t, "internal/orchestrator/config/config.go")
 	names := regexp.MustCompile(`"(GOLEM_[A-Z_]+)"`).FindAllStringSubmatch(src, -1)
@@ -310,10 +280,6 @@ func TestOrchestratorReceivesEveryEnvSettingItReads(t *testing.T) {
 	}
 	env := compose.Services["orchestrator"].Environment
 
-	// Decision: GOLEM_PORT is the one deliberate omission: it moves the PUBLISHED
-	// port only, and passing it in would move the container's listener away
-	// from the port the healthcheck and the shem both use. That exception
-	// is pinned by its own test.
 	exempt := map[string]bool{"GOLEM_PORT": true}
 
 	seen := map[string]bool{}

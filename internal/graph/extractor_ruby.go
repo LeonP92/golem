@@ -7,8 +7,6 @@ import (
 	sitter "github.com/tree-sitter/go-tree-sitter"
 )
 
-// Decision: rubyMagicComment matches shebangs and interpreter magic comments, which
-// are never documentation.
 var rubyMagicComment = regexp.MustCompile(`^#!|^#\s*(frozen_string_literal|encoding|coding|warn_indent|shareable_constant_value)\s*:|^#.*-\*-.*-\*-`)
 
 var rubyDoc = docStyle{line: func(kind, text string) (string, bool) {
@@ -96,10 +94,6 @@ func rubyAddMethod(source []byte, decl *sitter.Node, owner string, d *Structural
 	d.ExportedFuncs = append(d.ExportedFuncs, ExportedFunc{Name: qualified, StartLine: sourceStartLine(decl), EndLine: sourceEndLine(decl), Signature: sig, Doc: rubyDocAbove(source, decl)})
 }
 
-// Decision: rubyExtractType records a class/module (attr_* calls as fields) and its
-// public methods, recursing into nested classes/modules. A bare
-// `private`/`protected` line hides subsequent instance methods until
-// `public`; singleton methods are unaffected.
 func rubyExtractType(source []byte, decl *sitter.Node, outer string, d *StructuralData) {
 	nm := fieldText(source, decl, "name")
 	if nm == "" {
@@ -143,9 +137,6 @@ func rubyExtractType(source []byte, decl *sitter.Node, outer string, d *Structur
 	}
 }
 
-// Decision: rubyDocAbove returns the # comment run above decl. The grammar attaches
-// comments preceding the first statement of a body to the enclosing
-// class/module rather than to the body, so look there too.
 func rubyDocAbove(source []byte, decl *sitter.Node) string {
 	if decl.PrevSibling() == nil {
 		if p := decl.Parent(); p != nil && p.Kind() == "body_statement" {

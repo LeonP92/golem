@@ -69,8 +69,6 @@ func TestCreateRejectsTrunkWithFeatureBranchTarget(t *testing.T) {
 	}
 }
 
-// Decision: An invalid plan never reaches the database: cycles, invalid IDs and
-// coverage gaps are rejected with every problem named.
 func TestAddRevisionRejectsInvalidPlan(t *testing.T) {
 	gdb, _ := db.Open(":memory:")
 	e := createEpic(t, gdb)
@@ -86,8 +84,6 @@ func TestAddRevisionRejectsInvalidPlan(t *testing.T) {
 	}
 }
 
-// Decision: The stored revision round-trips into the same plan: the DAG view and the
-// list view read one record and cannot drift.
 func TestAddRevisionRoundTripsAndSnapshots(t *testing.T) {
 	gdb, _ := db.Open(":memory:")
 	e := createEpic(t, gdb)
@@ -183,9 +179,6 @@ func TestCreateAutoMergePolicy(t *testing.T) {
 	}
 }
 
-// Decision: Phase auto-approval is inherited at materialization and snapshotted:
-// children keep the mode they were created with, whatever happens to the
-// run's policy afterwards, and a per-child override is the child's own.
 func TestAutoApprovePhasesInheritance(t *testing.T) {
 	gdb, _ := db.Open(":memory:")
 	e, err := Create(gdb, CreateParams{
@@ -232,9 +225,6 @@ func TestAutoApprovePhasesInheritance(t *testing.T) {
 	}
 }
 
-// Decision: Approval binds to the current revision of a run still awaiting it: a
-// stale tab cannot approve a replaced revision, and nothing re-approves a
-// live run out from under its children.
 func TestApproveOnlyCurrentRevisionBeforeStart(t *testing.T) {
 	gdb, _ := db.Open(":memory:")
 	e := createEpic(t, gdb)
@@ -256,8 +246,6 @@ func TestApproveOnlyCurrentRevisionBeforeStart(t *testing.T) {
 	}
 }
 
-// Decision: An epic's AskDecisions and guidance are snapshotted into each child at
-// Start; a later epic edit never reaches them.
 func TestDecisionsSnapshotIntoChildren(t *testing.T) {
 	gdb, _ := db.Open(":memory:")
 	e, err := Create(gdb, CreateParams{

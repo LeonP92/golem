@@ -96,8 +96,6 @@ func GraphUpdate(args []string, stdout, stderr io.Writer) int {
 	}
 	allGraphs, dirty := mergeModuleGraphs(stored, rebuilt)
 
-	// Decision: Coarsen against the full graph so tags match a fresh build. A module
-	// whose tag moved needs its page re-rendered even if its source didn't.
 	prevTags := make(map[string]string, len(allGraphs))
 	for _, g := range allGraphs {
 		prevTags[g.Module] = g.Subsystem
@@ -121,9 +119,6 @@ func GraphUpdate(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "resetting aggregates: %v\n", err)
 		return 1
 	}
-	// Decision: report rather than drop: these append to aggregate files that
-	// were just reset, so a swallowed failure leaves a graph that looks
-	// complete and is not.
 	for _, g := range allGraphs {
 		if err := graph.AppendSymbols(wikiDir, g); err != nil {
 			fmt.Fprintf(stderr, "appending symbols for %s: %v\n", g.Module, err)

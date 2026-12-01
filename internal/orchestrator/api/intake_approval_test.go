@@ -33,12 +33,6 @@ func doTicketAction(t *testing.T, h *api.Handlers, mux *http.ServeMux, cookie *h
 	return w
 }
 
-// Decision: approval is a persisted one-way fact (db.Ticket.IntakeApproved,
-// written only by actionStart) checked at the two claim points, not inferred
-// from phase: a chain of individually legitimate transitions (close ->
-// needs-attention -> requeue) must not end in a claimable ticket whose
-// untrusted body was never reviewed. Asserts claimability through the real
-// endpoints, not the phase string.
 func TestPendingApprovalTicketNeverBecomesClaimableThroughPhaseChain(t *testing.T) {
 	h, mux := setupTicketTest(t)
 	seedShem(t, h, "chain-shem", "chainkey")
@@ -56,9 +50,6 @@ func TestPendingApprovalTicketNeverBecomesClaimableThroughPhaseChain(t *testing.
 		t.Fatalf("seed ticket: %v", err)
 	}
 
-	// Decision: Walk the laundering chain. Each step is expected to SUCCEED (204) —
-	// none of these individual transitions is illegitimate on its own; the
-	// point of this test is that the end state must still not be claimable.
 	steps := []string{"close", "needs-attention", "requeue"}
 	for _, action := range steps {
 		w := doTicketAction(t, h, mux, cookie, ticket.ID, action)
@@ -121,11 +112,6 @@ func TestPendingApprovalTicketNeverBecomesClaimableThroughPhaseChain(t *testing.
 	}
 }
 
-// Decision: TestWebFormTicketStillClaimableImmediately guards against the
-// intake_approved predicate regressing into blocking everything: a ticket
-// created through the orchestrator's own web form has a nil IssueNumber and
-// was never subject to the intake gate at all, so it must be claimable the
-// moment it is unassigned — with no start action, no IntakeApproved flag set.
 func TestWebFormTicketStillClaimableImmediately(t *testing.T) {
 	h, mux := setupTicketTest(t)
 	seedShem(t, h, "webform-shem", "webformkey")
@@ -135,9 +121,6 @@ func TestWebFormTicketStillClaimableImmediately(t *testing.T) {
 		Branch:      "ticket/webform",
 		Description: "written by an authenticated human via the dashboard form",
 		Phase:       "unassigned",
-		// Decision: IssueNumber intentionally left nil: this is what createTicket and
-		// ticketNewSubmit both produce. IntakeApproved is left at its zero
-		// value (false) — exactly as those handlers leave it.
 	}
 	if err := h.DB.Create(&ticket).Error; err != nil {
 		t.Fatalf("seed ticket: %v", err)
@@ -187,11 +170,6 @@ func TestWebFormTicketStillClaimableImmediately(t *testing.T) {
 	}
 }
 
-// Decision: a GitHub-sourced ticket stranded outside pending-approval by a
-// misclick must recover: pending-approval -> needs-attention (no start) ->
-// start must succeed and the ticket must become claimable through the real
-// endpoints; re-ingesting is blocked by the unique (repo_remote,
-// issue_number) index.
 func TestStartRecoversTicketStrandedOutsidePendingApproval(t *testing.T) {
 	h, mux := setupTicketTest(t)
 	seedShem(t, h, "recover-shem", "recoverkey")
@@ -202,11 +180,6 @@ func TestStartRecoversTicketStrandedOutsidePendingApproval(t *testing.T) {
 		RepoRemote:  "https://github.com/org/repo",
 		Branch:      "ticket/recover",
 		Description: "d",
-		// Decision: BodyHash mirrors what createTicketFromIssue always sets for a
-		// real GitHub-linked ticket; this test constructs the row directly
-		// (bypassing ghsync), so it must uphold that invariant itself, or
-		// the round-5 claim predicate's approved_body_hash = body_hash
-		// check would never match even after a correct approval.
 		BodyHash:    ghsync.HashDescription("d"),
 		Phase:       "pending-approval",
 		IssueNumber: &n,
@@ -215,10 +188,6 @@ func TestStartRecoversTicketStrandedOutsidePendingApproval(t *testing.T) {
 		t.Fatalf("seed ticket: %v", err)
 	}
 
-	// Decision: needs-attention itself refuses a direct pending-approval ->
-	// needs-attention transition, so reaching needs-attention with
-	// intake_approved still false requires going via close first; it stops
-	// short of requeue since this test is about recovery via start.
 	if w := doTicketAction(t, h, mux, cookie, ticket.ID, "close"); w.Code != http.StatusNoContent {
 		t.Fatalf("close: expected 204, got %d: %s", w.Code, w.Body.String())
 	}

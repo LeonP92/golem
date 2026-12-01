@@ -93,8 +93,6 @@ func TestFinalPRQueuedOnLastReceipt(t *testing.T) {
 	}
 }
 
-// Decision: Without an enabled repository for the run's remote the hook is a no-op:
-// the core flow is identical with or without the add-on.
 func TestFinalPRSkippedWithoutEnabledRepo(t *testing.T) {
 	gdb, _ := db.Open(":memory:")
 	e := seedFinalPREpic(t, gdb)

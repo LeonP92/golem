@@ -7,8 +7,6 @@ import (
 	"testing"
 )
 
-// Decision: Agent runs write a tool-policy hook that names the golem binary; the tests
-// only need one to exist on PATH.
 func TestMain(m *testing.M) {
 	dir, err := os.MkdirTemp("", "golem-stub-")
 	if err != nil {

@@ -13,10 +13,6 @@ import (
 	"github.com/leonp92/golem/internal/orchestrator/ui"
 )
 
-// Decision: the dashboard is a worklist read down and refreshed on a timer;
-// following a ticket in the same tab loses place and scroll position, and the
-// arrow-out icon promises a new tab. rel=noopener travels with target=_blank
-// by convention in these templates, even for same-origin links.
 func TestDashboardOpenTicketButtonOpensInANewTab(t *testing.T) {
 	gdb, err := db.Open(":memory:")
 	if err != nil {
@@ -53,8 +49,6 @@ func TestDashboardOpenTicketButtonOpensInANewTab(t *testing.T) {
 		t.Fatalf("GET /dashboard = %d: %s", w.Code, w.Body.String())
 	}
 
-	// Decision: pick the button by its title attribute: matching on href
-	// alone finds the title link first and asserts against the wrong element.
 	var attrs string
 	for _, m := range regexp.MustCompile(`(?s)<a href="/tickets/`+ticket.ID+`"(.*?)>`).
 		FindAllStringSubmatch(w.Body.String(), -1) {

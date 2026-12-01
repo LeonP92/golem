@@ -12,24 +12,12 @@ import (
 	"github.com/leonp92/golem/internal/orchestrator/ghsync"
 )
 
-// Decision: an upgrade from a build between intake_approved and the hash
-// columns migrates approved tickets as intake_approved = 1 with empty hashes,
-// and the old claim predicate evaluated `1 AND '' = ''` as TRUE: claimable
-// with no hash binding (fail-open). The fix is one clause in each of the four
-// claim-adjacent predicates: approved_body_hash <> '' AND approved_body_hash
-// = body_hash; emptiness is not approval. `issue_number IS NULL` still
-// short-circuits first so web-form tickets, which carry two empty hashes
-// forever, are untouched; hence three row shapes are tested.
-
 type gateRow struct {
 	name           string
 	issueNumber    *int
 	intakeApproved bool
-	// Decision: emptyHashes writes approved_body_hash and body_hash as ''; otherwise
-	// both are stamped with HashDescription(description), i.e. a real
-	// approval of the exact stored text.
-	emptyHashes bool
-	wantServed  bool
+	emptyHashes    bool
+	wantServed     bool
 }
 
 func gateRows() []gateRow {
@@ -86,8 +74,6 @@ func seedGateRow(t *testing.T, h *api.Handlers, row gateRow, phase string, assig
 	if err := h.DB.Create(&ticket).Error; err != nil {
 		t.Fatalf("seed ticket: %v", err)
 	}
-	// Decision: Re-read: GORM's zero-value defaults are applied by the database, and
-	// this test cares about what is STORED, not what the struct held.
 	var stored db.Ticket
 	if err := h.DB.First(&stored, "id = ?", ticket.ID).Error; err != nil {
 		t.Fatalf("re-read seeded ticket: %v", err)
@@ -119,8 +105,6 @@ func shemPost(t *testing.T, mux *http.ServeMux, path string) *httptest.ResponseR
 	return w
 }
 
-// Decision: asserts the security property directly (whether a shem can obtain
-// the description bytes) rather than inspecting the SQL.
 func TestEmptyHashesAreNotAnApproval(t *testing.T) {
 	endpoints := []struct {
 		name     string

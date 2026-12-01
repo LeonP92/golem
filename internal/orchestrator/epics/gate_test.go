@@ -102,8 +102,6 @@ func TestGateSlotExpiryAndRecheck(t *testing.T) {
 	if g := f.check(t, "T1", "head1", f.now); g.Outcome != GateGranted {
 		t.Fatalf("first check = %+v", g)
 	}
-	// Decision: The holder crashed: after the TTL a fresh head (the tester passed it
-	// meanwhile) takes the slot over.
 	if err := RecordVerdict(f.gdb, db.TesterVerdict{
 		EpicID: f.epic.ID, EpicNodeKey: "T1", HeadSHA: "head1b", Verdict: "pass",
 	}); err != nil {
@@ -113,8 +111,6 @@ func TestGateSlotExpiryAndRecheck(t *testing.T) {
 	if g.Outcome != GateGranted {
 		t.Fatalf("takeover after expiry = %+v, want granted", g)
 	}
-	// Decision: The same node re-checking before expiry refreshes its own slot rather
-	// than waiting on itself.
 	g = f.check(t, "T1", "head1b", f.now.Add(SlotTTL+2*time.Second))
 	if g.Outcome != GateGranted {
 		t.Fatalf("same-node re-check = %+v, want granted", g)
@@ -128,7 +124,6 @@ func TestGatePreconditions(t *testing.T) {
 	}
 
 	f = newGateFixture(t, true)
-	// Decision: A verdict for a DIFFERENT head is no verdict for this one.
 	if _, err := GateIntegration(f.gdb, f.epic.ID, "T1", "other-head", 7, f.now); err == nil {
 		t.Fatal("gate opened without a tester pass for the head")
 	}
@@ -151,8 +146,6 @@ func TestGateSlotReleasedWithoutReceipt(t *testing.T) {
 	if g := f.check(t, "T1", "head1", f.now); g.Outcome != GateGranted {
 		t.Fatalf("first check = %+v", g)
 	}
-	// Decision: The lane ended without a receipt (a conflict, a moved head): the slot
-	// is released explicitly, not left to the TTL.
 	var slot db.EpicIntegrationSlot
 	f.gdb.First(&slot, "epic_id = ?", f.epic.ID)
 	f.gdb.Model(f.child).Update("assigned_shem", slot.ShemID)
@@ -166,8 +159,6 @@ func TestGateSlotReleasedWithoutReceipt(t *testing.T) {
 	}
 }
 
-// Decision: Simultaneous callers may refresh their own node's lease, but two nodes
-// must never both acquire the same epic's slot.
 func TestGateConcurrentChildren(t *testing.T) {
 	f := newGateFixture(t, true)
 	sqlDB, err := f.gdb.DB()
@@ -215,7 +206,6 @@ func TestGateConcurrentChildren(t *testing.T) {
 	}
 }
 
-// Decision: A late retry from one child must never release a sibling's lease.
 func TestDuplicateReceiptPreservesSiblingLease(t *testing.T) {
 	f := newGateFixture(t, true)
 	if err := RecordIntegration(f.gdb, f.epic.ID, "T1", "merge1"); err != nil {
@@ -240,8 +230,6 @@ func TestIntegrationResultFencesReplacedLease(t *testing.T) {
 		t.Fatal(err)
 	}
 	first := f.check(t, "T1", "head1", f.now)
-	// Decision: Same-head takeover still needs a different identity: a restarted holder
-	// must not inherit the authority of a delayed result from the old process.
 	if err := f.gdb.Model(&db.EpicIntegrationSlot{}).Where("epic_id = ?", f.epic.ID).Update("expires_at", f.now.Add(-time.Second)).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -258,7 +246,6 @@ func TestIntegrationResultFencesReplacedLease(t *testing.T) {
 	if err := f.gdb.First(&cur, "epic_id = ?", f.epic.ID).Error; err != nil || cur.LeaseID != second.LeaseID {
 		t.Fatalf("new lease lost: %+v %v", cur, err)
 	}
-	// Decision: Applying an outcome and consuming its lease must roll back together.
 	sentinel := errors.New("outbox write failed")
 	if err := ApplyIntegrationResult(f.gdb, cur, "", func(*gorm.DB, db.Ticket) error { return sentinel }); !errors.Is(err, sentinel) {
 		t.Fatal(err)

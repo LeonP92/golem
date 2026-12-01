@@ -39,8 +39,6 @@ func (b *Broker) Subscribe(ticketID string) (<-chan LogEntryEvent, func()) {
 	return ch, cancel
 }
 
-// Decision: Publish sends an event to all subscribers for ticketID. Drops the event if a
-// subscriber's buffer is full.
 func (b *Broker) Publish(ticketID string, evt LogEntryEvent) {
 	b.mu.RLock()
 	defer b.mu.RUnlock()
@@ -52,10 +50,6 @@ func (b *Broker) Publish(ticketID string, evt LogEntryEvent) {
 	}
 }
 
-// Decision: exposed so transports can be tested for the leak that matters: a
-// handler returning without calling cancel keeps a channel in the map
-// forever, and Publish walks every subscriber, so all future log traffic
-// pays.
 func (b *Broker) SubscriberCount(ticketID string) int {
 	b.mu.RLock()
 	defer b.mu.RUnlock()

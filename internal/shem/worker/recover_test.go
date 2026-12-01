@@ -257,9 +257,6 @@ func TestRecoverTicketForRetryRefusesWrongBranchWithoutResetting(t *testing.T) {
 	}
 }
 
-// Decision: TestRecoverTicket_UsesClaimBranch verifies that RecoverTicket creates the
-// worktree on claim.Branch (the server-computed slug branch), not a
-// re-derived "ticket/<id>" name.
 func TestRecoverTicket_UsesClaimBranch(t *testing.T) {
 	ctx := context.Background()
 	repoPath := t.TempDir()
@@ -314,10 +311,6 @@ func TestRecoverTicket_UsesClaimBranch(t *testing.T) {
 	}
 }
 
-// Decision: TestRestoreDesignDocuments_RestoresFromOrchestratorLog covers the reported
-// gap: a resume from a plan checkpoint on a fresh shem has no plan.md or
-// spec.md on disk, but the orchestrator holds the posted copies in the
-// ticket's log, and the resume must put them back.
 func TestRestoreDesignDocuments_RestoresFromOrchestratorLog(t *testing.T) {
 	ticketDir := t.TempDir()
 	phase := "plan"
@@ -348,9 +341,6 @@ func TestRestoreDesignDocuments_RestoresFromOrchestratorLog(t *testing.T) {
 	}
 }
 
-// Decision: TestRestoreDesignDocuments_LocalFileWins: a present local document is what
-// validation ran against, so the resume must not overwrite it with the
-// posted copy.
 func TestRestoreDesignDocuments_LocalFileWins(t *testing.T) {
 	ticketDir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(ticketDir, "spec.md"), []byte("local spec"), 0o644); err != nil {
@@ -378,9 +368,6 @@ func TestRestoreDesignDocuments_LocalFileWins(t *testing.T) {
 	}
 }
 
-// Decision: TestRestoreDesignDocuments_MissingEverywhereFails: for a brainstorm or
-// plan checkpoint, a document that exists nowhere means the next phase would
-// run on nothing — the resume must fail loudly instead.
 func TestRestoreDesignDocuments_MissingEverywhereFails(t *testing.T) {
 	ticketDir := t.TempDir()
 	phase := "plan"
@@ -418,9 +405,6 @@ func TestRestoreDesignDocuments_PlanRetryDoesNotRequireItsOutput(t *testing.T) {
 	}
 }
 
-// Decision: TestRestoreDesignDocuments_BrainstormCheckpointNeedsSpecOnly: a brainstorm
-// checkpoint resumes at plan, which reads spec.md but not plan.md (the phase
-// the resume is heading to writes it).
 func TestRestoreDesignDocuments_BrainstormCheckpointNeedsSpecOnly(t *testing.T) {
 	ticketDir := t.TempDir()
 	phase := "brainstorm"
@@ -438,9 +422,6 @@ func TestRestoreDesignDocuments_BrainstormCheckpointNeedsSpecOnly(t *testing.T) 
 	}
 }
 
-// Decision: TestRestoreDesignDocuments_LaterCheckpointBestEffort: a crashed
-// implementation resumes without the documents the same way it did before —
-// restore what the orchestrator has, log the rest, never fail.
 func TestRestoreDesignDocuments_LaterCheckpointBestEffort(t *testing.T) {
 	ticketDir := t.TempDir()
 	phase := "implement"

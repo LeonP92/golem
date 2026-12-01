@@ -45,7 +45,6 @@ func TestKnownOperationalStops(t *testing.T) {
 			t.Errorf("not human: %s", s)
 		}
 	}
-	// Decision: Agents' own prose ("I did not weaken any test") must not park a ticket.
 	for _, s := range []string{"gate command returned exit 2", "agent exited: I did not weaken any test", "reviewer FAIL: assertion missing", "plan validation: unresolved step", "agent left local ticket at implement"} {
 		if humanOnlyFailure(s) {
 			t.Errorf("did not reach model: %s", s)
@@ -141,8 +140,6 @@ func TestDiagnoserReceivesEvidenceAndModel(t *testing.T) {
 	}
 }
 
-// Decision: One gate output line over the read limit used to park the ticket with
-// "bufio.Scanner: token too long"; the diagnosis now runs and sees the end.
 func TestDiagnoserReadsOverlongEvidenceLine(t *testing.T) {
 	dir := diagnoseFixture(t)
 	w, err := blog.NewWriter(filepath.Join(dir, "log.jsonl"))
@@ -167,7 +164,6 @@ func TestDiagnoserReadsOverlongEvidenceLine(t *testing.T) {
 	}
 }
 
-// Decision: A long line used to end forwarding for the rest of the ticket.
 func TestForwardNewLinesSurvivesOverlongLine(t *testing.T) {
 	var got []client.LogPayload
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -222,9 +218,6 @@ func TestPhaseErrorsCarryOperationalEvidence(t *testing.T) {
 	}
 }
 
-// Decision: This runs the actual worker dispatch over real authenticated HTTP handlers,
-// SQLite transactions and git evidence. Only model inference and repair are
-// substituted, keeping the test free and deterministic.
 func TestAttentionWorkerEndToEnd(t *testing.T) {
 	for _, tc := range []struct {
 		name, reason, route string
@@ -359,8 +352,6 @@ func TestCodeProgressMeasuresDirtyWorkWithoutRequiringCommit(t *testing.T) {
 	}
 }
 
-// Decision: Real resume/verify/review commands plus a real git worktree prove repair
-// reaches ready-for-review without a human note. The only fake is inference.
 func TestAttentionRepairsThroughRealExecutorAndCLI(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("shell fixture")
@@ -401,8 +392,6 @@ func TestAttentionRepairsThroughRealExecutorAndCLI(t *testing.T) {
 	if err := backend.Write(cfgPath); err != nil {
 		t.Fatal(err)
 	}
-	// Decision: The first candidate genuinely fails a configured gate command; after
-	// repair the exact same gate and independent review command must pass.
 	gateConfig := "backend: claude-code\ngate:\n  commands:\n    - test \"$(cat assertion.txt)\" = fixed\n"
 	if err := os.WriteFile(filepath.Join(repo, ".golem", "config.yaml"), []byte(gateConfig), 0644); err != nil {
 		t.Fatal(err)

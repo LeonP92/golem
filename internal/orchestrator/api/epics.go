@@ -85,8 +85,6 @@ func (h *Handlers) resumeEpic(w http.ResponseWriter, r *http.Request) {
 		writeEpicResult(w, 0, nil, err)
 		return
 	}
-	// Decision: Children whose integration-lane wait spanned the pause are owed
-	// another pass; their shems re-run the lane on this push.
 	var e db.Epic
 	if err := h.DB.Select("repo_remote").First(&e, "id = ?", r.PathValue("id")).Error; err == nil {
 		h.Hub.Broadcast(e.RepoRemote, ws.WSMessage{Type: "epic_resumed", Repo: e.RepoRemote})
@@ -143,8 +141,8 @@ func (h *Handlers) cancelEpic(w http.ResponseWriter, r *http.Request) {
 	writeEpicResult(w, http.StatusOK, map[string]int{"closed": len(closed)}, err)
 }
 
-// Decision: the caller attests the integration branch is on base; Golem never
-// merges to base itself.
+// Decision: the human attests the integration branch is merged to base; Golem
+// never merges to base itself.
 func (h *Handlers) mergeFinalEpic(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		SHA string `json:"sha"`
@@ -275,8 +273,8 @@ func (h *Handlers) postEpicVerdict(w http.ResponseWriter, r *http.Request) {
 	}
 	v = db.TesterVerdict{EpicID: r.PathValue("id"), EpicNodeKey: v.EpicNodeKey, HeadSHA: v.HeadSHA, BaseSHA: v.BaseSHA,
 		Verdict: v.Verdict, Scenarios: v.Scenarios, Evidence: v.Evidence, Backend: v.Backend}
-	// Decision: A shem vouches only for the child it holds; the final candidate
-	// (empty key) is never a shem's to pass.
+	// Decision: a shem vouches only for the child it holds; the final
+	// candidate is never a shem's to pass.
 	if v.EpicNodeKey == "" {
 		http.Error(w, "epic_node_key is required", http.StatusBadRequest)
 		return
@@ -292,7 +290,6 @@ func (h *Handlers) postEpicVerdict(w http.ResponseWriter, r *http.Request) {
 	}
 	revise := false
 	err := h.DB.Transaction(func(tx *gorm.DB) error {
-		// Decision: Serialize tester decisions with gate and receipt writes on the run.
 		if err := tx.Model(&db.Epic{}).Where("id = ?", v.EpicID).Update("updated_at", time.Now()).Error; err != nil {
 			return err
 		}
@@ -306,8 +303,6 @@ func (h *Handlers) postEpicVerdict(w http.ResponseWriter, r *http.Request) {
 		if err := epics.RecordVerdict(tx, v); err != nil {
 			return err
 		}
-		// Decision: Retain late evidence for audit without moving a newer candidate or a
-		// child already integrated. The saved checkpoint names the worker's head.
 		if fresh.EpicIntegratedSHA != "" || (fresh.CheckpointSHA != nil && *fresh.CheckpointSHA != v.HeadSHA) {
 			return nil
 		}
@@ -409,7 +404,7 @@ func (h *Handlers) integrateEpicNodeResult(w http.ResponseWriter, r *http.Reques
 			return err
 		case "error":
 			return scoped.parkEpicChild(fresh, "Integrating this branch into the run's integration branch failed: "+body.Detail, false)
-		default: // Decision: moved: the lease is consumed; polling retries the new head.
+		default:
 			return nil
 		}
 	})
@@ -432,8 +427,6 @@ func (h *Handlers) epicChildForShem(w http.ResponseWriter, r *http.Request) (db.
 	return child, h.writeTicketOwnership(w, r, child.ID)
 }
 
-// Decision: same attempt cap as the add-on's monitor, so an unfixable
-// conflict cannot loop an agent forever.
 func (h *Handlers) bounceIntegrationTx(tx *gorm.DB, child db.Ticket, headSHA, feedback string) (bool, error) {
 	scoped := *h
 	scoped.DB = tx
@@ -466,7 +459,6 @@ func (h *Handlers) pushIntegrationRevision(child db.Ticket) {
 	h.Hub.Push(*child.AssignedShem, ws.WSMessage{Type: "ticket_revise", TicketID: &child.ID, Repo: child.RepoRemote}) //nolint:errcheck
 }
 
-// Decision: the phase is committed before this notification is sent.
 func (h *Handlers) notifyIntegratedChildClosed(child db.Ticket) {
 	if child.AssignedShem == nil || h.Hub == nil {
 		return
@@ -515,8 +507,6 @@ func (h *Handlers) RegisterEpicPlanJobRoutes(mux *http.ServeMux) {
 	mux.Handle("POST /api/epics/plan-jobs/{id}/result", auth.RequireAPIKey(h.DB)(http.HandlerFunc(h.resultPlanJob)))
 }
 
-// Decision: ownership and availability conflicts are 409s, never disguised as
-// server failures.
 func writePlanJobResult(w http.ResponseWriter, status int, body any, err error) {
 	switch {
 	case errors.Is(err, epics.ErrNotFound), errors.Is(err, epics.ErrPlanJobNotFound):

@@ -34,9 +34,6 @@ func (h *Handlers) usersPage(w http.ResponseWriter, r *http.Request) {
 	h.renderUsers(w, r, "")
 }
 
-// Decision: usersCreate delegates to admin.UsersAddOrUpdate after a manual uniqueness
-// check — the upsert would otherwise silently overwrite an existing user's
-// password when the operator meant to create a new account.
 func (h *Handlers) usersCreate(w http.ResponseWriter, r *http.Request) {
 	if err := r.ParseForm(); err != nil {
 		http.Error(w, "bad request", http.StatusBadRequest)
@@ -49,8 +46,6 @@ func (h *Handlers) usersCreate(w http.ResponseWriter, r *http.Request) {
 		h.renderUsers(w, r, "Username is required.")
 		return
 	}
-	// Decision: Existence check up front so a subsequent UsersAddOrUpdate call cannot
-	// silently overwrite an existing user's password from the create form.
 	var existing db.User
 	if h.DB.Where("username = ?", username).First(&existing).Error == nil {
 		h.renderUsers(w, r, "Username already exists.")

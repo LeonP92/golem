@@ -110,7 +110,6 @@ func ModelsProbe(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	defer func() { _ = os.RemoveAll(dir) }()
-	// Decision: The agent account runs the session and has to enter this directory.
 	if err := os.Chmod(dir, 0o755); err != nil {
 		fmt.Fprintln(stderr, err)
 		return 1
@@ -134,12 +133,10 @@ func ModelsProbe(args []string, stdout, stderr io.Writer) int {
 		}
 		verified.Models = append(verified.Models, m)
 	}
-	// Decision: A block with no models would be pasted in and silently disable selection.
 	if len(verified.Models) == 0 {
 		fmt.Fprintf(stderr, "no model in the %s catalog answered\n", b.Adapter)
 		return 1
 	}
-	// Decision: Printed, never written: shem.yaml is the operator's file.
 	data, err := verified.MarshalDocument()
 	if err != nil {
 		fmt.Fprintln(stderr, err)

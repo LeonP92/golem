@@ -6,12 +6,8 @@ import (
 	"time"
 )
 
-// Decision: mirrors the server default for supervisor.usage_limit_max;
-// syncLimit re-learns the server's own value on the next poll.
 const maxLocalHold = 8 * time.Hour
 
-// Decision: only a cache: the server keeps the shem's limit on its row, so a
-// restarted shem re-learns it on its next poll.
 type limitBreaker struct {
 	mu    sync.Mutex
 	now   func() time.Time

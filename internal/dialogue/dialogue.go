@@ -1,6 +1,3 @@
-// Decision: knows nothing about tickets, roles or models; whatever the
-// speakers say stays data in the transcript, and only the caller's settled
-// rule decides what a turn means.
 package dialogue
 
 import "context"

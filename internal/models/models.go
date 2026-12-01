@@ -20,14 +20,9 @@ const (
 	StagePRDescription Stage = "pr-description"
 	StageGraph         Stage = "graph"
 	StageTest          Stage = "test"
-	// Decision: no default tier: a catalog or selection naming no model skips
-	// it, and an orchestrator that predates the stage would reject a catalog
-	// that gave it one.
-	StageQA Stage = "qa"
-	// Decision: planning shapes every ticket downstream, so it defaults to
-	// the large tier.
-	StageEpicPlan Stage = "epic-plan"
-	StageDiagnose Stage = "diagnose"
+	StageQA            Stage = "qa"
+	StageEpicPlan      Stage = "epic-plan"
+	StageDiagnose      Stage = "diagnose"
 )
 
 var Stages = []Stage{
@@ -75,7 +70,4 @@ func TierValue(t Tier) string { return tierPrefix + string(t) }
 
 var modelIDRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:/-]*$`)
 
-// Decision: "/" is allowed for provider-qualified ids; it cannot start a
-// flag, escape an argv element or glob-expand because adapters never pass
-// model ids through a shell.
 func ValidModelID(id string) bool { return modelIDRE.MatchString(id) }

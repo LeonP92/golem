@@ -2,8 +2,6 @@ package tester
 
 import "strings"
 
-// Decision: Contract is appended to every tester prompt, so an old or customized
-// tester.md still yields a parseable verdict.
 const Contract = `
 
 ## Required report tail

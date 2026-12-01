@@ -11,11 +11,6 @@ import (
 	"github.com/leonp92/golem/internal/shem/worker"
 )
 
-// Decision: unreachable is a well-formed https remote that cannot be cloned. Using it
-// lets these tests distinguish the two outcomes that matter — "decided to
-// clone" from "decided to skip" — without a network, and without widening
-// isSafeRemote's allowlist (which exists to block ext:: command execution)
-// just to make a test convenient.
 const unreachable = "https://127.0.0.1:1/nope.git"
 
 func gitInit(t *testing.T, dir string) {
@@ -30,11 +25,6 @@ func gitInit(t *testing.T, dir string) {
 	}
 }
 
-// Decision: CloneIfMissing used to ask whether the DIRECTORY existed. On a container
-// where /repos is a volume mount the directory always exists, so the clone
-// was skipped, and the first git command several steps later died with
-// "fatal: not a git repository" — naming neither the repository nor the
-// reason.
 func TestCloneIfMissing(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("git not available")
@@ -72,8 +62,6 @@ func TestCloneIfMissing(t *testing.T) {
 		if err := os.WriteFile(marker, []byte("x"), 0o644); err != nil {
 			t.Fatalf("write: %v", err)
 		}
-		// Decision: Unreachable remote on purpose: if this tried to clone it would
-		// fail, so returning nil is proof it recognised the repository.
 		if err := worker.CloneIfMissing(context.Background(), dst, unreachable); err != nil {
 			t.Fatalf("an existing repository was not recognised: %v", err)
 		}
@@ -83,8 +71,6 @@ func TestCloneIfMissing(t *testing.T) {
 	})
 
 	t.Run("reports a non-empty directory that is not a repository", func(t *testing.T) {
-		// Decision: Exactly the state the operator hit: golem init had created .golem
-		// inside a volume-mounted directory that was never cloned.
 		dst := filepath.Join(t.TempDir(), "repo")
 		if err := os.MkdirAll(filepath.Join(dst, ".golem"), 0o755); err != nil {
 			t.Fatalf("mkdir: %v", err)

@@ -12,11 +12,6 @@ import (
 	"github.com/leonp92/golem/internal/models"
 )
 
-// Decision: observers used to be an instruction in the developer role run
-// from the agent's shell, where Claude Code strips CLAUDE_CODE_OAUTH_TOKEN,
-// so every nested claude reported Not logged in and nothing was observed;
-// these pin that the shem runs them itself.
-
 func TestRunObserversDispatchesEachRoleOverTheWholeBranch(t *testing.T) {
 	repo, worktree, head := observerFixture(t, "convention-enforcer", "spec-adherence")
 	calls, envDump := fakeGolemOnPath(t)
@@ -47,8 +42,6 @@ func TestRunObserversDispatchesEachRoleOverTheWholeBranch(t *testing.T) {
 	}
 }
 
-// Decision: A repository opts out of an observer by deleting its role file; the shem
-// has no other way to know which watchers a repository wants.
 func TestRunObserversSkipsARoleTheRepositoryRemoved(t *testing.T) {
 	repo, worktree, _ := observerFixture(t, "spec-adherence")
 	calls, _ := fakeGolemOnPath(t)

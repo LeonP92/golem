@@ -107,8 +107,6 @@ func TestSearchRanksSimilarDocAboveUnrelatedDoc(t *testing.T) {
 	}
 }
 
-// Decision: the actual dedup use case: two independently-written functions
-// doing the same thing under different names.
 func TestSearchFindsNearDuplicateWithDifferentWording(t *testing.T) {
 	docs := []Doc{
 		{Path: "modules/validate_us_phone.md", Content: "ValidateUSPhone checks a phone string matches NANP format and returns an error if not"},

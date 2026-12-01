@@ -8,9 +8,6 @@ import (
 	"github.com/leonp92/golem/internal/evidence"
 )
 
-// Decision: checks the capability Golem needs rather than guessing from
-// vendor version suffixes; check-attr -h exits with usage status even when
-// supported.
 func Git() error {
 	out, _ := exec.Command("git", "check-attr", "-h").CombinedOutput()
 	if !strings.Contains(string(out), "--source") {

@@ -20,9 +20,6 @@ type CSPConfig struct {
 	Mode string `yaml:"mode"`
 }
 
-// Decision: durations are strings parsed by time.ParseDuration; an empty or
-// unparseable value falls back to the documented default rather than failing
-// startup.
 type GitHubConfig struct {
 	TokenEnv           string `yaml:"token_env"`
 	DefaultLabel       string `yaml:"default_label"`
@@ -43,18 +40,10 @@ const (
 	defaultPRFixAttemptsEnv   = "GOLEM_PR_FIX_ATTEMPTS"
 	defaultPRFixAttempts      = 3
 	defaultLabelEnv           = "GOLEM_GITHUB_LABEL"
-	// Decision: duplicated rather than imported to keep config free of a
-	// dependency on the sync engine; ghsync's
-	// TestDefaultTriggerLabelMatchesConfig pins them equal.
-	defaultTriggerLabel = "golem"
-	defaultCSPMode      = "enforce"
+	defaultTriggerLabel       = "golem"
+	defaultCSPMode            = "enforce"
 )
 
-// Decision: the environment wins because in a Docker deployment
-// orchestrator.yaml is bind-mounted read-only and .env is the file an
-// operator edits; not a secret, so read directly. A DEFAULT, not an override:
-// it seeds the Label when a repository is first registered, and a saved
-// per-repo label is never rewritten from the environment.
 func (g GitHubConfig) TriggerLabel() string {
 	if env := strings.TrimSpace(os.Getenv(defaultLabelEnv)); env != "" {
 		return env
@@ -65,31 +54,17 @@ func (g GitHubConfig) TriggerLabel() string {
 	return defaultTriggerLabel
 }
 
-// Decision: negative so no real cap can be mistaken for it, and callers test
-// max >= 0 rather than a magic number.
 const UnlimitedPRFixAttempts = -1
 
-// Decision: a cap is not optional: each attempt is a full agent run, a push
-// and a CI cycle, and an unfixable failure repeats identically, so without a
-// bound it is an unending, costly loop. Zero is a real setting (never
-// attempt, report and wait), so this does not use the 0 means default
-// shorthand. -1 is unlimited and safe against the obvious runaway because the
-// monitor will not dispatch twice for the same head commit, but it does not
-// bound an agent producing different useless commits, so it is opt-in. Every
-// other negative falls back: a typo in the one setting whose job is to bound
-// cost must not remove the bound.
+// Decision: a cap is not optional: each attempt is a full agent run, push and
+// CI cycle, and an unfixable failure repeats identically; any other negative
+// falls back so a typo cannot remove the bound.
 func (g GitHubConfig) MaxPRFixAttempts() int {
 	return resolveAttempts(os.Getenv(defaultPRFixAttemptsEnv), g.PRFixAttempts)
 }
 
-// Decision: defaultFixAttemptsEnv bounds the same kind of loop outside the GitHub
-// add-on: an epic child whose integration keeps failing (a merge conflict
-// the agent cannot clear) goes back to revising at most this many times
-// before the ticket parks for a human.
 const defaultFixAttemptsEnv = "GOLEM_FIX_ATTEMPTS"
 
-// Decision: see MaxPRFixAttempts for why a cap is not optional, why zero
-// means never attempt and why -1 is the only unlimited.
 func MaxFixAttempts() int {
 	return resolveAttempts(os.Getenv(defaultFixAttemptsEnv), 0)
 }
@@ -110,18 +85,10 @@ func (g GitHubConfig) PollIntervalDuration() time.Duration {
 	return parseDurationOr("github.poll_interval", g.PollInterval, defaultPollInterval)
 }
 
-// Decision: independent of the ingest interval: ingest polls a mostly idle
-// external system, while the drain reacts to local events and must stay
-// prompt for retry backoff to mean anything.
 func (g GitHubConfig) DrainIntervalDuration() time.Duration {
 	return parseDurationOr("github.drain_interval", g.DrainInterval, defaultDrainInterval)
 }
 
-// Decision: its own interval rather than the drain ticker: the monitor spends
-// two API calls PER OPEN PULL REQUEST per pass, so at the drain rate a
-// handful of pull requests would burn the hourly rate limit; and a pull
-// request sitting red with nobody told is worse than an issue being noticed
-// late.
 func (g GitHubConfig) PRMonitorIntervalDuration() time.Duration {
 	return parseDurationOr("github.pr_monitor_interval", g.PRMonitorInterval, defaultPRMonitorInterval)
 }
@@ -130,10 +97,6 @@ func (g GitHubConfig) ManualSyncCooldownDuration() time.Duration {
 	return parseDurationOr("github.manual_sync_cooldown", g.ManualSyncCooldown, defaultManualSyncCooldown)
 }
 
-// Decision: does NOT log: Load reports every bad value once, eagerly
-// (reportBadDurations), so these accessors are safe to call anywhere; logging
-// per call announced a typo once per call site, and not at all when the
-// subsystem never started.
 func parseDurationOr(name, raw string, fallback time.Duration) time.Duration {
 	if raw == "" {
 		return fallback
@@ -145,9 +108,6 @@ func parseDurationOr(name, raw string, fallback time.Duration) time.Duration {
 	return d
 }
 
-// Decision: parseDuration returns the parsed duration and, when the value is unusable,
-// the operator-facing complaint about it. An empty raw is the documented way
-// to ask for the default and is never a complaint.
 func parseDuration(name, raw string, fallback time.Duration) (time.Duration, string) {
 	if raw == "" {
 		return fallback, ""
@@ -164,9 +124,6 @@ func parseDuration(name, raw string, fallback time.Duration) (time.Duration, str
 	return d, ""
 }
 
-// Decision: called from Load unconditionally: a configuration typo is a
-// startup fact, not a fact about whichever subsystem reads it later; nothing
-// here changes a value.
 func reportBadDurations(g GitHubConfig) {
 	for _, d := range []struct {
 		name     string
@@ -194,28 +151,21 @@ type Config struct {
 	Supervisor    SupervisorConfig `yaml:"supervisor"`
 }
 
-// Decision: SupervisorConfig sets the caps on the supervisor's usage-limit waits. Empty
-// or unusable values take the defaults.
 type SupervisorConfig struct {
-	UsageLimitMaxWait string   `yaml:"usage_limit_max_wait"`
-	LimitBackoff      []string `yaml:"limit_backoff"`
-	LimitBackoffMax   string   `yaml:"limit_backoff_max"`
-	// Decision: applies to local:// repositories, where both shems must run
-	// on one host with the same repo path, and to tickets pinned to the
-	// source backend; a ticket moves once.
-	Failover      map[string]string `yaml:"failover"`
-	FailoverAfter string            `yaml:"failover_after"`
+	UsageLimitMaxWait string            `yaml:"usage_limit_max_wait"`
+	LimitBackoff      []string          `yaml:"limit_backoff"`
+	LimitBackoffMax   string            `yaml:"limit_backoff_max"`
+	Failover          map[string]string `yaml:"failover"`
+	FailoverAfter     string            `yaml:"failover_after"`
 }
 
-// Decision: Durations resolves the three caps: max wait, backoff steps and total backoff
-// budget. A zero or empty result tells the caller to use its own default.
 func (c SupervisorConfig) Durations() (maxWait time.Duration, backoff []time.Duration, total time.Duration) {
 	maxWait = parseDurationOr("supervisor.usage_limit_max_wait", c.UsageLimitMaxWait, 0)
 	total = parseDurationOr("supervisor.limit_backoff_max", c.LimitBackoffMax, 0)
 	for _, raw := range c.LimitBackoff {
 		d := parseDurationOr("supervisor.limit_backoff", raw, 0)
 		if d == 0 {
-			return maxWait, nil, total // Decision: one bad step discards the schedule, not the others
+			return maxWait, nil, total
 		}
 		backoff = append(backoff, d)
 	}
@@ -226,18 +176,10 @@ func (c SupervisorConfig) FailoverAfterDuration() time.Duration {
 	return parseDurationOr("supervisor.failover_after", c.FailoverAfter, 0)
 }
 
-// Decision: defaultPortEnv is read by ListenPort. Not a secret, so it is read
-// directly rather than through a token_env-style indirection, exactly as
-// defaultLabelEnv is.
 const defaultPortEnv = "GOLEM_PORT"
 
 const defaultPort = 8080
 
-// Decision: the environment wins because in the Docker stack
-// orchestrator.yaml is bind-mounted read-only so .env is the only file an
-// operator can edit. A value that cannot be listened on is ignored: port 0
-// would make net/http listen on a random free port nothing else knows about,
-// so falling back is louder.
 func (c Config) ListenPort() int {
 	if p, ok := validPort(strings.TrimSpace(os.Getenv(defaultPortEnv))); ok {
 		return p

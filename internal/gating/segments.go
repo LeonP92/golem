@@ -15,9 +15,6 @@ func commandSegments(tool string, args []string) [][]string {
 	return [][]string{append([]string{tool}, args...)}
 }
 
-// Decision: tokenizes without evaluating: quotes group words, separators
-// outside quotes start a new command, and `sh -c` scripts are expanded. A
-// heuristic, not a shell parser.
 func splitCommandLine(line string, depth int) [][]string {
 	var segments [][]string
 	var current []string

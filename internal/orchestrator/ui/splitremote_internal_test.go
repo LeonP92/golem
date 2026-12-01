@@ -2,10 +2,6 @@ package ui
 
 import "testing"
 
-// Decision: splitRemote feeds Owner and Name into GitHub API paths, so it
-// decides which repository is read and written; it used to take the last two
-// path segments of any string, so a look-alike host still yielded a plausible
-// pair and the orchestrator talked to a repository the operator never named.
 func TestSplitRemote_OnlyAcceptsGitHubDotCom(t *testing.T) {
 	cases := []struct {
 		name              string
@@ -40,13 +36,7 @@ func TestSplitRemote_OnlyAcceptsGitHubDotCom(t *testing.T) {
 	}
 }
 
-// Decision: A repository whose remote is not on github.com cannot be synced, so saving
-// it must fail loudly rather than store a blank owner/name that only fails
-// later, at the first API call, from a background ticker.
 func TestSplitRemote_SSHFormIsNotSilentlyAccepted(t *testing.T) {
-	// Decision: urlnorm.Normalize does not rewrite scp-style remotes, so this reaches
-	// splitRemote verbatim. It names github.com but is not parseable as a
-	// URL with that host, and guessing is what this function no longer does.
 	owner, name := splitRemote("git@github.com:acme/widgets.git")
 	if owner != "" || name != "" {
 		t.Errorf("splitRemote(scp-style) = (%q, %q); want empty so the caller "+

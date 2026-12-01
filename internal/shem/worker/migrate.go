@@ -15,18 +15,8 @@ import (
 	"github.com/leonp92/golem/internal/shem/client"
 )
 
-// Decision: migrateRetryAfter spaces out attempts per ticket, so a failing push is not
-// repeated on every poll.
 const migrateRetryAfter = 5 * time.Minute
 
-// Decision: hands limit-waiting tickets to the pool with plain git (no
-// model): first make the work recoverable from the remote alone (unfinished
-// edits are committed as one capture commit and pushed without force, only
-// when the remote tip is an ancestor), and only after the remote holds the
-// commit ask the server to move the ticket, naming it. Every failure leaves
-// the ticket waiting here; a capture commit left by a crash is pushed on the
-// next attempt. no_push and local:// repositories never move. The server
-// decides eligibility and keeps the backend fixed.
 func (w *Worker) migrateWaiting() {
 	if w.cfg.NoPush {
 		return
@@ -110,9 +100,6 @@ func (w *Worker) preserve(ctx context.Context, repoPath string, t client.Migrata
 	if err != nil {
 		return "", fmt.Errorf("git status: %w", err)
 	}
-	// Decision: scan from the ticket's pinned base, not the checkpoint:
-	// commits before the checkpoint may be local-only, and this push is what
-	// publishes them.
 	scanBase := t.CheckpointSHA
 	if b, err := loadDiagnosisBase(filepath.Dir(worktree)); err == nil && b != "" {
 		scanBase = b
@@ -139,9 +126,6 @@ func (w *Worker) preserve(ctx context.Context, repoPath string, t client.Migrata
 	if w.afterCapture != nil {
 		w.afterCapture()
 	}
-	// Decision: The ticket may have been stopped, retried, pinned or moved while
-	// the capture ran. Ask the server again right before anything leaves
-	// this machine; the migrate call then fences the same facts.
 	if !w.stillMigratable(t) {
 		return "", fmt.Errorf("the ticket is no longer eligible to move; not pushing")
 	}
@@ -167,10 +151,6 @@ func (w *Worker) stillMigratable(t client.MigratableTicket) bool {
 	return false
 }
 
-// Decision: builds the commit in a private index, so a refusal leaves the
-// working tree and the user's staging as they were. It refuses a sensitive
-// path (the evidence package's list), any added line evidence.Clean would
-// redact, and binary files, which cannot be scanned.
 func (w *Worker) capture(ctx context.Context, worktree, base string) (string, error) {
 	gitDir, err := w.gitOut(ctx, worktree, nil, "rev-parse", "--absolute-git-dir")
 	if err != nil {
@@ -214,11 +194,6 @@ func (w *Worker) capture(ctx context.Context, worktree, base string) (string, er
 	return commit, nil
 }
 
-// Decision: scan refuses to publish what changed since base (the ticket's pinned base, else the checkpoint, which
-// the remote may not hold) when it touches a sensitive path (the evidence
-// package's list), adds a line evidence.Clean would redact (credential
-// assignments, private keys), or is binary and so cannot be scanned. cached
-// compares the capture index; otherwise the worktree HEAD.
 func (w *Worker) scan(ctx context.Context, worktree string, env []string, base string, cached bool) error {
 	args := func(extra ...string) []string {
 		a := []string{"diff"}
@@ -260,7 +235,6 @@ func (w *Worker) scan(ctx context.Context, worktree string, env []string, base s
 func (w *Worker) gitOut(ctx context.Context, dir string, env []string, args ...string) (string, error) {
 	c := asAgent(exec.CommandContext(ctx, "git", args...)) //nolint:gosec
 	c.Dir = dir
-	// Decision: asAgent set the credential-free environment; only add to it.
 	c.Env = append(c.Env, env...)
 	out, err := c.CombinedOutput()
 	if err != nil {
@@ -269,10 +243,6 @@ func (w *Worker) gitOut(ctx context.Context, dir string, env []string, args ...s
 	return string(out), nil
 }
 
-// Decision: pushCapture publishes the worktree HEAD to the ticket branch the way
-// pushTicketBranch does (token-free fetch into the Golem-owned mirror, then a
-// push from the mirror), with two differences: it never forces, and it
-// refuses when the remote branch has commits the worktree does not contain.
 func (w *Worker) pushCapture(ctx context.Context, repoPath, worktree, branch, remote string) error {
 	mirror := pushMirrorPath(repoPath)
 	if err := ensurePushMirror(ctx, mirror, remote); err != nil {
@@ -290,7 +260,6 @@ func (w *Worker) pushCapture(ctx context.Context, repoPath, worktree, branch, re
 		return string(out), err
 	}
 	_, _ = run(nil, "update-ref", "-d", "refs/golem/remote-tip")
-	// Decision: A missing remote branch is fine; any other fetch failure is not.
 	if out, err := run(nil, "fetch", "--no-tags", remote, "+refs/heads/"+branch+":refs/golem/remote-tip"); err != nil &&
 		!strings.Contains(out, "couldn't find remote ref") {
 		return fmt.Errorf("checking the remote branch: %w\n%s", err, out)

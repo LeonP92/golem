@@ -9,17 +9,10 @@ import (
 	"gorm.io/gorm"
 )
 
-// Decision: reclaimablePredicate matches a ticket the heartbeat reaper released from a
-// given shem that nobody has claimed since. The approval clause is the same
-// gate ClaimTicket applies: a GitHub ticket whose issue body changed after
-// approval must not go back to work on the strength of the old approval.
 const reclaimablePredicate = "reaped_from_shem = ? AND phase = 'unassigned' AND assigned_shem IS NULL AND " +
 	"(issue_number IS NULL OR (intake_approved AND approved_body_hash <> '' AND approved_body_hash = body_hash)) AND " +
 	epicGateResume
 
-// Decision: a read so the shem can poll cheaply: it is nearly always empty,
-// and an UPDATE matching nothing still takes SQLite's write lock, the
-// contention that delays heartbeats and causes reaping.
 func (h *Handlers) reapedTickets(w http.ResponseWriter, r *http.Request) {
 	shem := auth.ShemFromRequest(r)
 	var tickets []db.Ticket
@@ -38,8 +31,6 @@ func (h *Handlers) reapedTickets(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(out) //nolint:errcheck
 }
 
-// Decision: no GitHub label is queued: the reaper queued none when it
-// released the ticket, so the issue still shows the phase being restored.
 func (h *Handlers) reclaimTicket(w http.ResponseWriter, r *http.Request) {
 	id, err := parseIDFromPath(r)
 	if err != nil {

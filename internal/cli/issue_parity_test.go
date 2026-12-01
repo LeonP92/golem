@@ -11,10 +11,6 @@ import (
 	"github.com/leonp92/golem/internal/orchestrator/ghsync"
 )
 
-// Decision: both real code paths run against one issue value and the
-// description bytes are compared; they diverged before (the CLI combined
-// title and body, ingest stored the body alone). It lives in internal/cli to
-// call the unexported resolveFromIssue.
 func TestCLIAndOrchestratorAgreeOnTheDescription(t *testing.T) {
 	tests := []struct {
 		name  string
@@ -53,8 +49,6 @@ func TestCLIAndOrchestratorAgreeOnTheDescription(t *testing.T) {
 				t.Errorf("descriptions differ:\n  CLI          = %q (%d bytes)\n  ORCHESTRATOR = %q (%d bytes)",
 					cliDesc, len(cliDesc), orcDesc, len(orcDesc))
 			}
-			// Decision: The orchestrator additionally has to hash what it stored, or
-			// the approval gate refuses every approval.
 			if orcHash != ghsync.HashDescription(orcDesc) {
 				t.Error("the orchestrator's body_hash does not hash its own description")
 			}

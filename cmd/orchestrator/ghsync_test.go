@@ -5,8 +5,6 @@ import (
 	"testing"
 )
 
-// Decision: pins that a token alone starts the worker; ingestAll re-reads
-// enabled repos each pass, so a repo enabled at runtime is picked up.
 func TestGitHubSyncPlan(t *testing.T) {
 	tests := []struct {
 		name         string

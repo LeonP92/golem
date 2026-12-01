@@ -15,25 +15,10 @@ import (
 	"github.com/leonp92/golem/internal/orchestrator/ui"
 )
 
-// Decision: every byte of executable code beyond what the binary serves
-// arrives from a public CDN: marked sits directly upstream of DOMPurify and
-// htmx runs with unsafe-eval, so pinning only the sanitizer leaves its
-// floating input exposed. The rule is the page's: every external subresource
-// is pinned to an exact version and integrity-checked, with any exception
-// named and its reason.
-
-// Decision: discovering the tags rather than listing them means a new
-// unpinned CDN script fails on the day it is added.
 var subresourceTagRE = regexp.MustCompile(`(?is)<(script|link)\b[^>]*\b(?:src|href)="(https://[^"]+)"[^>]*>`)
 
-// Decision: exactVersionRE matches a semver-shaped segment anywhere in the URL. It
-// covers every CDN spelling in use here: jsdelivr and unpkg's "@1.2.3",
-// Iconify's "/3/3.1.0/", and Tailwind's "/3.4.17".
 var exactVersionRE = regexp.MustCompile(`[@/]\d+\.\d+\.\d+([/?]|$)`)
 
-// Decision: adding a host is a deliberate act; such a tag must still be
-// version-pinned and must NOT carry the integrity attributes, because
-// half-applied SRI is worse than none.
 var noSRIHosts = map[string]string{
 	"cdn.tailwindcss.com": "the Play CDN sends no access-control-allow-origin header, so " +
 		"crossorigin=\"anonymous\" would make the browser block the script outright, and " +
@@ -49,9 +34,6 @@ type subresource struct {
 	host string
 }
 
-// Decision: the bytes a browser actually receives, not the template source:
-// html/template sits between the file and the wire, so a source check can
-// assert something the browser never sees.
 func renderedPage(t *testing.T) string {
 	t.Helper()
 	gdb, err := db.Open(":memory:")
@@ -131,11 +113,6 @@ func TestExternalSubresourcesArePinnedAndIntegrityChecked(t *testing.T) {
 	}
 }
 
-// Decision: an integrity mismatch must degrade, not expose: if DOMPurify is
-// refused the guard sees no callable sanitize and takes the textContent path;
-// if marked is refused marked.parse throws inside the try and the catch takes
-// the same path; neither lands on unsanitized HTML, which makes a hash
-// mismatch an availability problem, not a security one.
 func TestMarkdownPipelineFailsClosedWhenASubresourceIsRefused(t *testing.T) {
 	src, err := os.ReadFile(filepath.Join("templates", "layout.html"))
 	if err != nil {

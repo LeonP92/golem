@@ -27,9 +27,6 @@ var knownPhases = map[string]ticket.Phase{
 	"closed":           ticket.PhaseClosed,
 }
 
-// Decision: reports a close failure without changing the exit status: a
-// failed close means a log entry reported as written is not on disk, and
-// silently dropping that error is not done here.
 func closeLogWriter(w *blog.Writer, stderr io.Writer) {
 	if err := w.Close(); err != nil {
 		fmt.Fprintf(stderr, "warning: closing log: %v\n", err)
@@ -98,7 +95,6 @@ func TicketReview(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	logPath := filepath.Join(ticketDir, "log.jsonl")
-	// Decision: The gate runs first so the reviewer reads its evidence in the log.
 	gateResult, err := runTicketGate(cfg, s, ticketDir, "gate", "gate evidence")
 	if err != nil {
 		fmt.Fprintln(stderr, err)
@@ -131,18 +127,12 @@ func TicketReview(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, err)
 		return 1
 	}
-	// Decision: review the whole branch from the merge-base with the live
-	// base, since the pinned SHA goes stale once siblings merge and its diff
-	// holds every sibling's work.
 	from := reviewBase(s.WorktreePath, *base, s.BranchBaseSHA)
 	diff, err := reviewDiff(s.WorktreePath, from, "HEAD", stderr)
 	if err != nil {
 		fmt.Fprintf(stderr, "getting branch diff: %v\n", err)
 		return 1
 	}
-	// Decision: past four times the cap even a summary is a poor basis for a
-	// verdict (typically a merge dragged in unrelated work): park rather than
-	// approve from a sliver.
 	if limit := 4 * cfg.ReviewMaxDiffBytes(); len(diff) > limit {
 		tooLarge := fmt.Sprintf("%s review diff too large (%d bytes, hard limit %d = 4 x review.max_diff_bytes); no reviewer was run, so no approval was recorded. "+
 			"Fix: merge or rebase onto the base branch if it carries unrelated work, split the ticket, or raise review.max_diff_bytes in .golem/config.yaml.",
@@ -152,7 +142,7 @@ func TicketReview(args []string, stdout, stderr io.Writer) int {
 			fmt.Fprintf(stderr, "opening log: %v\n", err)
 			return 1
 		}
-		err = w.Append(blog.NewEntry("reviewer", blog.TypeStatus, tooLarge)) // Decision: first line, so the shem's environment-failure detection finds it
+		err = w.Append(blog.NewEntry("reviewer", blog.TypeStatus, tooLarge))
 		closeLogWriter(w, stderr)
 		if err != nil {
 			fmt.Fprintf(stderr, "recording attestation: %v\n", err)
@@ -171,7 +161,7 @@ func TicketReview(args []string, stdout, stderr io.Writer) int {
 		Diff:       diff,
 		SpillDir:   filepath.Join(ticketDir, "context"),
 		DiffLimit:  min(cfg.ReviewMaxDiffBytes(), maxInlineReviewDiff),
-		RolePrompt: string(rolePrompt) + reviewerVerdictContract, // Decision: the contract must not depend on an editable role file
+		RolePrompt: string(rolePrompt) + reviewerVerdictContract,
 	}, model)
 	if err != nil {
 		fmt.Fprintf(stderr, "running reviewer: %v\n", err)
@@ -192,9 +182,6 @@ func TicketReview(args []string, stdout, stderr io.Writer) int {
 	}
 	closeLogWriter(w, stderr)
 
-	// Decision: A reviewer FAIL blocks the ticket like a failing gate. A missing
-	// verdict blocks only tickets with acceptance commands (epic children,
-	// which may auto-merge); other tickets keep the gate-only rule.
 	pass, found := parseReviewerVerdict(result.Output)
 	s.Phase = ticket.PhaseReadyForReview
 	if !gateResult.Passed || (found && !pass) || (!found && len(s.AcceptanceCommands) > 0) {
@@ -209,8 +196,6 @@ func TicketReview(args []string, stdout, stderr io.Writer) int {
 	return 0
 }
 
-// Decision: maxLogBodyBytes bounds one STATUS or BLOCKER body in the reviewer's log
-// slice. Nested gate output grew log files to 490 KB.
 const maxLogBodyBytes = 4 << 10
 
 func collapseLongEntries(entries []blog.Entry, limit int) []blog.Entry {
@@ -227,9 +212,6 @@ func collapseLongEntries(entries []blog.Entry, limit int) []blog.Entry {
 	return out
 }
 
-// Decision: prefer the live base only when this checkout can resolve it: an
-// unfetched base would fall back to the last commit alone, and a partial
-// review reads as a full one.
 func reviewBase(worktree, flagBase, pinned string) string {
 	local, _ := strings.CutPrefix(flagBase, "origin/")
 	for _, b := range []string{flagBase, local} {
@@ -240,6 +222,4 @@ func reviewBase(worktree, flagBase, pinned string) string {
 	return pinned
 }
 
-// Decision: a larger setting would bring back the prompt overflow this limit
-// prevents; bigger diffs get the summary, an excerpt and the file.
 const maxInlineReviewDiff = 600_000

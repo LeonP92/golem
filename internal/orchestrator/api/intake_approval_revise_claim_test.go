@@ -49,12 +49,6 @@ func doReviseClaim(t *testing.T, mux *http.ServeMux, key, shemName, ticketID str
 	return w
 }
 
-// Decision: ReviseClaim serves ticket.Description and lacked the intake
-// predicate: ready-for-review can sit for days, so an attacker editing the
-// issue and waiting for the routine request-changes -> revising and the next
-// poll would get unreviewed text into buildRevisePrompt via revise-claim.
-// Drives the full sequence through the real handlers and asserts the refusal
-// and the absence of the attacker's text.
 func TestReviseClaimRefusesPostApprovalEditWhileRevising(t *testing.T) {
 	h, mux := setupTicketTest(t)
 	seedShem(t, h, "revise-bypass-shem", "revisebypasskey")
@@ -145,11 +139,6 @@ func doReviseClaimSetupClaim(t *testing.T, mux *http.ServeMux, key, shemName, ti
 	return w
 }
 
-// Decision: TestReviseClaimStillSucceedsWebFormTicket is the converse of the bypass
-// fix above: a web-form ticket (nil IssueNumber) was never subject to the
-// intake gate at all, so the predicate added to ReviseClaim must not block
-// it. A predicate that refused everything would silently break the entire
-// revision flow with no test noticing.
 func TestReviseClaimStillSucceedsWebFormTicket(t *testing.T) {
 	h, mux := setupTicketTest(t)
 	shem := seedShem(t, h, "revise-webform-shem", "revisewebformkey")
@@ -160,9 +149,6 @@ func TestReviseClaimStillSucceedsWebFormTicket(t *testing.T) {
 		Description:  "written by an authenticated human via the dashboard form",
 		Phase:        "revising",
 		AssignedShem: &shem.ID,
-		// Decision: IssueNumber intentionally left nil, IntakeApproved left false, and
-		// ApprovedBodyHash/BodyHash both left "" — exactly what createTicket
-		// produces, and what a web-form ticket looks like in revising.
 	}
 	if err := h.DB.Create(&ticket).Error; err != nil {
 		t.Fatalf("seed ticket: %v", err)
@@ -182,10 +168,6 @@ func TestReviseClaimStillSucceedsWebFormTicket(t *testing.T) {
 	}
 }
 
-// Decision: TestReviseClaimStillSucceedsApprovedUneditedGitHubTicket is the second half
-// of the converse: an approved GitHub-sourced ticket whose issue body was
-// never edited after approval must still revise-claim successfully — the
-// predicate must gate on a mismatch, not on being GitHub-sourced at all.
 func TestReviseClaimStillSucceedsApprovedUneditedGitHubTicket(t *testing.T) {
 	h, mux := setupTicketTest(t)
 	seedShem(t, h, "revise-clean-shem", "revisecleankey")

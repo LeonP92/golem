@@ -1,5 +1,3 @@
-// Decision: classifies by wording alone so it works for any agent; the shem
-// and the orchestrator share it.
 package failure
 
 import (
@@ -16,28 +14,19 @@ const (
 	Transient  = "transient"
 )
 
-// Decision: failureTail bounds what Classify reads. The backend's own error comes
-// last; a reviewer's diff or a gate's output earlier in the same reason may
-// mention limits or status codes as plain text.
 const failureTail = 4 << 10
 
 var (
-	// Decision: Quota exhaustion that clears by itself, in any agent's wording. Plain
-	// "quota exhausted" or billing text is not matched: no wait fixes those.
-	limitRE = regexp.MustCompile(`(?i)\b(?:usage|session|weekly|daily|monthly|hourly|plan)[ _]limit\b|\bhit your limit\b|\b\d+[- ]?(?:hours?|hrs?|days?|weeks?)[- ]limit\b`)
-	// Decision: Faults that pass by themselves. A bare "timeout" or number is not enough
-	// (TestTimeout, file.go:429): a status code must read as one.
+	limitRE     = regexp.MustCompile(`(?i)\b(?:usage|session|weekly|daily|monthly|hourly|plan)[ _]limit\b|\bhit your limit\b|\b\d+[- ]?(?:hours?|hrs?|days?|weeks?)[- ]limit\b`)
 	transientRE = regexp.MustCompile(`(?i)\brate[ _]limit(?:ed|ing|s|_error)?\b|too many requests|overloaded|bad gateway|service unavailable|gateway time-?out|temporarily unavailable|connection (?:reset|refused)|econnreset|socket hang up|network error|(?:connection|request|read|dial|tls|i/o) time(?:d )?-?out|\b(?:http|status|error|code)\b[ :=]*(?:429|502|503|504|529)\b`)
 )
 
-// Decision: environment-marker evidence is structured host output, never a
-// model fault.
 func Classify(reason string) string {
 	if gate.EnvironmentOutput(reason) {
 		return ""
 	}
 	if strings.Contains(reason, "review gate did not pass") {
-		reason, _, _ = strings.Cut(reason, "\n") // Decision: a verdict's prose, not an agent error
+		reason, _, _ = strings.Cut(reason, "\n")
 	}
 	if len(reason) > failureTail {
 		reason = reason[len(reason)-failureTail:]
@@ -51,7 +40,6 @@ func Classify(reason string) string {
 	return ""
 }
 
-// Decision: shaped by the wording of the time, never by the agent's name.
 var (
 	clockPat  = `(\d{1,2})(?::(\d{2}))?\s*([ap]\.?m\b\.?)?`
 	zonePat   = `(?:\s*\(([^)]+)\))?`
@@ -64,12 +52,9 @@ var (
 	delayMult = map[byte]time.Duration{'d': 24 * time.Hour, 'h': time.Hour, 'm': time.Minute, 's': time.Second}
 )
 
-// Decision: reports false for anything it cannot place so the caller backs
-// off; a parenthesised zone applies to the time before it, otherwise the
-// shem's own zone.
 func ParseReset(msg string, now time.Time) (time.Time, bool) {
 	if at := limitRE.FindAllStringIndex(msg, -1); len(at) > 0 {
-		msg = msg[at[len(at)-1][0]:] // Decision: the last limit message; earlier text may be quoted output
+		msg = msg[at[len(at)-1][0]:]
 	}
 	if len(msg) > 300 {
 		msg = msg[:300]

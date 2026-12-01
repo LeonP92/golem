@@ -50,7 +50,6 @@ func TestExcerptKeepsHeadAndTailExactly(t *testing.T) {
 	}
 }
 
-// Decision: Bytes that were never UTF-8 (Latin-1, binary) must not shrink the excerpt.
 func TestExcerptInvalidUTF8KeepsItsBudget(t *testing.T) {
 	in := strings.Repeat("\xff\xfe caf\xe9 ", 100000)
 	got := Excerpt(in, 1000)

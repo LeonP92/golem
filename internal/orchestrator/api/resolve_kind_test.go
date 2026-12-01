@@ -11,11 +11,6 @@ import (
 	"github.com/leonp92/golem/internal/orchestrator/db"
 )
 
-// Decision: a shem API key must not resolve an approval: its only legitimate
-// use of this endpoint is consumeFeedback; approvals are resolved by a person
-// through the session-authenticated endpoints. Intake and any future human
-// gate create approval rows, and a credential able to resolve any unresolved
-// input is one prompt injection away from resolving the wrong one.
 func TestResolveHumanInput_ShemCannotResolveAnApproval(t *testing.T) {
 	h, mux := setupTicketTest(t)
 	shem := seedShem(t, h, "acking-shem", "ackkey")

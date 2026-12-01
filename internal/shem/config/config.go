@@ -11,23 +11,20 @@ import (
 )
 
 type RepoConfig struct {
-	Path             string        `yaml:"path"`
-	WorktreeSetup    []string      `yaml:"worktree_setup"`
-	SetupTimeout     time.Duration `yaml:"setup_timeout"`
-	Remote           string        `yaml:"remote"`
-	NormalizedRemote string        `yaml:"-"`
-	// Decision: AutoRetry defaults on. This host-owned setting cannot be changed by a ticket.
-	AutoRetry            *bool `yaml:"auto_retry"`
-	AttentionFixAttempts *int  `yaml:"attention_fix_attempts"`
+	Path                 string        `yaml:"path"`
+	WorktreeSetup        []string      `yaml:"worktree_setup"`
+	SetupTimeout         time.Duration `yaml:"setup_timeout"`
+	Remote               string        `yaml:"remote"`
+	NormalizedRemote     string        `yaml:"-"`
+	AutoRetry            *bool         `yaml:"auto_retry"`
+	AttentionFixAttempts *int          `yaml:"attention_fix_attempts"`
 }
 
 type Config struct {
-	Orchestrator string       `yaml:"orchestrator"`
-	APIKey       string       `yaml:"api_key"`
-	Name         string       `yaml:"name"`
-	Repos        []RepoConfig `yaml:"repos"`
-	// Decision: NoPush disables git push to remote after ticket completion.
-	// Set to true for local testing when no remote is configured.
+	Orchestrator  string                     `yaml:"orchestrator"`
+	APIKey        string                     `yaml:"api_key"`
+	Name          string                     `yaml:"name"`
+	Repos         []RepoConfig               `yaml:"repos"`
 	NoPush        bool                       `yaml:"no_push"`
 	MaxConcurrent int                        `yaml:"max_concurrent"`
 	Backend       *agentrunner.BackendConfig `yaml:"backend"`
@@ -51,12 +48,6 @@ func Load(path string) (*Config, error) {
 		}
 		cfg.Repos[i].NormalizedRemote = urlnorm.Normalize(cfg.Repos[i].Remote)
 	}
-	// Decision: GOLEM_BACKEND names the backend the container's entrypoint
-	// prepared (auth files, project trust) and selects the adapter when the
-	// config declares none, making a container's backend a pure runtime
-	// choice. An explicit adapter that disagrees is a real conflict, since
-	// the shem would start prepared for one backend and run another, so it
-	// refuses to start. Unset means a native run.
 	if env := os.Getenv("GOLEM_BACKEND"); env != "" {
 		if cfg.Backend == nil {
 			cfg.Backend = &agentrunner.BackendConfig{Adapter: env}
@@ -72,8 +63,6 @@ func Load(path string) (*Config, error) {
 		return nil, fmt.Errorf("backend: %w", err)
 	}
 	cfg.Backend = &b
-	// Decision: overrides the config file key so Docker deployments can
-	// inject the key via environment without editing shem.yaml.
 	if key := os.Getenv("GOLEM_SHEM_API_KEY"); key != "" {
 		cfg.APIKey = key
 	}
@@ -83,8 +72,6 @@ func Load(path string) (*Config, error) {
 	return &cfg, nil
 }
 
-// Decision: AttentionPolicy returns the host-owned recovery policy for a repository.
-// Load rejects attempts below 1, so the cap is always positive here.
 func (c *Config) AttentionPolicy(remote string) (bool, int) {
 	for _, r := range c.Repos {
 		if r.NormalizedRemote == remote {

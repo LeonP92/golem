@@ -75,9 +75,6 @@ func runEntrypoint(t *testing.T, env map[string]string, seedBackup string, seedC
 	return string(out), code, claudeJSON
 }
 
-// Decision: the backup restore is a CLAUDE_HOME affordance; with CLAUDE_HOME
-// unset a stale session in the throwaway volume must not be restored, or a
-// token deployment reports "Not logged in".
 func TestEntrypointAuthBootstrap(t *testing.T) {
 	const staleSession = `{"oauthAccount":{"emailAddress":"stale@example.com"},"projects":{}}`
 

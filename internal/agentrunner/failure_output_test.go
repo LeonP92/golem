@@ -31,9 +31,6 @@ func fakeClaude(t *testing.T, stdout, stderr string) string {
 
 func shellQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
 
-// Decision: a failed run reports both streams: Claude Code puts most failures
-// on stdout, and an unrelated stderr line used to be shown as the
-// explanation.
 func TestFailedAgentRunReportsBothStreams(t *testing.T) {
 	t.Run("stdout reaches the error", func(t *testing.T) {
 		dir := fakeClaude(t, "Not logged in · Please run /login", "SessionEnd hook failed: not found")
@@ -70,8 +67,6 @@ func TestFailedAgentRunReportsBothStreams(t *testing.T) {
 	})
 
 	t.Run("a long stream is truncated to its tail", func(t *testing.T) {
-		// Decision: The tail is what carries the failure; the head of a long answer is
-		// not worth putting in an error.
 		long := strings.Repeat("a", 3000) + "THE-ACTUAL-FAILURE"
 		dir := fakeClaude(t, long, "")
 		cc, _ := agentrunner.New("claude-code", agentrunner.Options{RepoRoot: dir})

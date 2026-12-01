@@ -12,9 +12,6 @@ import (
 	"github.com/leonp92/golem/internal/orchestrator/db"
 )
 
-// Decision: The tester gate is a ticket-level flag: a standalone ticket that asks
-// for it claims with tester_required set, and an ordinary ticket claims
-// without it.
 func TestClaimCarriesTicketTesterFlag(t *testing.T) {
 	h, mux := setupTicketTest(t)
 	seedShem(t, h, "shem-a", "testkey")
@@ -46,8 +43,6 @@ func TestClaimCarriesTicketTesterFlag(t *testing.T) {
 	}
 }
 
-// Decision: Children materialized before the ticket-level flag existed keep their
-// gate through the run's policy, OR-ed into the claim.
 func TestClaimKeepsRunPolicyForLegacyChildren(t *testing.T) {
 	h, mux := setupTicketTest(t)
 	seedShem(t, h, "shem-a", "testkey")
@@ -73,9 +68,6 @@ func TestClaimKeepsRunPolicyForLegacyChildren(t *testing.T) {
 	}
 }
 
-// Decision: The standalone-ticket verdict endpoint is the tester runner's write path
-// for non-epic tickets: API-key auth, ownership of the ticket, validated
-// shape, and no verdicts for epic children (they report to their run).
 func TestPostTicketVerdict(t *testing.T) {
 	h, mux := setupTicketTest(t)
 	seedShem(t, h, "shem-a", "testkey")

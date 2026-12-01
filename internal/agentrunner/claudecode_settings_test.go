@@ -173,8 +173,6 @@ func TestSettingsWritersWithoutExistingFile(t *testing.T) {
 	}
 }
 
-// Decision: A file the agent could not parse either is replaced with golem's defaults
-// rather than failing worktree creation; `golem init` has always done this.
 func TestSettingsWritersReplaceUnusableFile(t *testing.T) {
 	cases := []struct{ name, content string }{
 		{"malformed", `{"permissions": {"allow": [`},
@@ -240,9 +238,6 @@ func TestSettingsWritersAreIdempotent(t *testing.T) {
 	}
 }
 
-// Decision: the Edit rule is anchored to the settings file's directory;
-// unanchored, an agent that cd's into its worktree loses write access to
-// spec.md and plan.md one level up, and --print cannot answer the prompt.
 func TestEditRuleIsAnchoredToSettingsRoot(t *testing.T) {
 	if !slices.Contains(claudeCodeAllowList, "Edit(/**)") {
 		t.Errorf("allow list lacks the anchored Edit(/**) rule: %v", claudeCodeAllowList)

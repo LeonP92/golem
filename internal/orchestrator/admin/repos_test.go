@@ -76,8 +76,6 @@ func TestReposRemove(t *testing.T) {
 		if repos != 0 {
 			t.Error("the repo row survived a forced removal")
 		}
-		// Decision: left behind, these retry forever against settings that no
-		// longer exist; removal clears them in the same transaction.
 		if outbox != 0 {
 			t.Errorf("outbox rows = %d, want 0: queued writes outlived their repo", outbox)
 		}

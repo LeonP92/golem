@@ -13,7 +13,6 @@ import (
 	"github.com/leonp92/golem/internal/graph"
 )
 
-// Decision: Registered once: Register panics on a duplicate, which a per-test call hits under -count=2.
 func init() {
 	agentrunner.Register("compat-no-model", func(agentrunner.Options) agentrunner.Adapter { return &fakeRunner{output: goodNarrative} })
 }

@@ -136,7 +136,6 @@ func hasError(errs []error, substr string) bool {
 	return false
 }
 
-// Decision: Ticket IDs lower-case the key, so keys equal up to case would collide.
 func TestValidateRejectsCaseInsensitiveDuplicateKeys(t *testing.T) {
 	p := validPlan()
 	p.Nodes[2].Key = "t1"

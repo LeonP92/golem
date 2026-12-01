@@ -57,7 +57,6 @@ func TestCodexNativePolicyWithLocalProvider(t *testing.T) {
 	t.Setenv("CODEX_HOME", home)
 	t.Setenv("HOME", home)
 	opts := Options{RepoRoot: repo, Command: binary, ExtraArgs: []string{"--ignore-user-config", "-c", `model_provider="local"`, "-c", `model_providers.local={name="Local",base_url="` + server.URL + `/v1",wire_api="responses",requires_openai_auth=false}`}}
-	// Decision: This construction is internal test plumbing; production rejects extra -c.
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 	result, err := (Codex{opts: opts}).RunAgent(ctx, "reviewer", Context{RolePrompt: "synthetic local tool transport test"}, "local-synthetic")

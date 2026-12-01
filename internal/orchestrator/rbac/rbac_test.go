@@ -12,8 +12,6 @@ import (
 	"github.com/leonp92/golem/internal/orchestrator/rbac"
 )
 
-// Decision: allPermissions lists every permission constant, so a permission nobody put
-// in the role table shows up as a failure here rather than as a silent deny.
 var allPermissions = []rbac.Permission{
 	rbac.PermUserManage,
 	rbac.PermShemManage,

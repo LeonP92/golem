@@ -23,10 +23,6 @@ var generatedSuffixes = []string{
 	".snap",
 }
 
-// Decision: plan steps estimate hand-written lines, so generated artifacts
-// must not count against the SCOPE_BLOAT expectation; repo-specific paths
-// belong in .gitattributes as linguist-generated, which the caller honours
-// separately.
 func IsGenerated(p string) bool {
 	base := path.Base(p)
 	if lockfileNames[base] {

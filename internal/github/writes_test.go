@@ -23,8 +23,6 @@ func TestWritePath(t *testing.T) {
 		case r.URL.Path == "/repos/org/repo/pulls":
 			_, _ = w.Write([]byte(`{"number":42,"html_url":"https://github.com/org/repo/pull/42"}`))
 		case r.Method == http.MethodPost && r.URL.Path == "/repos/org/repo/issues/7/labels":
-			// Decision: AddLabelsToIssue decodes the response body as a label array, not
-			// an issue object.
 			_, _ = w.Write([]byte(`[{"name":"golem:plan"}]`))
 		default:
 			_, _ = w.Write([]byte(`{"number":7,"title":"t","state":"closed"}`))

@@ -71,9 +71,6 @@ func TestGitHubConfigOverrides(t *testing.T) {
 	}
 }
 
-// Decision: parseDurationOr must not silently swallow an unparseable or
-// non-positive duration; it falls back to the documented default, which is
-// what this pins.
 func TestGitHubConfigInvalidDurationFallsBack(t *testing.T) {
 	tests := []struct {
 		name string
@@ -108,9 +105,6 @@ func TestGitHubConfigInvalidDurationFallsBack(t *testing.T) {
 	}
 }
 
-// Decision: an empty csp.mode defaults to enforce (a policy that protects
-// nothing by default is not protection) and any other value falls back to
-// enforce rather than being accepted or dropped silently.
 func TestCSPMode(t *testing.T) {
 	tests := []struct {
 		name string

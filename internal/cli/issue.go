@@ -15,10 +15,6 @@ import (
 	"github.com/leonp92/golem/internal/ticket"
 )
 
-// Decision: never writes to GitHub: only the read-only ListIssuesSince is
-// called, so cfg.GitHub.Write is not consulted. Write exists so golem init
-// and the shem's ensureRepoReady agree on which side may become a GitHub
-// writer (see setGitHubWrite).
 func IssueList(gh github.Client, cfg *config.Config, out io.Writer) error {
 	owner, name, err := splitRepo(cfg.GitHub.Repo)
 	if err != nil {
@@ -37,10 +33,6 @@ func IssueList(gh github.Client, cfg *config.Config, out io.Writer) error {
 	return nil
 }
 
-// Decision: the description is overwritten with
-// github.Issue.TicketDescription() (GitHub is the source of truth); state is
-// loaded and saved through ticket.State so other fields survive. Read-only,
-// see IssueList.
 func IssueSync(gh github.Client, cfg *config.Config, ticketDir string) error {
 	owner, name, err := splitRepo(cfg.GitHub.Repo)
 	if err != nil {
@@ -65,10 +57,6 @@ func IssueSync(gh github.Client, cfg *config.Config, ticketDir string) error {
 	return nil
 }
 
-// Decision: description is TicketDescription(), the value IssueSync computes
-// and the orchestrator ingest stores, so syncing right after creating from an
-// unchanged issue is a no-op and CLI and orchestrator descriptions are
-// byte-identical.
 func resolveFromIssue(gh github.Client, cfg *config.Config, n int) (description string, issueNumber int, issueURL string, err error) {
 	owner, name, err := splitRepo(cfg.GitHub.Repo)
 	if err != nil {
@@ -89,8 +77,6 @@ func splitRepo(repo string) (string, string, error) {
 	return parts[0], parts[1], nil
 }
 
-// Decision: the environment variable is the only supported token source; its
-// absence fails fast with a clear message rather than an opaque 401.
 func newGitHubClient() (github.Client, error) {
 	token := os.Getenv("GOLEM_GITHUB_TOKEN")
 	if token == "" {

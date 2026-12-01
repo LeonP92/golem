@@ -11,8 +11,6 @@ import (
 	"unicode"
 )
 
-// Decision: the page format is deterministic: the same content gives
-// byte-identical output, no LLM.
 func WriteModule(wikiDir string, g ModuleGraph) error {
 	dir := filepath.Join(wikiDir, "graph", "modules")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -103,8 +101,6 @@ func AppendSymbols(wikiDir string, g ModuleGraph) error {
 	if err != nil {
 		return err
 	}
-	// Decision: both the writes and the close are checked: a dropped error
-	// would lose wiki content silently.
 	records := g.ExportedFuncs
 	if len(records) == 0 {
 		for _, name := range g.ExportFns {
@@ -129,8 +125,6 @@ func AppendTypes(wikiDir string, g ModuleGraph) error {
 	if err != nil {
 		return err
 	}
-	// Decision: both the writes and the close are checked: a dropped error
-	// would lose wiki content silently.
 	records := g.ExportedTypes
 	if len(records) == 0 {
 		for _, name := range g.ExportTypes {
@@ -147,8 +141,6 @@ func AppendTypes(wikiDir string, g ModuleGraph) error {
 	return f.Close()
 }
 
-// Decision: Keep the symbol last so existing exact-name grep patterns still work.
-// Records without a file (built before locations were indexed) render module-only.
 func symbolLine(module, name, file string, start, end int) string {
 	if file == "" {
 		return fmt.Sprintf("- `%s` — %s\n", module, name)
@@ -159,8 +151,6 @@ func symbolLine(module, name, file string, start, end int) string {
 	return fmt.Sprintf("- `%s` (`%s`) — %s\n", module, file, name)
 }
 
-// Decision: SubsystemNarratives maps a subsystem name to its cluster narrative.
-// Passed into WriteIndex so the writer itself never calls an LLM.
 type SubsystemNarratives map[string]string
 
 func headingAnchor(text string) string {
@@ -226,9 +216,6 @@ func ResetAggregates(wikiDir string) error {
 
 var slugReplacer = strings.NewReplacer("/", "_", "\\", "_", ".", "_")
 
-// Decision: Slug returns the file-name stem for a module's page and stored JSON:
-// the path flattened for readability plus a short hash of the exact path,
-// so paths that flatten alike (a/b_c, a_b/c) never share a file.
 func Slug(path string) string {
 	sum := sha256.Sum256([]byte(path))
 	return slugReplacer.Replace(path) + "-" + hex.EncodeToString(sum[:4])

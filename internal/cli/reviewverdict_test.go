@@ -60,8 +60,6 @@ func TestTicketReviewRejectedReviewerCannotPass(t *testing.T) {
 	}
 }
 
-// Decision: No verdict line: an ordinary ticket keeps the gate-only rule, but a
-// ticket with acceptance commands (an epic child) cannot advance.
 func TestTicketReviewMissingVerdict(t *testing.T) {
 	repo, _, ticketID := setUpTicketForStepTest(t)
 	ticketDir := filepath.Join(repo, ".golem", "tickets", ticketID)
@@ -91,8 +89,6 @@ func TestTicketReviewMissingVerdict(t *testing.T) {
 	}
 }
 
-// Decision: The gate evidence is recorded against the exact head it ran on, so a
-// later merge decision can tell a current pass from a stale one.
 func TestTicketReviewRecordsGateEvidenceBoundToHead(t *testing.T) {
 	repo, worktree, ticketID := setUpTicketForStepTest(t)
 	writeReviewerSetup(t, repo, "true")
@@ -127,10 +123,6 @@ func TestTicketReviewRecordsGateEvidenceBoundToHead(t *testing.T) {
 	}
 }
 
-// Decision: Backwards compatibility: an install whose unpacked reviewer.md predates
-// the verdict section (role files are never overwritten once unpacked)
-// must still produce a parseable verdict, because the contract travels
-// with the invocation.
 func TestTicketReviewAppendsVerdictContractToOldRoleFiles(t *testing.T) {
 	repo, _, ticketID := setUpTicketForStepTest(t)
 	os.MkdirAll(filepath.Join(repo, ".golem", "roles"), 0o755)
@@ -159,8 +151,6 @@ func TestTicketReviewAppendsVerdictContractToOldRoleFiles(t *testing.T) {
 	}
 }
 
-// Decision: The reviewer's verdict gates the ticket, so it must see the branch's
-// changes since the pinned base, not just the log.
 func TestTicketReviewGivesReviewerTheBranchDiff(t *testing.T) {
 	repo, worktree, ticketID := setUpTicketForStepTest(t)
 	writeReviewerSetup(t, repo, "true")
@@ -197,8 +187,6 @@ func TestTicketReviewGivesReviewerTheBranchDiff(t *testing.T) {
 	}
 }
 
-// Decision: The reviewer must see the gate's evidence for this head: it may only
-// pass "a gate it saw run", so the gate runs and records first.
 func TestTicketReviewRunsGateBeforeReviewer(t *testing.T) {
 	repo, _, ticketID := setUpTicketForStepTest(t)
 	writeReviewerSetup(t, repo, "true")

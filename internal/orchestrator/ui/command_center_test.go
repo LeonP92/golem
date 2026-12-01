@@ -145,7 +145,6 @@ func TestStepTiming(t *testing.T) {
 	}
 }
 
-// Decision: The page polls every 10s: it must not pull whole agent outputs.
 func TestCommandCenterReadsOnlyMessageHeads(t *testing.T) {
 	gdb, err := db.Open(":memory:")
 	if err != nil {

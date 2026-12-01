@@ -22,9 +22,6 @@ import (
 	"github.com/leonp92/golem/internal/shem/client"
 )
 
-// Decision: approvalStack is a real orchestrator (handlers over HTTP, in-memory SQLite)
-// with a human session and a shem client, so the approval gate runs against
-// the same endpoints a deployed shem and dashboard use.
 type approvalStack struct {
 	t      *testing.T
 	gdb    *gorm.DB

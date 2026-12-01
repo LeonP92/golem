@@ -10,8 +10,6 @@ var jsDoc = docStyle{line: func(kind, text string) (string, bool) {
 	return stripJSDoc(text), kind == "comment"
 }}
 
-// Decision: the grammars share node kind names; exports come via `export
-// <decl>` or `export { a, b }`.
 func extractJSTS(source []byte, root *sitter.Node) *StructuralData {
 	d := &StructuralData{PackageDoc: jsModuleDoc(source, root)}
 
@@ -54,8 +52,6 @@ func extractJSTS(source []byte, root *sitter.Node) *StructuralData {
 	return d
 }
 
-// Decision: a block directly documenting the first non-import statement
-// belongs to that declaration instead.
 func jsModuleDoc(source []byte, root *sitter.Node) string {
 	for i := uint(0); i < root.NamedChildCount(); i++ {
 		c := root.NamedChild(i)
@@ -123,10 +119,6 @@ func jsMembers(source []byte, body *sitter.Node, kinds ...string) []string {
 	return out
 }
 
-// Decision: extractJSLexical handles top-level const/let/var. `x = require('y')` is
-// an import for any binding; exported bindings to function/arrow values
-// are funcs and exported ALL_CAPS bindings are consts. Destructuring
-// patterns are ignored.
 func extractJSLexical(source []byte, decl, anchor *sitter.Node, d *StructuralData, only map[string]bool) {
 	keyword := ""
 	if kw := decl.Child(0); kw != nil {

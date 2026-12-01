@@ -44,9 +44,6 @@ func TestPauseResumeStateRules(t *testing.T) {
 	}
 }
 
-// Decision: A failed node — one that never integrates — blocks only its
-// descendants: readiness derives from receipts through the plan's edges,
-// so siblings on other branches stay ready.
 func TestFailedNodeBlocksOnlyDescendants(t *testing.T) {
 	gdb, _ := db.Open(":memory:")
 	e, err := Create(gdb, CreateParams{RepoRemote: "example.com/x/y", Title: "t", SpecMarkdown: "s"})
@@ -94,9 +91,6 @@ func TestFailedNodeBlocksOnlyDescendants(t *testing.T) {
 	}
 }
 
-// Decision: A merge observed while the run is paused is still a fact: the receipt
-// lands, successors become ready on resume, and the last receipt finishes
-// the run even if it arrives during a pause.
 func TestReceiptWhilePausedIsKept(t *testing.T) {
 	e, gdb := runningEpic(t)
 	if err := Pause(gdb, e.ID); err != nil {

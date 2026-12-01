@@ -55,9 +55,6 @@ func doBranchPushed(t *testing.T, mux *http.ServeMux, ticketID, shemName, apiKey
 	return w.Code
 }
 
-// Decision: the PR is enqueued exactly once regardless of whether the phase
-// transition or the branch-pushed callback comes first, because both share
-// ghsync.PRKey(ticketID) as idempotency key.
 func TestPRQueuedWhenBothConditionsHold(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -248,14 +245,6 @@ func TestBranchPushed_UnknownTicket_Conflict(t *testing.T) {
 	}
 }
 
-// Decision: updatePhase used to read the ticket before its transaction and
-// decide the PR precondition from a stale BranchPushed=false snapshot; a
-// branch-pushed commit in the gap left phase=ready-for-review AND
-// branch_pushed=true with zero PR rows, never recovered. The interleaving is
-// reproduced deterministically by hooking GORM's query callback: it fires
-// once after the first non-transactional read of this ticket and injects a
-// committed branch-pushed call; once the fix removes that read the hook never
-// fires and the test falls back to calling branch-pushed afterwards.
 func TestUpdatePhaseRace_ConcurrentBranchPushed_StillQueuesOnePR(t *testing.T) {
 	h, mux := setupPRTest(t)
 	shem := seedShem(t, h, "race-shem", "racekey")
@@ -285,9 +274,6 @@ func TestUpdatePhaseRace_ConcurrentBranchPushed_StillQueuesOnePR(t *testing.T) {
 		if !ok || dest.ID != ticket.ID {
 			return
 		}
-		// Decision: never intercept a read inside an open transaction: a
-		// competing write from inside it would deadlock against the very
-		// transaction.
 		if _, inTx := tx.Statement.ConnPool.(gorm.TxCommitter); inTx {
 			return
 		}
@@ -312,8 +298,6 @@ func TestUpdatePhaseRace_ConcurrentBranchPushed_StillQueuesOnePR(t *testing.T) {
 			t.Fatalf("push status = %d", code)
 		}
 	}
-	// Decision: disarm before the verification reads, which also match a
-	// ticket lookup by ID and would trigger a third unwanted injection.
 	if err := h.DB.Callback().Query().Remove(hookName); err != nil {
 		t.Fatalf("remove race hook: %v", err)
 	}
@@ -333,9 +317,6 @@ func TestUpdatePhaseRace_ConcurrentBranchPushed_StillQueuesOnePR(t *testing.T) {
 	}
 }
 
-// Decision: An epic child never gets a pull request: the shem-side lane merges it
-// into the run's target ref directly, and the add-on's only run-level
-// write is the final pull request (see ghsync.EnqueueFinalPR).
 func TestNoPRForEpicChild(t *testing.T) {
 	h, mux := setupPRTest(t)
 	h.RegisterEpicRoutes(mux)

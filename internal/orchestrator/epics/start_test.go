@@ -230,9 +230,6 @@ func TestLegacyTicketsHaveNoEpicFields(t *testing.T) {
 	}
 }
 
-// Decision: The tester gate is a ticket-level flag the run composes: children of a
-// run that requires the tester are materialized with the flag set, as a
-// snapshot — like ManualApproval, a later policy edit never reaches them.
 func TestStartSnapshotsTesterFlag(t *testing.T) {
 	gdb, _ := db.Open(":memory:")
 	e, err := Create(gdb, CreateParams{

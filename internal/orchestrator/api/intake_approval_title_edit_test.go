@@ -25,10 +25,6 @@ func seedGitHubRepoForIngest(t *testing.T, h *api.Handlers) *db.GitHubRepo {
 	return repo
 }
 
-// Decision: pollWith runs a real ghsync ingest pass carrying one issue. This is
-// deliberately the real Syncer rather than a hand-written UPDATE: the
-// property under test is that ingest and actionStart agree about what is
-// hashed, and a simulated poll could only ever agree with itself.
 func pollWith(t *testing.T, h *api.Handlers, repo *db.GitHubRepo, issue github.Issue) {
 	t.Helper()
 	f := github.NewFake()
@@ -41,10 +37,6 @@ func pollWith(t *testing.T, h *api.Handlers, repo *db.GitHubRepo, issue github.I
 	}
 }
 
-// Decision: the approval binding only covers what the hash covers: while the
-// hash covered the issue body alone, editing just the TITLE passed the
-// reviewed-hash check and the agent received a title nobody reviewed. The
-// hash now covers the composed description, so the same edit is refused.
 func TestStartRefusesATitleEditedAfterRender(t *testing.T) {
 	h, mux, cookie := setupActionTest(t)
 	repo := seedGitHubRepoForIngest(t, h)
@@ -95,8 +87,6 @@ func TestStartRefusesATitleEditedAfterRender(t *testing.T) {
 		t.Errorf("phase = %q, want pending-approval — the refusal must roll back the whole transaction", final.Phase)
 	}
 
-	// Decision: Recovery is a reload: re-reading the page picks up the new hash, and
-	// approving THAT text works. A gate with no way forward is a broken gate.
 	if w := startRequest(t, mux, cookie, rendered.ID, edited.BodyHash); w.Code != http.StatusNoContent {
 		t.Fatalf("approve after reloading = %d, want 204: %s", w.Code, w.Body.String())
 	}

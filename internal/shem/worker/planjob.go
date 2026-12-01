@@ -17,21 +17,10 @@ import (
 	"github.com/leonp92/golem/internal/shem/client"
 )
 
-// Decision: one durable job is claimed like a ticket and run as a single
-// agent session in the shem's local checkout (where the code graph and wiki
-// live); the orchestrator re-validates the draft and a human still saves it
-// as a revision, so how the JSON was produced changes nothing about the
-// approval gate.
-
 const planJobLogLimit = 4000
 
-// Decision: planJobProgressInterval is how often a running session refreshes its
-// lease; PlanJobStaleAfter on the orchestrator is the matching window.
 const planJobProgressInterval = time.Minute
 
-// Decision: tryClaimPlanJob attempts to claim and run a plan-generation job. On
-// ErrPlanJobNotClaimable it returns silently, exactly like a lost ticket
-// claim race.
 func (w *Worker) tryClaimPlanJob(jobID string) {
 	key := "planjob/" + jobID
 	w.mu.Lock()
@@ -71,10 +60,6 @@ func (w *Worker) tryClaimPlanJob(jobID string) {
 	w.runPlanJob(ctx, claim)
 }
 
-// Decision: runPlanJob runs the planning session (plus one repair pass when the
-// first draft fails validation) and reports the outcome. Every exit path
-// posts a result; a job that cannot run at all fails with the reason, so
-// the epic page never shows a job that silently vanished.
 func (w *Worker) runPlanJob(ctx context.Context, claim *client.PlanJobClaim) {
 	jobID := claim.Job.ID
 	log.Printf("worker: claimed plan job %s (epic %s)", jobID, claim.Job.EpicID)
@@ -89,7 +74,6 @@ func (w *Worker) runPlanJob(ctx context.Context, claim *client.PlanJobClaim) {
 		w.postPlanJobError(jobID, fmt.Sprintf("create plan directory: %v", err))
 		return
 	}
-	// Decision: After the mkdir, so the plan directory is the agent account's too: the agent writes plan.json there.
 	if err := evidence.CheckCheckout(repoPath); err != nil {
 		w.postPlanJobError(jobID, err.Error())
 		return
@@ -97,13 +81,9 @@ func (w *Worker) runPlanJob(ctx context.Context, claim *client.PlanJobClaim) {
 	if err := agentenv.EnsureOwnership(repoPath); err != nil {
 		log.Printf("worker: %v", err)
 	}
-	// Decision: The draft is read and posted before this runs; the checkout keeps no copy.
 	defer func() { _ = os.RemoveAll(filepath.Dir(planPath)) }()
 
 	logBuf := &tailWriter{max: planJobLogLimit}
-	// Decision: Attempt 1. The progress post is what consumes the attempt; if the
-	// budget is gone the server refuses, and the job fails with the reason
-	// rather than running an uncounted session.
 	if err := w.client.PostPlanJobProgress(jobID, "planning session starting", true); err != nil {
 		w.postPlanJobError(jobID, fmt.Sprintf("plan job cannot start another session: %v", err))
 		return
@@ -137,8 +117,6 @@ func (w *Worker) runPlanJob(ctx context.Context, claim *client.PlanJobClaim) {
 			log.Printf("worker: plan job %s finished", jobID)
 			return
 		}
-		// Decision: The orchestrator owns the session budget (PlanJobMaxAttempts): it
-		// refuses the new attempt once the repair pass is spent.
 		repairErrors = errors.Join(valErrs...).Error()
 		if err := w.client.PostPlanJobProgress(jobID, "plan failed validation; starting repair pass", true); err != nil {
 			w.postPlanJobError(jobID, fmt.Sprintf("generated plan is invalid and no repair session is left (%v): %s", err, repairErrors))
@@ -147,8 +125,6 @@ func (w *Worker) runPlanJob(ctx context.Context, claim *client.PlanJobClaim) {
 	}
 }
 
-// Decision: planJobHeartbeat posts the session log tail every minute so the lease
-// stays fresh over a long session and the epic page shows live output.
 func (w *Worker) planJobHeartbeat(ctx context.Context, jobID string, logBuf *tailWriter) chan struct{} {
 	stop := make(chan struct{})
 	go func() {
@@ -170,17 +146,12 @@ func (w *Worker) planJobHeartbeat(ctx context.Context, jobID string, logBuf *tai
 	return stop
 }
 
-// Decision: postPlanJobError fails the job with reason; a post failure is logged,
-// not retried — the stale-lease reaper gives the job another owner.
 func (w *Worker) postPlanJobError(jobID, reason string) {
 	if err := w.client.PostPlanJobResult(jobID, "", reason); err != nil {
 		log.Printf("worker: post plan job %s failure (%q) error: %v", jobID, reason, err)
 	}
 }
 
-// Decision: readAndValidatePlan applies the same rules the orchestrator applies to a
-// hand-pasted plan (epic.CanonicalPlan is the one gate). The shem catches
-// bad output before posting; the orchestrator re-checks regardless.
 func readAndValidatePlan(planPath, branchTarget string) (string, []error) {
 	data, err := os.ReadFile(planPath) //nolint:gosec
 	if err != nil {

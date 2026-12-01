@@ -16,10 +16,6 @@ import (
 	"gorm.io/gorm"
 )
 
-// Decision: Cancelling a running run over HTTP closes every open child the way the
-// ticket close action does: the shem holding one is told to stop, a linked
-// issue's close is queued, open questions go away, and each child's log says
-// why. A repeat is a quiet success.
 func TestCancelEpicOverHTTP(t *testing.T) {
 	h, mux, cookie := setupEpicTest(t)
 	e := seedRunningEpic(t, h.DB)
@@ -118,8 +114,6 @@ func TestCancelEpicBodiesAndRefusals(t *testing.T) {
 	}
 }
 
-// Decision: A child a human closes while the cancel runs is left alone: the cancel
-// still succeeds and counts only the children it closed itself.
 func TestCancelEpicSkipsChildClosedMidCancel(t *testing.T) {
 	h, mux, cookie := setupEpicTest(t)
 	e := seedRunningEpic(t, h.DB)
@@ -145,9 +139,6 @@ func TestCancelEpicSkipsChildClosedMidCancel(t *testing.T) {
 	}
 }
 
-// Decision: A ready child of a cancelled run is never handed out: the cancel closed
-// it, and even reopened by hand the claim gate refuses it because the run
-// is no longer running.
 func TestCancelledEpicChildIsNotClaimable(t *testing.T) {
 	h, mux := setupTicketTest(t)
 	h.RegisterEpicRoutes(mux)
@@ -177,7 +168,6 @@ func TestCancelledEpicChildIsNotClaimable(t *testing.T) {
 	}
 }
 
-// Decision: The reason is copied onto the run and every child's log, so it is bounded.
 func TestCancelEpicRejectsLongReason(t *testing.T) {
 	h, mux, cookie := setupEpicTest(t)
 	e := createTestEpic(t, mux, cookie)

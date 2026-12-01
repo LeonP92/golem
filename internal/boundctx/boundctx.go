@@ -1,6 +1,3 @@
-// Decision: one prompt was rejected at ~1241087 tokens (limit 1000000); a Set
-// bounds each input: one that fits is untouched, one that does not is written
-// in full to a file and replaced by an excerpt and its path.
 package boundctx
 
 import (
@@ -27,13 +24,9 @@ const (
 )
 
 type Set struct {
-	// Decision: Dir is where full inputs go. Files are named by content, so building the
-	// same prompt again reuses them. Empty means do not write files.
-	Dir      string
-	PerInput int
-	Total    int
-	// Decision: Unreadable means the agent has no tools: files are saved for the operator
-	// and the prompt does not point the agent at them.
+	Dir        string
+	PerInput   int
+	Total      int
 	Unreadable bool
 
 	used   int
@@ -73,9 +66,6 @@ func (s *Set) Bound(name, text string) string {
 	return out
 }
 
-// Decision: the result has one more element than the kept items: a single
-// note at the front stands for the older ones, whose full text is in one
-// file.
 func (s *Set) BoundSeq(items []Item) []string {
 	out := make([]string, len(items))
 	cut := 0
@@ -151,9 +141,6 @@ func (s *Set) saved(name, text string) string {
 	return ""
 }
 
-// Decision: write saves text under a name derived from its content and returns the path.
-// Writing the same text again changes nothing, so repeated prompts for one
-// ticket do not grow the directory.
 func (s *Set) write(name, text string) (string, error) {
 	if s.Dir == "" {
 		return "", fmt.Errorf("no directory")
@@ -197,8 +184,6 @@ func safeName(name string) string {
 	return string(b)
 }
 
-// Decision: cuts move to the nearest rune start so a multi-byte character is
-// dropped whole; bytes never valid UTF-8 are left alone.
 func Excerpt(text string, max int) string {
 	if len(text) <= max {
 		return text

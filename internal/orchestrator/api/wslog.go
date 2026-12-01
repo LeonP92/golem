@@ -11,30 +11,17 @@ import (
 )
 
 const (
-	// Decision: bounds a single write so one wedged reader cannot hold the
-	// handler goroutine and its broker subscription open indefinitely.
-	wsWriteWait = 10 * time.Second
-	// Decision: a laptop that sleeps or a network that drops leaves an
-	// established socket that never errors on its own; without a pong
-	// deadline the subscription survives until restart.
-	wsPongWait = 60 * time.Second
-	// Decision: wsPingPeriod must be meaningfully less than wsPongWait so a single
-	// dropped ping does not by itself close a healthy connection.
+	wsWriteWait  = 10 * time.Second
+	wsPongWait   = 60 * time.Second
 	wsPingPeriod = (wsPongWait * 9) / 10
 )
 
-// Decision: deliberately NOT the permissive package-level upgrader: that is
-// right for /api/ws, which authenticates with a bearer API key no browser
-// attaches on its own. This endpoint authenticates with the operator's
-// SESSION COOKIE and the same-origin policy does not apply to WebSockets, so
-// a permissive upgrader would let any page the operator visits stream a
-// ticket's whole activity log (cross-site WebSocket hijacking); the Origin
-// check is the defence.
+// Decision: deliberately NOT the permissive shem upgrader: this endpoint
+// authenticates with a session cookie, which browsers attach to cross-origin
+// WebSocket handshakes, so the Origin check is the defence against cross-site
+// hijacking.
 var wsLogUpgrader = websocket.Upgrader{CheckOrigin: sameOriginWS}
 
-// Decision: a missing Origin is refused: browsers always send one on a
-// WebSocket handshake, so absence means the caller is not the browser the
-// cookie was issued to; non-browser clients have the API-key endpoint.
 func sameOriginWS(r *http.Request) bool {
 	origin := r.Header.Get("Origin")
 	if origin == "" {
@@ -47,12 +34,8 @@ func sameOriginWS(r *http.Request) bool {
 	return strings.EqualFold(u.Host, r.Host)
 }
 
-// Decision: replaces the SSE endpoint: browsers cap HTTP/1.1 at six
-// connections per origin, the activity log held one open per ticket tab, so
-// six tabs consumed the pool and every later request, including page
-// navigation, queued forever. Chromium pools WebSockets separately (255 per
-// host). HTTP/2 would also fix it, but only over TLS, which the local stack
-// does not run.
+// Decision: replaces SSE: browsers cap HTTP/1.1 at six connections per
+// origin, and six open ticket tabs starved every other request.
 func (h *Handlers) wsLog(w http.ResponseWriter, r *http.Request) {
 	id, err := parseIDFromPath(r)
 	if err != nil {
@@ -60,9 +43,6 @@ func (h *Handlers) wsLog(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Decision: subscribe BEFORE upgrading: Upgrade hijacks the connection so
-	// later failures cannot be reported as an HTTP status, and no entry
-	// published between the handshake and the loop start is missed.
 	ch, cancel := h.Broker.Subscribe(id)
 	defer cancel()
 
@@ -72,9 +52,6 @@ func (h *Handlers) wsLog(w http.ResponseWriter, r *http.Request) {
 	}
 	defer conn.Close() //nolint:errcheck
 
-	// Decision: a reader is required: gorilla processes close and pong frames
-	// only inside ReadMessage, so without it a closed tab would go unnoticed
-	// and leak the subscription.
 	closed := make(chan struct{})
 	go func() {
 		defer close(closed)

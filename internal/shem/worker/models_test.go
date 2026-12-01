@@ -44,8 +44,6 @@ func (recordingAdapter) WorktreeSetup(string) error                        { ret
 func (recordingAdapter) PrepareHost(string) error                          { return nil }
 func (recordingAdapter) GenerateArtifacts(string, map[string]string) error { return nil }
 
-// Decision: recordedPhases is filled by the adapter registered below. Tests in this
-// package run sequentially and each clears it.
 var recordedPhases []recordedPhase
 
 func init() {
@@ -109,7 +107,6 @@ func TestNewAgentWritesAReadableBackendDocument(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Decision: The agent account runs the nested subcommands and has to enter this.
 	if runtime.GOOS != "windows" && dirInfo.Mode().Perm() != 0o755 {
 		t.Errorf("run directory mode = %v, want 0755", dirInfo.Mode().Perm())
 	}
@@ -211,8 +208,6 @@ func TestSanitizeModelPassesWhatTheAdapterCanUse(t *testing.T) {
 	}
 }
 
-// Decision: A model the adapter cannot use is reported, and the stage runs on the vendor
-// default.
 func TestARejectedModelWarnsAndFallsBack(t *testing.T) {
 	for _, model := range []string{"--model", "a b", "-p"} {
 		c, posted := logCapture(t)
@@ -258,8 +253,6 @@ func TestPhaseStartLogsTheBackendAndModel(t *testing.T) {
 	}
 }
 
-// Decision: The shem hands golem init its own adapter, not whatever the repository's
-// config.yaml happens to name.
 func TestGolemInitUsesTheShemsOwnAdapter(t *testing.T) {
 	e := testExecutor(t)
 	if got := e.Agent.Adapter.Name(); got != "recording" {
@@ -275,8 +268,6 @@ func TestGolemInitUsesTheShemsOwnAdapter(t *testing.T) {
 	}
 }
 
-// Decision: Every agent-invoking subcommand carries the backend document, and
-// `ticket advance` — which invokes none — does not.
 func TestSubcommandsCarryTheBackendDocument(t *testing.T) {
 	e := testExecutor(t)
 	repo := t.TempDir()
@@ -337,8 +328,6 @@ func TestSubcommandsCarryTheBackendDocument(t *testing.T) {
 	}
 }
 
-// Decision: The graph subcommands take both flags on every path, including the rebuild
-// fallback.
 func TestGraphSubcommandsCarryTheBackendDocument(t *testing.T) {
 	e := testExecutor(t)
 	repo := t.TempDir()
@@ -374,8 +363,6 @@ func TestGraphSubcommandsCarryTheBackendDocument(t *testing.T) {
 	}
 }
 
-// Decision: Subcommand stages run on the model the claim resolved for the ticket, not
-// on this shem's own defaults; a claim with no models falls back to them.
 func TestClaimModelPrefersTheClaim(t *testing.T) {
 	e := testExecutor(t)
 	c, _ := logCapture(t)

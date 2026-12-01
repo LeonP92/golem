@@ -14,13 +14,6 @@ import (
 	"github.com/leonp92/golem/internal/orchestrator/ui"
 )
 
-// Decision: login is the one state-changing POST that cannot use the
-// session-derived token, as no session exists; unprotected, an attacker who
-// can make an operator's browser POST /login with the attacker's credentials
-// silently signs the operator into the attacker's account. The fix is a
-// double-submit token minted before the session: a random nonce in an
-// HttpOnly cookie and the derived value in the form; the attacker can make
-// the browser send the cookie but cannot read it.
 func newLoginMux(t *testing.T) (*http.ServeMux, *db.User) {
 	t.Helper()
 	gdb, err := db.Open(":memory:")

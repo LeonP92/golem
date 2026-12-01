@@ -98,16 +98,11 @@ func revSHA(dir, rev string) (string, error) {
 	return strings.TrimSpace(string(out)), err
 }
 
-// Decision: three dots diff from the merge-base, so a moved base contributes
-// nothing. A base this checkout lacks falls back to the one commit, said out
-// loud: a narrower review beats failing, which would silently skip every
-// observer.
 func reviewDiff(worktreePath, base, commit string, stderr io.Writer) (string, error) {
 	if base == "" {
 		return commitDiff(worktreePath, commit)
 	}
 	if !revExists(worktreePath, base) {
-		// Decision: A local:// repository has no origin; its base is the local branch.
 		if local, ok := strings.CutPrefix(base, "origin/"); ok && revExists(worktreePath, local) {
 			base = local
 		}

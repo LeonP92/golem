@@ -51,11 +51,6 @@ func reviseServer(t *testing.T, claimed chan<- string) *httptest.Server {
 	return srv
 }
 
-// Decision: a ticket owed a revision must be picked up without a websocket
-// push: the push is transient (sent once) and anything that misses it
-// stranded the ticket, since the poll loop asks only for AVAILABLE tickets
-// and resumableTickets excludes revising. The phase itself, not the message,
-// is the instruction; the push only makes it fast.
 func TestWorker_PicksUpRevisingTicketsWithoutAPush(t *testing.T) {
 	claimed := make(chan string, 1)
 	srv := reviseServer(t, claimed)
@@ -81,14 +76,7 @@ func TestWorker_PicksUpRevisingTicketsWithoutAPush(t *testing.T) {
 	}
 }
 
-// Decision: a ticket restored to an active phase must be picked up without a
-// restart: actionResume returns 204 but nothing dispatched, as GetResumable
-// is called once in Start(). Polling resumable makes any route back into an
-// active phase self-healing.
 func TestWorker_PicksUpAResumedTicketWithoutRestarting(t *testing.T) {
-	// Decision: GetResumable answers with the ticket only from the second call on, so
-	// a pass that happens during Start() cannot be what satisfies this
-	// test — it has to be the poll loop.
 	var calls int
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {

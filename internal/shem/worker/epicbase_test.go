@@ -6,10 +6,6 @@ import (
 	"testing"
 )
 
-// Decision: At run start the integration ref does not exist yet: the child must
-// still start from the intended commit, resolved from the run's base
-// branch. Once the ref exists, it wins — the child builds on its
-// predecessors.
 func TestResolveBaseSHA(t *testing.T) {
 	repo, _, _, origin := pushFixture(t)
 	ctx := context.Background()
@@ -43,9 +39,6 @@ func TestResolveBaseSHA(t *testing.T) {
 	}
 }
 
-// Decision: The first finishing child creates the integration ref at the pinned
-// base SHA; later children find it and change nothing. An existing ref is
-// never advanced.
 func TestEnsureRemoteBaseRef(t *testing.T) {
 	repo, _, _, origin := pushFixture(t)
 	ctx := context.Background()
@@ -85,8 +78,6 @@ func TestEnsureRemoteBaseRef(t *testing.T) {
 	}
 }
 
-// Decision: no_push and local:// repos have nothing to fetch the base from; the base
-// must resolve from local refs instead of failing every fresh ticket.
 func TestBaseFetchRemote(t *testing.T) {
 	cases := []struct {
 		noPush bool
@@ -111,8 +102,6 @@ func TestBaseFetchRemote(t *testing.T) {
 	}
 }
 
-// Decision: A local-only ordinary ticket whose base branch does not exist keeps the
-// pre-pinning behavior: it starts from HEAD instead of failing.
 func TestLocalOnlyMissingBaseUsesHEAD(t *testing.T) {
 	repo, _, _, _ := pushFixture(t)
 	head := strings.TrimSpace(git(t, repo, "rev-parse", "HEAD"))

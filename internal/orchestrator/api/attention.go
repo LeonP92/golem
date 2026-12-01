@@ -21,27 +21,20 @@ import (
 	"gorm.io/gorm/clause"
 )
 
-// Decision: Wait kinds a shem may propose. The server owns the length and budget of every
-// wait; the shem only classifies the failure and, for a usage limit, reports
-// the reset time it parsed from the backend's own message.
 const (
 	waitTransient  = "transient"
 	waitUsageLimit = "usage_limit"
 )
 
-// Decision: Transient waits: five checks with backoff (1+2+4+8+15 minutes) fill exactly
-// one 30-minute incident deadline.
 const (
 	maxWaitChecks      = 5
-	maxLimitChecks     = 24 // Decision: eight days at the 8h usage_limit_max
-	maxWaitIncidents   = 10 // Decision: transient incidents per ticket before a human is asked
+	maxLimitChecks     = 24
+	maxWaitIncidents   = 10
 	waitIncidentWindow = 30 * time.Minute
 )
 
 type WaitPolicy struct {
-	UsageLimitMax time.Duration
-	// Decision: LimitBackoff is the schedule used when no reset time could be parsed;
-	// its last step repeats until LimitBackoffMax is spent.
+	UsageLimitMax   time.Duration
 	LimitBackoff    []time.Duration
 	LimitBackoffMax time.Duration
 	Failover        map[string]string
@@ -79,10 +72,6 @@ func waitBackoff(check int) time.Duration {
 	}
 }
 
-// Decision: a failure source must explicitly mark recoverable work; the badge
-// alone never authorizes a retry (human parks, legacy rows). A repeat of the
-// failure an open wait incident is bound to is the wait working as designed;
-// the incident budget, not the repeat detector, eventually escalates.
 func markAttention(updates map[string]any, t db.Ticket, reason string) {
 	fingerprint := attentionFingerprint(reason)
 	repeats := 1
@@ -107,18 +96,13 @@ func attentionFingerprint(reason string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// Decision: reuse the ownership, intake and epic guards on dispatch and
-// completion: a diagnosis is evidence, never authority to bypass them. NOT
-// manual_approval is the supervisor mode gate: a manual-movement ticket keeps
-// its human checkpoints and is never auto-retried; the human releases it with
-// retry-current-step.
+// Decision: recovery reuses the ownership, intake and epic guards: a
+// diagnosis is evidence, never authority to bypass them.
 const attentionGuard = "assigned_shem = ? AND phase = 'needs-attention' AND attention_eligible AND NOT manual_approval AND " +
 	"(issue_number IS NULL OR (intake_approved AND approved_body_hash <> '' AND approved_body_hash = body_hash)) AND " + epicGateResume
 
 const waitDue = "(attention_wait_until IS NULL OR attention_wait_until < ?)"
 
-// Decision: the migratable listing and the migrate call share
-// migratableWhere, so a listed ticket cannot pass one check and fail another.
 func (h *Handlers) supervisedTickets(shemID uint, migratable bool) ([]db.Ticket, error) {
 	var tickets []db.Ticket
 	var err error
@@ -131,9 +115,6 @@ func (h *Handlers) supervisedTickets(shemID uint, migratable bool) ([]db.Ticket,
 	return tickets, err
 }
 
-// Decision: the deprecated alias of GET /api/tickets?attention=true, kept for
-// shems built before the read moved onto the list endpoint; it answers only
-// the plain attention mode.
 func (h *Handlers) attentionTickets(w http.ResponseWriter, r *http.Request) {
 	tickets, err := h.supervisedTickets(auth.ShemFromRequest(r).ID, false)
 	if err != nil {
@@ -185,10 +166,7 @@ func (h *Handlers) claimAttention(w http.ResponseWriter, r *http.Request) {
 			}
 			return err
 		}
-		// Decision: A wait-incident claim continues the incident; only a fresh failure
-		// spends the diagnosis/repair budget.
 		waitIncident := t.WaitIncidentOpen()
-		// Decision: A limit or transient fault is not a failed repair, so it never exhausts the budget.
 		waitClass := failure.Classify(t.AttentionReason) != ""
 		if !waitIncident && !waitClass && t.AttentionAttempts >= body.MaxAttempts {
 			exhausted = true
@@ -200,7 +178,7 @@ func (h *Handlers) claimAttention(w http.ResponseWriter, r *http.Request) {
 		}
 		phase := retryPhaseForTicket(t)
 		if t.CheckpointSHA == nil || strings.TrimSpace(*t.CheckpointSHA) == "" {
-			phase = "brainstorm" // Decision: nothing saved: the shem starts the ticket again from the top
+			phase = "brainstorm"
 		}
 		t.RetryPhase = phase
 		updates := map[string]any{"attention_token": token, "attention_lease_until": until, "retry_phase": phase}
@@ -302,12 +280,7 @@ func (h *Handlers) resolveAttention(w http.ResponseWriter, r *http.Request) {
 			if phase == "" {
 				return errNotRetryable
 			}
-			// Decision: Stay on this shem to preserve dirty work. The existing retry resume
-			// path reconstructs this branch without resetting a matching worktree.
 			updates["phase"] = phase
-			// Decision: The wait check is consumed; the incident stays bound to its
-			// fingerprint so a repeat of the same transient fault continues
-			// the wait instead of tripping the repeat detector.
 			updates["attention_wait_until"] = nil
 			if err := tx.Create(&db.HumanInput{TicketID: id, Kind: "feedback", Prompt: body.Feedback, CreatedAt: time.Now()}).Error; err != nil {
 				return err
@@ -319,9 +292,6 @@ func (h *Handlers) resolveAttention(w http.ResponseWriter, r *http.Request) {
 		if err := appendLogTx(tx, id, "STATUS", "diagnoser", "developer", body.Reason+"\n\n"+body.Feedback); err != nil {
 			return err
 		}
-		// Decision: The decided route's record commits with the resume it authorizes —
-		// never a decision whose retry rolled back, never a retry whose
-		// decision was lost to a failed best-effort post.
 		if body.Decision != nil {
 			d := body.Decision
 			msg := fmt.Sprintf("%s -> %s: %s (basis: %s)", d.Question, d.Choice, d.Reason, d.Basis)
@@ -358,12 +328,6 @@ func (h *Handlers) resolveAttention(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(h.claimResponse(fresh, row)) //nolint:errcheck
 }
 
-// Decision: the shem only names the kind (and a parsed reset time); the
-// server owns the delay, jitter, per-incident budget and deadline, and
-// refuses (conflict) once the budget is spent so the shem escalates to a
-// human. A usage limit waits until its reset plus 60-120 s jitter, capped by
-// UsageLimitMax; with no usable reset time it backs off on the configured
-// schedule inside LimitBackoffMax.
 func (h *Handlers) resolveWait(tx *gorm.DB, t *db.Ticket, reason, kind string, resetAt *time.Time) error {
 	fingerprint := attentionFingerprint(reason)
 	if fingerprint != t.AttentionFingerprint {
@@ -380,7 +344,7 @@ func (h *Handlers) resolveWait(tx *gorm.DB, t *db.Ticket, reason, kind string, r
 		checks, deadline = 0, ptrTime(now.Add(window))
 		if kind == waitTransient {
 			if t.AttentionWaitIncidents >= maxWaitIncidents {
-				return errNotRetryable // Decision: the fault keeps coming back under new wording; a human decides
+				return errNotRetryable
 			}
 			if err := tx.Model(t).Update("attention_wait_incidents", gorm.Expr("attention_wait_incidents + 1")).Error; err != nil {
 				return err
@@ -389,7 +353,7 @@ func (h *Handlers) resolveWait(tx *gorm.DB, t *db.Ticket, reason, kind string, r
 	}
 	checks++
 	if kind == waitUsageLimit && checks > maxLimitChecks {
-		return errNotRetryable // Decision: a limit that never lifts goes to a human
+		return errNotRetryable
 	}
 	var until time.Time
 	switch {
@@ -398,8 +362,6 @@ func (h *Handlers) resolveWait(tx *gorm.DB, t *db.Ticket, reason, kind string, r
 		if limit := now.Add(p.UsageLimitMax); until.After(limit) {
 			until = limit
 		}
-		// Decision: The incident outlives the reset so the resumed step's repeat of the
-		// same limit continues it instead of reading as "same failure twice".
 		if grace := until.Add(waitIncidentWindow); grace.After(*deadline) {
 			deadline = &grace
 		}
@@ -426,11 +388,6 @@ func (h *Handlers) resolveWait(tx *gorm.DB, t *db.Ticket, reason, kind string, r
 		"attention_token":            "",
 		"attention_lease_until":      nil,
 	}
-	// Decision: A fault the supervisor waits out is not a failed attempt. The claim that
-	// brought us here spent one unless it continued an open incident, so give
-	// exactly that one back; a genuine code failure never reaches this point
-	// and keeps what it spent. The incident is judged as the claim saw it
-	// (claim time = lease end minus the lease), not by the clock now.
 	if t.AttentionLeaseUntil != nil && t.AttentionAttempts > 0 {
 		claimedAt := t.AttentionLeaseUntil.Add(-attentionLease)
 		continued := t.AttentionWaitFingerprint != "" && t.AttentionWaitDeadline != nil &&
@@ -443,8 +400,6 @@ func (h *Handlers) resolveWait(tx *gorm.DB, t *db.Ticket, reason, kind string, r
 		return err
 	}
 	if kind == waitUsageLimit && t.AssignedShem != nil {
-		// Decision: Kept on the shem so a human retry or requeue, which deletes the
-		// wait above, or a restart cannot lift the hold early.
 		if err := tx.Model(&db.Shem{}).Where("id = ? AND (limited_until IS NULL OR limited_until < ?)", *t.AssignedShem, until).
 			Update("limited_until", until).Error; err != nil {
 			return err
@@ -464,9 +419,6 @@ func resetAttention() map[string]any {
 	}
 }
 
-// Decision: records a usage limit the calling shem observed whether or not a
-// ticket wait follows; it only moves the caller's own row, only later, and
-// never past the configured maximum.
 func (h *Handlers) reportBackendLimit(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		LimitedUntil time.Time `json:"limited_until"`
@@ -493,22 +445,13 @@ func (h *Handlers) reportBackendLimit(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// Decision: the ?migratable=true listing and the migrate call share it so a
-// listed ticket cannot go stale on one check and pass another.
 const migratableWhere = "assigned_shem = ? AND phase = 'needs-attention' AND attention_wait_kind = 'usage_limit' AND attention_wait_until > ? AND " +
 	"NOT manual_approval AND model_backend = '' AND migrations = 0 AND checkpoint_sha IS NOT NULL AND checkpoint_sha <> ''"
 
-// Decision: the caller says which checkpoint it checked was clean and on the
-// remote; a different one is refused. Attempt count, wait and token are
-// cleared so the old owner's results are rejected. Only shems of the same
-// backend may claim it (MigratedBackend), and it moves once.
 func (h *Handlers) migrateTicket(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		CheckpointSHA string `json:"checkpoint_sha"`
-		// Decision: CapturedSHA is the commit the limited shem made of its unfinished
-		// work and pushed (a descendant of CheckpointSHA, which it checked).
-		// It becomes the checkpoint the next shem resumes from.
-		CapturedSHA string `json:"captured_sha"`
+		CapturedSHA   string `json:"captured_sha"`
 	}
 	if json.NewDecoder(r.Body).Decode(&body) != nil || body.CheckpointSHA == "" {
 		http.Error(w, "checkpoint_sha required", http.StatusBadRequest)
@@ -535,7 +478,6 @@ func (h *Handlers) migrateTicket(w http.ResponseWriter, r *http.Request) {
 			"attention_wait_until": nil, "attention_wait_checks": 0, "attention_wait_deadline": nil,
 			"attention_wait_fingerprint": "", "attention_wait_kind": "",
 			"migrated_backend": shem.Backend, "migrations": 1,
-			// Decision: A failure on the new shem is a first failure there, not "the same failure twice".
 			"attention_fingerprint": "", "attention_repeats": 0}
 		if body.CapturedSHA != "" {
 			updates["checkpoint_sha"] = body.CapturedSHA
@@ -571,9 +513,6 @@ func (h *Handlers) migrateTicket(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// Decision: releaseTicket gives back a ticket this shem claimed but has not started: the
-// backend became limited between claim and run. Only "claimed" qualifies; a
-// ticket with any work or checkpoint stays where its worktree is.
 func (h *Handlers) releaseTicket(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	shem := auth.ShemFromRequest(r)

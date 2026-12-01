@@ -92,8 +92,6 @@ func TicketNew(args []string, stdout, stderr io.Writer) int {
 		s.IssueNumber = issueNumber
 		s.IssueURL = issueURL
 	}
-	// Decision: --base pins the worktree to the exact commit the ref names now, so a
-	// moving ref cannot shift the start under the ticket.
 	baseRef, pinnedSHA := "HEAD", ""
 	if *base != "" {
 		sha, err := revSHA(*repo, *base)

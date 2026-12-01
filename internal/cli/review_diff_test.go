@@ -13,8 +13,6 @@ import (
 	"github.com/leonp92/golem/internal/ticket"
 )
 
-// Decision: the reviewer used to get an empty <diff> and models took it
-// literally.
 func TestTicketReviewGivesTheReviewerTheBranchDiff(t *testing.T) {
 	repo, worktree, ticketID := setUpTicketForStepTest(t)
 	writeReviewerSetup(t, repo)
@@ -50,8 +48,6 @@ func main() {
 	}
 }
 
-// Decision: A local:// repository has no origin, so origin/<base> falls back to the
-// local branch rather than to the last commit alone.
 func TestReviewDiffFallsBackToLocalBase(t *testing.T) {
 	_, worktree, _ := setUpTicketForStepTest(t)
 	run := func(args ...string) string {
@@ -112,8 +108,6 @@ func main() {
 	return prompt
 }
 
-// Decision: The pinned BranchBaseSHA goes stale as siblings merge; the reviewer must see
-// only this ticket's own change.
 func TestReviewDiffUsesLiveBaseNotStalePin(t *testing.T) {
 	repo, worktree, id := setUpTicketForStepTest(t)
 	writeReviewerSetup(t, repo)
@@ -179,9 +173,6 @@ func TestLogEmitFromLinkedWorktreeLandsInRealLog(t *testing.T) {
 	}
 }
 
-// Decision: Over four times the cap no reviewer runs (it would see only a part, and its verdict
-// would read as a whole review): the failure is an environment one that names the
-// size and the fix, whatever the provider says.
 func TestTicketReviewOversizedDiffIsEnvironmentFailure(t *testing.T) {
 	repo, worktree, id := setUpTicketForStepTest(t)
 	writeReviewerSetup(t, repo)
@@ -229,8 +220,6 @@ func TestReviewBaseNeedsAResolvableLiveBase(t *testing.T) {
 	}
 }
 
-// Decision: A diff over the cap but under four times it is not parked: the reviewer runs on a summary and an excerpt, is told
-// what it did not see, and the whole diff is saved where it can read it.
 func TestTicketReviewDiffBetweenCapAndHardLimitGetsASummary(t *testing.T) {
 	repo, worktree, id := setUpTicketForStepTest(t)
 	writeReviewerSetup(t, repo)

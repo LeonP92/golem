@@ -76,7 +76,6 @@ func TestModelFlagsResolvePrecedence(t *testing.T) {
 			want: "",
 		},
 		{
-			// Decision: .golem/config.yaml is agent-writable, so role_models is ignored here.
 			name: "backend-config ignores role_models",
 			args: []string{"--backend-config", "/tmp/backend.yaml"},
 			cfg:  &config.Config{RoleModels: map[string]string{"reviewer": "haiku"}},
@@ -253,8 +252,6 @@ func TestBackendDocumentCommandAndEnvReachTheAgent(t *testing.T) {
 	if err := os.WriteFile(script, []byte(body), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	// Decision: A name outside agentenv's allow-list: the operator declared it, so it
-	// passes. GOLEM_ names are refused when the document loads.
 	doc := writeBackendDoc(t, "backend:\n  adapter: claude-code\n  command: "+script+
 		"\n  env:\n    MY_TOOL_MARKER: operator-set\n")
 
@@ -277,8 +274,6 @@ func TestBackendDocumentCommandAndEnvReachTheAgent(t *testing.T) {
 	}
 }
 
-// Decision: The marker is absent from a run without the flag, so it comes from the
-// document rather than the ambient environment.
 func TestWithoutTheBackendDocumentTheOperatorEnvIsAbsent(t *testing.T) {
 	skipWithoutShell(t)
 	repo, ticketID, sha := observerFixtureRepo(t, "backend: claude-code\n")
@@ -306,8 +301,6 @@ func TestWithoutTheBackendDocumentTheOperatorEnvIsAbsent(t *testing.T) {
 	}
 }
 
-// Decision: A bad backend or model flag fails the command instead of degrading to stub
-// narratives or an early "nothing to review" exit.
 func TestBadBackendFlagsFailFast(t *testing.T) {
 	repo := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(repo, ".golem"), 0o755); err != nil {

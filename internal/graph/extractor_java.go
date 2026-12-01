@@ -6,8 +6,6 @@ import (
 	sitter "github.com/tree-sitter/go-tree-sitter"
 )
 
-// Decision: javaDoc accepts only `/** */` Javadoc blocks, so license headers and
-// plain comments are never attached to declarations.
 var javaDoc = docStyle{line: func(kind, text string) (string, bool) {
 	if kind != "block_comment" || !strings.HasPrefix(text, "/**") {
 		return "", false
@@ -15,9 +13,6 @@ var javaDoc = docStyle{line: func(kind, text string) (string, bool) {
 	return stripJSDoc(text), true
 }}
 
-// Decision: extractJava walks a parsed Java compilation unit. PackageDoc is the
-// Javadoc on the package declaration (package-info.java) or, failing that,
-// the Javadoc of the first public top-level type.
 func extractJava(source []byte, root *sitter.Node) *StructuralData {
 	d := &StructuralData{}
 	for i := uint(0); i < root.NamedChildCount(); i++ {

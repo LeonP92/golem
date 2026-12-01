@@ -13,13 +13,9 @@ import (
 )
 
 // Decision: serialises read-modify-write of ~/.codex/config.toml, which every
-// repository shares, so repoMutex cannot guard it.
+// repository shares.
 var codexConfigMu sync.Mutex
 
-// Decision: codex loads a project's .codex/ layer (including the rules file)
-// only when the project is trusted, and an unanswered trust prompt in `codex
-// exec` leaves the run untrusted. The entrypoint covers directories existing
-// at start; this covers repositories cloned on demand.
 func (c Codex) PrepareHost(repoPath string) error {
 	home, err := os.UserHomeDir()
 	if err != nil {
@@ -37,8 +33,6 @@ func (c Codex) PrepareHost(repoPath string) error {
 			errs = append(errs, err)
 			continue
 		}
-		// Decision: this root process wrote a file the agent must read; hand
-		// ownership back, as for ~/.claude.json.
 		if acct != nil && h == acct.Home {
 			if err := os.Chown(configPath, int(acct.UID), int(acct.GID)); err != nil {
 				errs = append(errs, fmt.Errorf("could not hand %s back to %s: %w", configPath, acct.Name, err))
@@ -48,9 +42,6 @@ func (c Codex) PrepareHost(repoPath string) error {
 	return errors.Join(errs...)
 }
 
-// Decision: an existing entry for the path, in any spelling codex writes, is
-// left alone. Appending [projects."<path>"] is safe TOML and disturbs no
-// other key.
 func trustCodexProject(configPath, repoPath string) error {
 	codexConfigMu.Lock()
 	defer codexConfigMu.Unlock()
@@ -60,7 +51,7 @@ func trustCodexProject(configPath, repoPath string) error {
 		return fmt.Errorf("reading %s: %w", configPath, err)
 	}
 	if strings.Contains(string(raw), fmt.Sprintf("%q", repoPath)) {
-		return nil // Decision: an entry naming this path already exists; trust it or not, it is the operator's
+		return nil
 	}
 
 	if err := os.MkdirAll(filepath.Dir(configPath), 0o755); err != nil {

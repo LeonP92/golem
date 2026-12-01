@@ -12,9 +12,6 @@ import (
 	"github.com/leonp92/golem/internal/orchestrator/ui"
 )
 
-// Decision: the rendered entries and the live ones swapped in over the stream
-// must agree on newest-first: reversing the initial order without changing
-// the insert position would pile new entries at the bottom.
 func TestActivityLogIsNewestFirst(t *testing.T) {
 	gdb, err := db.Open(":memory:")
 	if err != nil {
@@ -36,9 +33,6 @@ func TestActivityLogIsNewestFirst(t *testing.T) {
 		{TicketID: ticket.ID, SequenceNum: 2, EntryType: "STATUS", FromRole: "shem", Message: "SECOND-ENTRY"},
 		{TicketID: ticket.ID, SequenceNum: 1, EntryType: "STATUS", FromRole: "human", Message: "FIRST-ENTRY"},
 		{TicketID: ticket.ID, SequenceNum: 3, EntryType: "STATUS", FromRole: "shem", Message: "THIRD-ENTRY"},
-		// Decision: A SPEC document is pulled out of the stream entirely; the scan that
-		// does that relies on ascending order, so it is seeded here to prove
-		// the reversal did not disturb it.
 		{TicketID: ticket.ID, SequenceNum: 4, EntryType: "SPEC", FromRole: "shem", Message: "THE-SPEC"},
 	} {
 		if err := gdb.Create(&e).Error; err != nil {
@@ -76,18 +70,10 @@ func TestActivityLogIsNewestFirst(t *testing.T) {
 		t.Errorf("entries render oldest-first: positions third=%d second=%d first=%d", third, second, first)
 	}
 
-	// Decision: The live insert has to match the rendered order. This used to be
-	// hx-swap="afterbegin" on #log-feed; the feed now streams over a
-	// WebSocket (SSE exhausted the browser's six-connection-per-origin
-	// limit), so the page's own client does the insert and the position is
-	// its argument to insertAdjacentHTML. The invariant is unchanged —
-	// newest on top — but it is asserted where the behaviour now lives.
 	if !strings.Contains(body, `insertAdjacentHTML('afterbegin'`) {
 		t.Error(`the live feed does not insert afterbegin: live entries would append below the oldest`)
 	}
 
-	// Decision: And the SPEC is still lifted out of the stream, which depends on the
-	// ascending scan the reversal deliberately left alone.
 	if strings.Count(body, "THE-SPEC") == 0 {
 		t.Error("the SPEC document vanished from the page")
 	}

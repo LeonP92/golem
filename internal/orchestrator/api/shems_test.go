@@ -59,7 +59,6 @@ func TestClaimTicket_AtomicOneWinner(t *testing.T) {
 	if err != nil {
 		t.Fatalf("db.Open: %v", err)
 	}
-	// Decision: Force single connection so all goroutines share the same in-memory DB.
 	sqlDB, _ := gdb.DB()
 	sqlDB.SetMaxOpenConns(1)
 	ticket := db.Ticket{

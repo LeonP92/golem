@@ -11,10 +11,6 @@ import (
 	"sync"
 )
 
-// Decision: SubsystemNarrativeCache persists cluster narratives on disk keyed by
-// ClusterHash, so unchanged clusters never reach the LLM. Rejected
-// outputs are cached too (Failed) so incremental updates don't re-bill
-// them on every run. Safe for concurrent use.
 type SubsystemNarrativeCache struct {
 	path    string
 	mu      sync.Mutex
@@ -135,9 +131,6 @@ func BuildClusterPrompt(subsystem string, cluster []ModuleGraph) string {
 	return b.String()
 }
 
-// Decision: ExtractNarrativeJSON parses an LLM output as a JSON object with a
-// "narrative" field. Falls back to returning the raw output when parsing
-// fails (models sometimes emit extra prose around the JSON).
 func ExtractNarrativeJSON(output string) string {
 	start := strings.Index(output, "{")
 	end := strings.LastIndex(output, "}")
@@ -167,17 +160,12 @@ func ValidateNarrative(narrative string, cluster []ModuleGraph) error {
 			return fmt.Errorf("narrative contains forbidden template phrase %q", p)
 		}
 	}
-	// Decision: Required reference count scales with cluster size: single-module
-	// clusters can only reference one name, so demanding >=2 would be
-	// impossible. For clusters with 2+ modules, require >=2 refs.
 	required := 2
 	if len(cluster) < 2 {
 		required = 1
 	}
 	refs := 0
 	for _, g := range cluster {
-		// Decision: Match on the last path segment (leaf module name) since paths
-		// are unwieldy in prose but leaf names show up naturally.
 		leaf := g.Module
 		if i := strings.LastIndex(leaf, "/"); i >= 0 {
 			leaf = leaf[i+1:]
@@ -195,9 +183,6 @@ func ValidateNarrative(narrative string, cluster []ModuleGraph) error {
 	return fmt.Errorf("narrative references %d/%d required module names", refs, required)
 }
 
-// Decision: StubNarrative is the visible fallback rendered when a cluster narrative
-// cannot be produced. It is deliberately shaped to be noticeable in
-// review, not hidden as silent noise.
 func StubNarrative(subsystem string) string {
 	return fmt.Sprintf("_(subsystem narrative for `%s` is unavailable — generation failed or was rejected. Re-run `golem graph build` to retry.)_", subsystem)
 }

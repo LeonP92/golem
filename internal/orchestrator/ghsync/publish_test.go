@@ -187,10 +187,6 @@ func TestBackoffGrowsAndCaps(t *testing.T) {
 	}
 }
 
-// Decision: TestBackoffClampsExtremeAttempts exercises the edges Backoff guards against:
-// an attempts value below 1 (not meaningful — the first attempt is 1), and an
-// attempts value far larger than MaxAttempts could ever reach, which must
-// still land on the 30m cap rather than overflowing.
 func TestBackoffClampsExtremeAttempts(t *testing.T) {
 	tests := []struct {
 		name     string
@@ -251,12 +247,6 @@ func TestDrainPullRequest(t *testing.T) {
 	}
 }
 
-// Decision: TestDrainRecordsLinkageFailuresWithoutAbortingBatch covers the three ways a
-// row can fail before ever reaching GitHub: a ticket with no linked issue, a
-// ticket whose repo was never registered, and an outbox row pointing at a
-// ticket that no longer exists. In every case Drain itself must still return
-// nil — one bad row must not block the rest of the queue — while the row is
-// left retryable with a descriptive LastError.
 func TestDrainRecordsLinkageFailuresWithoutAbortingBatch(t *testing.T) {
 	tests := []struct {
 		name      string
@@ -329,11 +319,6 @@ func TestDrainRecordsLinkageFailuresWithoutAbortingBatch(t *testing.T) {
 	}
 }
 
-// Decision: TestDrainSurfacesPayloadAndKindErrors covers a malformed JSON payload for
-// each outbox kind that decodes one, plus a row carrying a kind the drain
-// loop does not recognise. All are decode/dispatch errors that never reach
-// GitHub, and Drain must record them as an ordinary retryable failure rather
-// than returning an error itself.
 func TestDrainSurfacesPayloadAndKindErrors(t *testing.T) {
 	tests := []struct {
 		name      string
@@ -377,12 +362,6 @@ func TestDrainSurfacesPayloadAndKindErrors(t *testing.T) {
 	}
 }
 
-// Decision: TestDrainRetriesOnGitHubFailureAcrossKinds drives a GitHub-side failure
-// (via the fake's FailNext lever) through the three kinds where the first
-// GitHub call in deliver can fail: close, label (GetIssue is the first call
-// applyPhaseLabel makes), and pull-request creation. Each must leave the row
-// retryable rather than done, and must not leave a partial side effect (no PR
-// recorded) behind.
 func TestDrainRetriesOnGitHubFailureAcrossKinds(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -430,9 +409,6 @@ func TestDrainRetriesOnGitHubFailureAcrossKinds(t *testing.T) {
 	}
 }
 
-// Decision: TestDrainWrapsQueryError confirms Drain's own row-selection query failure
-// is wrapped and returned (rather than swallowed), by dropping the outbox
-// table out from under it.
 func TestDrainWrapsQueryError(t *testing.T) {
 	gdb, _ := db.Open(":memory:")
 	if err := gdb.Exec("DROP TABLE git_hub_outboxes").Error; err != nil {
@@ -448,20 +424,12 @@ func TestDrainWrapsQueryError(t *testing.T) {
 	}
 }
 
-// Decision: forces the done_at write that finalises a successful KindPR
-// delivery to fail via a SQLite trigger, simulating a crash between GitHub
-// accepting the call and the local commit: the ticket's pr_number and pr_url
-// written in the same transaction must roll back with it, and the row stays
-// retryable (attempts incremented, LastError set, done_at nil).
 func TestDrainCommitsPostWriteAndDoneAtAtomically(t *testing.T) {
 	gdb, _ := db.Open(":memory:")
 	seedLinkedTicket(t, gdb, "plan")
 	f := github.NewFake()
 	f.AddIssue(github.Issue{Number: 7, State: "open", Labels: []string{"golem"}})
 
-	// Decision: Fires only for an UPDATE that sets done_at to a non-null value, so
-	// recordFailure's own update (attempts/last_error/next_attempt, never
-	// done_at) is untouched by this trigger and continues to work normally.
 	if err := gdb.Exec(`
 		CREATE TRIGGER outbox_done_write_fails
 		BEFORE UPDATE OF done_at ON git_hub_outboxes
@@ -486,9 +454,6 @@ func TestDrainCommitsPostWriteAndDoneAtAtomically(t *testing.T) {
 		t.Fatalf("Drain: %v", err)
 	}
 
-	// Decision: GitHub's side already happened — the fake recorded the PR — but the
-	// local write recording it on the ticket must have rolled back along
-	// with the done_at write it shares a transaction with.
 	if prs := f.PRsSnapshot(); len(prs) != 1 {
 		t.Fatalf("PRs created = %d, want 1 (the GitHub call itself must still go through)", len(prs))
 	}
@@ -516,8 +481,6 @@ func TestDrainCommitsPostWriteAndDoneAtAtomically(t *testing.T) {
 	}
 }
 
-// Decision: An epic child has no issue but still needs its pull request — the lane
-// merges it — and a draft would be unmergeable, so it opens ready.
 func TestDrainPullRequestForEpicChild(t *testing.T) {
 	gdb, _ := db.Open(":memory:")
 	newRepo(t, gdb)

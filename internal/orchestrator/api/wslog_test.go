@@ -69,8 +69,6 @@ func dial(t *testing.T, srv *httptest.Server, ticketID string, cookie *http.Cook
 	return d.Dial(wsURL(srv.URL, ticketID), hdr) //nolint:bodyclose
 }
 
-// Decision: core of the SSE to WebSocket move: six HTTP/1.1 connections per
-// origin wedged the UI, while WebSockets are pooled separately.
 func TestWSLog_StreamsPublishedEntries(t *testing.T) {
 	srv, broker, ticketID, cookie := setupWSLogTest(t)
 
@@ -80,9 +78,6 @@ func TestWSLog_StreamsPublishedEntries(t *testing.T) {
 	}
 	defer conn.Close()
 
-	// Decision: Subscribe happens during the handshake, but the handler reaches
-	// Subscribe slightly after Dial returns; wait for it so the publish
-	// below cannot race ahead of the subscription.
 	waitForSubscribers(t, broker, ticketID, 1)
 
 	broker.Publish(ticketID, sse.LogEntryEvent{SequenceNum: 1, EntryType: "STATUS", Message: "hello"})
@@ -97,8 +92,6 @@ func TestWSLog_StreamsPublishedEntries(t *testing.T) {
 	if typ != websocket.TextMessage {
 		t.Errorf("message type = %d, want TextMessage", typ)
 	}
-	// Decision: The payload must be the rendered HTML the feed prepends, not JSON —
-	// the client inserts it directly.
 	if !strings.Contains(string(data), "hello") || !strings.Contains(string(data), "<div") {
 		t.Errorf("payload = %q, want the rendered log-entry HTML", data)
 	}
@@ -121,10 +114,6 @@ func TestWSLog_RequiresSession(t *testing.T) {
 	}
 }
 
-// Decision: pins the defence against cross-site WebSocket hijacking: the
-// endpoint authenticates with a cookie, which browsers attach to handshakes
-// from any origin, so the permissive shem upgrader would let any page the
-// operator visits read the ticket's activity log.
 func TestWSLog_RejectsForeignOrigin(t *testing.T) {
 	srv, _, ticketID, cookie := setupWSLogTest(t)
 
@@ -141,8 +130,6 @@ func TestWSLog_RejectsForeignOrigin(t *testing.T) {
 	}
 }
 
-// Decision: TestWSLog_MissingOriginRejected: a browser always sends Origin on a
-// WebSocket handshake, so an absent one cannot be trusted as same-origin.
 func TestWSLog_MissingOriginRejected(t *testing.T) {
 	srv, _, ticketID, cookie := setupWSLogTest(t)
 
@@ -156,8 +143,6 @@ func TestWSLog_MissingOriginRejected(t *testing.T) {
 	}
 }
 
-// Decision: a socket that never unsubscribes leaks a channel per closed tab
-// and, since Publish walks every subscriber, slows every later entry.
 func TestWSLog_UnsubscribesOnDisconnect(t *testing.T) {
 	srv, broker, ticketID, cookie := setupWSLogTest(t)
 

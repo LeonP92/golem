@@ -33,12 +33,6 @@ func loadOnlyTicket(t *testing.T, gdb *gorm.DB) db.Ticket {
 	return ticket
 }
 
-// Decision: pins the invariant the approval gate is built on, at every path
-// that writes either column: BodyHash == HashDescription(Description).
-// actionStart refuses an approval unless they match, so a breaking write site
-// leaves a ticket permanently unclaimable. Asserted against the row as
-// stored; the stored description is the composed title+body the CLI also
-// stores.
 func TestIngestHashesItsOwnDescription(t *testing.T) {
 	now := time.Now()
 
@@ -112,10 +106,6 @@ func TestIngestHashesItsOwnDescription(t *testing.T) {
 	}
 }
 
-// Decision: before the description carried the title a title-only edit moved
-// no hash and an approved ticket stayed released with a title nobody had
-// read; now that the title reaches agent prompts, a title-only edit must
-// re-gate like a body edit.
 func TestTitleOnlyEditRegatesAnApprovedTicket(t *testing.T) {
 	gdb, err := db.Open(":memory:")
 	if err != nil {
@@ -167,10 +157,6 @@ func TestTitleOnlyEditRegatesAnApprovedTicket(t *testing.T) {
 	}
 }
 
-// Decision: a title-only issue used to become a ticket with an empty
-// description, a human approved it because the title is what they read, and
-// the brainstorm prompt got an empty task; the CLI always refused that case
-// and the orchestrator silently produced it.
 func TestTitleOnlyIssueProducesAUsableDescription(t *testing.T) {
 	gdb, err := db.Open(":memory:")
 	if err != nil {

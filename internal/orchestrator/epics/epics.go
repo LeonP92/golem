@@ -61,8 +61,6 @@ type CreateParams struct {
 	CreatedByUserID        *uint
 }
 
-// Decision: strategy and delivery target never change afterwards, so invalid
-// combinations are rejected here.
 func Create(gdb *gorm.DB, p CreateParams) (*db.Epic, error) {
 	if p.RepoRemote == "" || p.Title == "" || p.SpecMarkdown == "" {
 		return nil, fmt.Errorf("%w: repo, title and spec are required", ErrInvalid)
@@ -147,11 +145,9 @@ func load(gdb *gorm.DB, id string) (*db.Epic, error) {
 func AddRevision(gdb *gorm.DB, epicID string, plan epic.Plan, repoSHA string) (*db.EpicPlanRevision, error) {
 	var rev db.EpicPlanRevision
 	err := gdb.Transaction(func(tx *gorm.DB) error {
-		// Decision: Lock by convention: this no-op write takes the run's row lock
-		// before the state is read, the lock Cancel's update also takes.
-		// Without it, on PostgreSQL a cancel committing between the read
-		// and the state write below is silently undone: the run goes back
-		// to awaiting-approval with its children already closed.
+		// Decision: lock by convention: this no-op write takes the run's row
+		// lock before the state is read, the lock Cancel also takes, so a
+		// concurrent cancel is not silently undone.
 		if err := tx.Model(&db.Epic{}).Where("id = ?", epicID).Update("updated_at", time.Now()).Error; err != nil {
 			return err
 		}
@@ -196,8 +192,6 @@ func AddRevision(gdb *gorm.DB, epicID string, plan epic.Plan, repoSHA string) (*
 	return &rev, nil
 }
 
-// Decision: Approve binds approval to an exact revision and its content hash, so a
-// re-save can never carry an approval onto content the human did not see.
 func Approve(gdb *gorm.DB, epicID string, revision int, planHash, actor string) error {
 	return gdb.Transaction(func(tx *gorm.DB) error {
 		e, err := load(tx, epicID)

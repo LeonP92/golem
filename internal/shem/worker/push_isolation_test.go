@@ -50,10 +50,6 @@ func pushFixture(t *testing.T) (string, string, string, string) {
 	return repo, worktree, branch, origin
 }
 
-// Decision: plantHook writes a pre-push hook that records its own environment, placed
-// exactly the way the agent could place one: via core.hooksPath pointing
-// inside the worktree, which is what husky does and what the omnicore repo
-// actually has configured (core.hooksPath = .husky/_).
 func plantHook(t *testing.T, repo, worktree string) string {
 	t.Helper()
 	hookDir := filepath.Join(worktree, ".husky", "_")
@@ -69,12 +65,6 @@ func plantHook(t *testing.T, repo, worktree string) string {
 	return evidence
 }
 
-// Decision: the push carried GOLEM_GITHUB_TOKEN and ran in the agent's own
-// worktree; git runs hooks from the repository pushed and core.hooksPath can
-// put them inside the working tree (as husky does), so an ordinary committed
-// file would execute with the push credential in its environment. A husky
-// pre-push hook already ran during a real push and failed with a shell syntax
-// error, proving hooks execute on this path.
 func TestPushTicketBranch_DoesNotRunAgentHooksWithTheToken(t *testing.T) {
 	repo, worktree, branch, origin := pushFixture(t)
 	evidence := plantHook(t, repo, worktree)
@@ -86,8 +76,6 @@ func TestPushTicketBranch_DoesNotRunAgentHooksWithTheToken(t *testing.T) {
 		t.Fatalf("push: %v", err)
 	}
 
-	// Decision: The branch really did arrive: the isolation must not be achieved by
-	// simply not pushing.
 	if out := git(t, origin, "branch", "--list", branch); !strings.Contains(out, branch) {
 		t.Fatalf("branch %q is not in origin after push; got %q", branch, out)
 	}
@@ -103,9 +91,6 @@ func TestPushTicketBranch_DoesNotRunAgentHooksWithTheToken(t *testing.T) {
 	}
 }
 
-// Decision: The mirror Golem pushes from must live outside the repository the agent
-// works in, or the agent can write its config and hooks too and the
-// isolation is only apparent.
 func TestPushMirror_LivesOutsideTheAgentsRepository(t *testing.T) {
 	repo, worktree, branch, origin := pushFixture(t)
 	t.Setenv("GOLEM_GITHUB_TOKEN", "x")

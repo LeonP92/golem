@@ -9,7 +9,7 @@ import (
 	"github.com/leonp92/golem/internal/cli"
 )
 
-var version = "dev" // Decision: set by -ldflags="-X main.version=<tag>" at release build time
+var version = "dev"
 
 type commandEntry struct {
 	fn   func(args []string, stdout, stderr io.Writer) int
@@ -160,8 +160,6 @@ func graphDispatch(args []string, stdout, stderr io.Writer) int {
 	}
 	switch args[0] {
 	case "help", "-h", "--help":
-		// Decision: Asked for by hand far more often than the bare `golem graph`, and
-		// answering with "unknown graph subcommand" for it is needlessly rude.
 		fmt.Fprintln(stdout, "usage: golem graph <build|update|status|who-imports|check-boundary|deps> [flags]")
 		fmt.Fprintln(stdout, "run any subcommand with --help for its own flags")
 		return 0

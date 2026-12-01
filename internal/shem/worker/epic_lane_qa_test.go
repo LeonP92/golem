@@ -1,12 +1,5 @@
 package worker
 
-// Decision: QA hardening pass over the epic merge lane with complicated
-// ticket shapes: wide, deep and diamond graphs, simultaneous finishers,
-// repeated multi-file conflicts, tester failures after conflict resolution,
-// binary/rename/delete/large diffs, and pause/resume with an integrated
-// sibling; same full-stack harness as epic_lane_e2e_test.go with only the
-// model stubbed.
-
 import (
 	"bytes"
 	"context"
@@ -26,8 +19,6 @@ import (
 	"github.com/leonp92/golem/internal/shem/config"
 )
 
-// Decision: laneQABase returns the ref a dependent child must build on: the run's
-// current integration target, fetched locally when pushes are on.
 func laneQABase(t *testing.T, remote, repoPath, targetRef string, pushEnabled bool) string {
 	t.Helper()
 	if !pushEnabled {
@@ -54,9 +45,6 @@ func laneQAFinish(t *testing.T, stack *laneStack, ex *GolemExecutor, cfg *config
 	}
 }
 
-// Decision: A ten-node epic that is wide (four roots), deep (a six-link chain) and
-// diamond (D needs both B and C). Readiness gating, base pinning on the
-// moving target and final content are all checked.
 func TestEpicLaneQA_WideDeepDiamond(t *testing.T) {
 	remote, repoPath := laneRepos(t, true)
 	cfg := laneConfig(remote, repoPath, false)
@@ -127,9 +115,6 @@ func TestEpicLaneQA_WideDeepDiamond(t *testing.T) {
 	}
 }
 
-// Decision: Four children with no dependencies finish at the same instant. The gate
-// grants one slot, the losers wait, and assigned reconciliation lands every
-// commit exactly once. Run under -race to catch data races in the storm.
 func TestEpicLaneQA_ConcurrentFinishes(t *testing.T) {
 	remote, repoPath := laneRepos(t, true)
 	cfg := laneConfig(remote, repoPath, false)
@@ -205,18 +190,12 @@ func TestEpicLaneQA_ConcurrentFinishes(t *testing.T) {
 		}
 		laneGit(t, "", "--git-dir", remote, "merge-base", "--is-ancestor", receipt, head)
 	}
-	// Decision: Every child contributed exactly one work commit. The merge count
-	// depends on a race: a finisher may pre-create the target ref at the
-	// base (4 merges) or leave it to the lane's first merge (3 merges).
 	count := laneGit(t, "", "--git-dir", remote, "rev-list", "--count", targetRef, "^main")
 	if count != "7" && count != "8" {
 		t.Fatalf("target carries %s commits over main, want 7 or 8 (4 children + 3-4 merges)", count)
 	}
 }
 
-// Decision: A conflicting child whose first "fix" does not merge the target bounces
-// again with a narrower conflict; the proper merge resolution lands. The
-// attempt counter tracks both bounces and the run still completes.
 func TestEpicLaneQA_RepeatedMultiFileConflict(t *testing.T) {
 	remote, repoPath := laneRepos(t, true)
 	cfg := laneConfig(remote, repoPath, false)
@@ -274,9 +253,6 @@ func TestEpicLaneQA_RepeatedMultiFileConflict(t *testing.T) {
 		t.Fatalf("attempts after first bounce = %d, want 1", child.PRFixAttempts)
 	}
 
-	// Decision: Shallow fix: rewrite files WITHOUT merging the target, taking the
-	// target's content for f2/f3 and a combined f1. The lane merge base is
-	// still main, so f1 conflicts again - but f2/f3 no longer do.
 	laneGit(t, wtY, "fetch", "-q", remote, "refs/heads/"+targetRef+":refs/golem-qa/target")
 	for f, content := range map[string]string{
 		"f1.txt": "x f1.txt\ny f1.txt\n",
@@ -327,9 +303,6 @@ func TestEpicLaneQA_RepeatedMultiFileConflict(t *testing.T) {
 	}
 }
 
-// Decision: One child carries the awkward diff shapes at once: a rename, a deletion,
-// a binary file with NUL bytes, a multi-megabyte file and a fan of small
-// files. Everything must survive the lane byte-for-byte.
 func TestEpicLaneQA_BinaryRenameDeleteLargeDiff(t *testing.T) {
 	remote, repoPath := laneRepos(t, true)
 	cfg := laneConfig(remote, repoPath, false)
@@ -397,8 +370,6 @@ func TestEpicLaneQA_BinaryRenameDeleteLargeDiff(t *testing.T) {
 			t.Fatalf("target tree missing %s:\n%s", want, names)
 		}
 	}
-	// Decision: Byte-exact checks for the binary and the large file, straight out of
-	// the bare remote.
 	readBlob := func(path string) []byte {
 		cmd := exec.Command("git", "--git-dir", remote, "show", targetRef+":"+path)
 		out, err := cmd.Output()
@@ -418,9 +389,6 @@ func TestEpicLaneQA_BinaryRenameDeleteLargeDiff(t *testing.T) {
 	}
 }
 
-// Decision: Pausing with one child integrated and more claimed work outstanding: the
-// finished child waits unmerged, claims stop, and resume reconciles the
-// backlog to completion.
 func TestEpicLaneQA_PauseWithIntegratedSibling(t *testing.T) {
 	remote, repoPath := laneRepos(t, true)
 	cfg := laneConfig(remote, repoPath, false)
@@ -471,9 +439,6 @@ func TestEpicLaneQA_PauseWithIntegratedSibling(t *testing.T) {
 	}
 }
 
-// Decision: Conflict bounce followed by a tester failure on the resolved head: the
-// two feedback paths compose, the verdict stays pinned to each head, and
-// the eventual fix integrates. Attempts: 1 conflict + 1 tester failure.
 func TestEpicLaneQA_ConflictThenTesterFailThenRecover(t *testing.T) {
 	remote, repoPath := laneRepos(t, true)
 	cfg := laneConfig(remote, repoPath, false)
@@ -569,9 +534,6 @@ func TestEpicLaneQA_ConflictThenTesterFailThenRecover(t *testing.T) {
 	}
 }
 
-// Decision: the integration ref create is check-then-act: children that
-// finish together both see it missing and both push; the loser must treat the
-// now-existing ref as success, not report a spurious failure.
 func TestEnsureRemoteBaseRef_ConcurrentCreate(t *testing.T) {
 	root, err := os.MkdirTemp("", "golem-qa-baseref-")
 	if err != nil {
@@ -605,7 +567,6 @@ func TestEnsureRemoteBaseRef_ConcurrentCreate(t *testing.T) {
 				defer wg.Done()
 				racerRepo := repoPath
 				if round%2 != 0 {
-					// Decision: Separate mirrors model independent shems racing the same remote.
 					racerRepo = filepath.Join(root, "work", fmt.Sprintf("repo-%d", g))
 				}
 				errs[g] = ensureRemoteBaseRef(context.Background(), racerRepo, remote, "main", ref, sha)
@@ -622,8 +583,6 @@ func TestEnsureRemoteBaseRef_ConcurrentCreate(t *testing.T) {
 		}
 	}
 
-	// Decision: A genuine failure — the remote is gone — must still report, not be
-	// swallowed by the re-check.
 	if err := ensureRemoteBaseRef(context.Background(), repoPath,
 		filepath.Join(root, "missing"), "main", "epic/nope", sha); err == nil {
 		t.Fatal("a dead remote reported success")

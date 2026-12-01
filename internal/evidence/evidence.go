@@ -1,4 +1,3 @@
-// Decision: defense in depth, not a filesystem or network sandbox.
 package evidence
 
 import (
@@ -11,8 +10,6 @@ import (
 	"strings"
 )
 
-// Decision: prose and code after the name must survive (diagnoser JSON and
-// diffs are model input), so only one unbroken token of 8+ characters counts.
 var assignment = regexp.MustCompile(`(?im)((?:[a-z0-9_]*(?:secret|token|password|passwd|api_key|private_key|credential)s?(?:_[a-z0-9_]+|(?-i:[A-Z][a-z0-9]*))?|authorization)[ \t]*["']?[ \t]*[:=][ \t]*["']?)(?:(?:bearer|basic)\s+)?([^\s"'(),;{}\[\]]{8,})`)
 var privateKey = regexp.MustCompile(`(?s)-----BEGIN [^-]*PRIVATE KEY-----.*?-----END [^-]*PRIVATE KEY-----`)
 
@@ -43,7 +40,6 @@ func Clean(text string) string {
 	return cleanWithDiff(text, processSecrets(), &omit)
 }
 
-// Decision: longest first so an overlapping shorter one cannot leave a tail.
 func processSecrets() []string {
 	var secrets []string
 	for _, pair := range os.Environ() {
@@ -82,8 +78,6 @@ func cleanWithDiff(text string, secrets []string, omit *bool) string {
 	return redactAssignments(text)
 }
 
-// Decision: redactAssignments replaces only the value, preserving quotes and structured output.
-// A value followed by a call (`password = os.Getenv(...)`) is code, not a secret.
 func redactAssignments(text string) string {
 	var b strings.Builder
 	last := 0
@@ -101,8 +95,8 @@ func redactAssignments(text string) string {
 
 const maxKeyLines = 200
 
-// Decision: Writer buffers lines so a credential split across writes is never emitted in
-// pieces. An oversized line is discarded, not flushed unsanitized.
+// Decision: buffers lines so a credential split across writes is never
+// emitted in pieces; an oversized line is discarded, not flushed unsanitized.
 type Writer struct {
 	dst      io.Writer
 	secrets  []string
@@ -145,13 +139,11 @@ func (w *Writer) Flush() error {
 		text = "[oversized evidence line omitted]\n"
 	} else {
 		line := string(w.pending)
-		// Decision: Only a line that starts with the marker opens a key; source code that quotes it does not.
 		if strings.HasPrefix(strings.TrimSpace(line), "-----BEGIN ") && strings.Contains(line, "PRIVATE KEY-----") {
 			w.private = true
 			w.keyLines = 0
 		}
 		if w.private && w.keyLines >= maxKeyLines {
-			// Decision: The END line may never come; stop hiding the log.
 			w.private = false
 			text = "[PRIVATE KEY REDACTION LIMIT REACHED]\n"
 		}
@@ -174,6 +166,4 @@ func (w *Writer) Flush() error {
 	return err
 }
 
-// Decision: starts the first line of every environment failure so a caller
-// can stop automatic repair for a fault no code change can fix.
 const EnvironmentMarker = "GOLEM_ENVIRONMENT_FAILURE:"

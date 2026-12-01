@@ -11,9 +11,6 @@ import (
 	"testing"
 )
 
-// Decision: the agent subprocess is the one place untrusted text becomes
-// executed behaviour, so what it holds on a successful prompt injection is
-// pinned case by case.
 func TestAgentEnv(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -144,11 +141,6 @@ func containsEnv(env []string, want string) bool {
 	return false
 }
 
-// Decision: invariant behind the allow-list, checked against source: every
-// os.Getenv/LookupEnv literal in non-test code is Golem's own configuration
-// and must be denied. A new one outside GOLEM_ needs a golemOwnedNames entry.
-// Test files are excluded. The name read through cfg.GitHub.TokenEnv is
-// invisible to this scan but is not on the allow-list anyway.
 func TestAgentEnvStripsEveryVariableGolemItselfReads(t *testing.T) {
 	names := golemEnvNamesFromSource(t)
 	if len(names) < 4 {

@@ -34,10 +34,6 @@ func writeConfig(t *testing.T, body string) string {
 	return path
 }
 
-// Decision: a duration typo must be visible at startup whatever else the
-// deployment does: accessors only run on the branch that starts GitHub sync,
-// so a tokenless install stayed silent and a syncing one logged each typo
-// twice. csp.mode already validates eagerly in Load; durations now do too.
 func TestLoadReportsBadDurationsEagerly(t *testing.T) {
 	tests := []struct {
 		name     string
@@ -88,9 +84,6 @@ func TestLoadReportsBadDurationsEagerly(t *testing.T) {
 					t.Errorf("Load logged %q, want it to mention %q", out, want)
 				}
 			}
-			// Decision: Exactly one line per bad key: the old accessors logged once
-			// per call site. (The bad VALUE can legitimately appear twice
-			// on one line, because time.ParseDuration quotes it too.)
 			for _, key := range []string{"github.poll_interval", "github.drain_interval", "github.manual_sync_cooldown"} {
 				lines := 0
 				for _, line := range strings.Split(strings.TrimSpace(out), "\n") {
@@ -127,8 +120,6 @@ func TestLoadReportsBadDurationsEagerly(t *testing.T) {
 	}
 }
 
-// Decision: TestBadDurationsStillFallBack: reporting must not change the value the
-// server actually runs with.
 func TestBadDurationsStillFallBack(t *testing.T) {
 	path := writeConfig(t, "port: 8080\ngithub:\n  poll_interval: 15mn\n  drain_interval: -5s\n  manual_sync_cooldown: nope\n")
 	var cfg *config.Config

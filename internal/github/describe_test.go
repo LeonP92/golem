@@ -2,9 +2,6 @@ package github
 
 import "testing"
 
-// Decision: pins the exact bytes an issue becomes: the approval gate hashes
-// the result, so changing it re-hashes every linked ticket and sends
-// unclaimed approved tickets back for re-approval.
 func TestIssueTicketDescription(t *testing.T) {
 	tests := []struct {
 		name  string

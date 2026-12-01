@@ -12,9 +12,6 @@ import (
 	"github.com/leonp92/golem/internal/orchestrator/ui"
 )
 
-// Decision: The configured default has to reach both places the literal "golem" used to
-// sit, or an operator sets GOLEM_GITHUB_LABEL and still finds "golem" waiting
-// in the form.
 func TestGitHubDefaultLabelIsUsedForUnregisteredAndFirstSave(t *testing.T) {
 	gdb, err := db.Open(":memory:")
 	if err != nil {

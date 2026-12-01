@@ -12,9 +12,6 @@ import (
 	"github.com/leonp92/golem/internal/orchestrator/ghsync"
 )
 
-// Decision: The pull request body is written by the shem, from the branch's own diff,
-// and arrives with the branch-pushed report. These pin the two things that
-// decide whether a pull request is useful or even opened at all.
 func TestPRBodyFromTheShem(t *testing.T) {
 	const desc = "d"
 	issue := 2755
@@ -94,8 +91,6 @@ func TestPRBodyFromTheShem(t *testing.T) {
 	})
 
 	t.Run("a body that forgot Closes still gets one", func(t *testing.T) {
-		// Decision: The issue auto-closing on merge is load-bearing, and a role prompt
-		// is not a contract — so the orchestrator guarantees the line.
 		h, mux := withGitHubRoutes(t)
 		ticket, key := seed(t, h)
 		if code := post(t, mux, ticket.ID, key, "## Summary\nNo closing line here."); code != http.StatusNoContent {
@@ -111,8 +106,6 @@ func TestPRBodyFromTheShem(t *testing.T) {
 	})
 
 	t.Run("no body still opens the pull request", func(t *testing.T) {
-		// Decision: A shem that could not generate one, or an older shem that sends
-		// none. A missing description must not cost the pull request.
 		h, mux := withGitHubRoutes(t)
 		ticket, key := seed(t, h)
 		if code := post(t, mux, ticket.ID, key, ""); code != http.StatusNoContent {

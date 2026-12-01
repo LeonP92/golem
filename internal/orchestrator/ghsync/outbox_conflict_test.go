@@ -45,12 +45,6 @@ func (r *sqlRecorder) inserts() []statement {
 	return out
 }
 
-// Decision: Enqueue must not let the database RAISE on a duplicate key: on
-// PostgreSQL a raised 23505 aborts the caller's transaction. The Postgres
-// regressions are skipped without a DSN, and on SQLite both implementations
-// look identical, so these assertions distinguish them on any dialect: the
-// generated SQL carries the conflict clause, and the driver answered no error
-// for the duplicate.
 func TestEnqueueUsesOnConflictDoNothing(t *testing.T) {
 	gdb, err := db.Open(":memory:")
 	if err != nil {
@@ -73,15 +67,10 @@ func TestEnqueueUsesOnConflictDoNothing(t *testing.T) {
 	rec := &sqlRecorder{Interface: gdb.Logger}
 	watched := gdb.Session(&gorm.Session{Logger: rec})
 
-	// Decision: The duplicate goes in inside a transaction that then does more work,
-	// exactly as enqueueGitHubPhase does: a raise here would poison
-	// everything after it.
 	txErr := watched.Transaction(func(tx *gorm.DB) error {
 		if err := ghsync.Enqueue(tx, row()); err != nil {
 			return err
 		}
-		// Decision: The caller's own write, after the duplicate. On PostgreSQL this is
-		// the statement that used to fail 25P02.
 		return tx.Create(&db.Ticket{
 			ID: "t1", RepoRemote: "https://github.com/org/repo",
 			Title: "t", Branch: "b", Description: "d", Phase: "unassigned",

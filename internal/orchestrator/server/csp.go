@@ -14,42 +14,17 @@ import (
 	"strings"
 )
 
-// Decision: config.Load validates and normalizes csp.mode before it reaches
-// here; CSPMiddleware treats anything else as enforce for callers (e.g.
-// tests) building a Server without Load.
 const (
 	cspModeReportOnly = "report-only"
 	cspModeOff        = "off"
 )
 
-// Decision: (?s) lets . match newlines so a multi-line script body is
-// captured whole; non-greedy so two script tags on a page are separate
-// blocks.
 var inlineScriptRE = regexp.MustCompile(`(?is)<script([^>]*)>(.*?)</script>`)
 
-// Decision: scripts with a src load external code; hashing their empty inline
-// body is meaningless, so they are skipped.
 var srcAttrRE = regexp.MustCompile(`(?i)\bsrc\s*=`)
 
-// Decision: HTML terminates a script element at a case-insensitive </script
-// followed by any of tab, newline, formfeed, space, / , > or =, not only the
-// literal </script> inlineScriptRE requires; a tag closed another way would
-// silently skip a pair or swallow through to a later one. Comparing this
-// count against the hashes extracted turns that silent under-production into
-// a startup error.
 var openScriptTagRE = regexp.MustCompile(`(?i)<script([^>]*)>`)
 
-// Decision: fsys must be the filesystem the app renders from
-// (ui.TemplateFS(), the embedded one), not a disk path: a stale or modified
-// copy yields a policy that authorizes bytes nobody serves, and the container
-// image has no disk copy. The hash is over the exact bytes the browser
-// receives: html/template elides JS comments while rendering, so hashing the
-// source would compute a token the browser never matches; each body is
-// round-tripped through html/template (renderScriptBody). An error is
-// returned, never an empty slice, if the walk or a render fails, a body has a
-// template action, or the hash count does not match the qualifying opening
-// tags: returning fewer hashes would silently block a script, and the caller
-// falls back to CSP off.
 func InlineScriptHashes(fsys fs.FS) ([]string, error) {
 	if fsys == nil {
 		return nil, fmt.Errorf("csp: template filesystem is nil")
@@ -88,13 +63,6 @@ func InlineScriptHashes(fsys fs.FS) ([]string, error) {
 	return hashes, nil
 }
 
-// Decision: a body OR an opening-tag attribute string containing {{ is
-// rejected: a template action's rendered bytes depend on per-request data so
-// no startup hash could be right, and renderScriptBody slices the rendered
-// output at the source tag's length, so an action in attrs would silently
-// yield a wrong hash. The number of hashes must equal the number of src-less
-// opening tags (openScriptTagRE), since HTML closes a script on more than the
-// literal </script>.
 func extractInlineScriptHashes(data []byte) ([]string, error) {
 	var hashes []string
 	for _, m := range inlineScriptRE.FindAllSubmatch(data, -1) {
@@ -110,8 +78,6 @@ func extractInlineScriptHashes(data []byte) ([]string, error) {
 		if err != nil {
 			return nil, err
 		}
-		// Decision: Browsers hash after the parser turns CRLF and CR into LF, so a
-		// CRLF checkout must too.
 		rendered = bytes.ReplaceAll(rendered, []byte("\r\n"), []byte("\n"))
 		rendered = bytes.ReplaceAll(rendered, []byte("\r"), []byte("\n"))
 		sum := sha256.Sum256(rendered)
@@ -133,13 +99,6 @@ func extractInlineScriptHashes(data []byte) ([]string, error) {
 	return hashes, nil
 }
 
-// Decision: parses and executes the element in isolation as its own tiny
-// template (attrs preserved so a type=application/json script is classified
-// as in the page); a script opens a fresh JS context, so the result is
-// byte-identical to the real page. The caller rejected any {{ in body or
-// attrs, so it executes with nil data: openTag is built from the SOURCE attrs
-// and the body is sliced at len(openTag), which would be wrong if attrs
-// rendered to a different length.
 func renderScriptBody(attrs, body []byte) ([]byte, error) {
 	const closeTag = "</script>"
 	openTag := "<script" + string(attrs) + ">"
@@ -158,24 +117,10 @@ func renderScriptBody(attrs, body []byte) ([]byte, error) {
 	return out[len(openTag) : len(out)-len(closeTag)], nil
 }
 
-// Decision: scriptHashes are the sha256 tokens for every inline script in the
-// UI templates; each must be in script-src or the script is blocked.
-// 'unsafe-eval' is needed by Tailwind's Play CDN and htmx hx-on evaluation;
-// it does not re-permit inline script blocks or handlers, so blocking an
-// injected <img onerror=...> is retained. style-src keeps 'unsafe-inline'
-// because Tailwind injects <style> at runtime; style-only injection is far
-// lower severity. connect-src includes Iconify's API and fallback hosts, or
-// every icon renders blank. img-src allows any HTTPS host, not a targeted
-// allowlist: GitHub issue image URLs 302-redirect to an S3 host, every
-// redirect hop is matched again (scheme and host only past the first), so a
-// targeted list blocked the images; hardcoding the bucket host is a GitHub
-// implementation detail that can change. The cost is accepted deliberately:
-// an <img> in issue content can be a tracking pixel leaking the operator's
-// IP, user agent and review timing, but script-src blocks execution and
-// DOMPurify sanitizes markup, so the residual risk is a tracking pixel, not
-// exfiltration. Broken images are what gets a whole policy switched off,
-// which would forfeit script protection, so a slightly permissive img-src is
-// the better trade.
+// Decision: inline scripts are allowed only by hash; unsafe-eval (Tailwind
+// CDN, htmx) does not re-permit them. img-src allows any HTTPS host because
+// GitHub image URLs redirect to S3 hosts; the tracking-pixel risk is accepted
+// since script execution stays blocked.
 func BuildPolicy(scriptHashes []string) string {
 	scriptSrc := make([]string, 0, 2+len(scriptHashes)+4)
 	scriptSrc = append(scriptSrc, "'self'", "'unsafe-eval'")
@@ -202,9 +147,6 @@ func BuildPolicy(scriptHashes []string) string {
 	return strings.Join(directives, "; ")
 }
 
-// Decision: mode off is a pure pass-through setting neither header: an
-// explicit escape hatch for a deployment where the policy breaks something
-// the fix cannot reach in time.
 func CSPMiddleware(policy, mode string) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -213,9 +155,6 @@ func CSPMiddleware(policy, mode string) func(http.Handler) http.Handler {
 			case cspModeReportOnly:
 				w.Header().Set("Content-Security-Policy-Report-Only", policy)
 			default:
-				// Decision: "enforce" and any unrecognized value. Enforce is the safe
-				// default: a policy that protects nothing by default is not
-				// protection.
 				w.Header().Set("Content-Security-Policy", policy)
 			}
 			next.ServeHTTP(w, r)

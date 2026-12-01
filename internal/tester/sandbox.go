@@ -1,7 +1,3 @@
-// Decision: Package tester holds the tester stage's verdict contract and the sandbox
-// its acceptance commands run in: the agent allow-listed environment minus
-// model credentials, GitHub tokens and proxy settings, inside a network
-// namespace when the host can create one.
 package tester
 
 import (
@@ -16,8 +12,6 @@ import (
 	"github.com/leonp92/golem/internal/agentenv"
 )
 
-// Decision: deniedEnvExact are allow-listed variables a tester run must not keep:
-// the egress settings that make "no network by default" real.
 var deniedEnvExact = map[string]bool{
 	"HTTP_PROXY": true, "HTTPS_PROXY": true, "ALL_PROXY": true, "NO_PROXY": true,
 	"http_proxy": true, "https_proxy": true, "all_proxy": true, "no_proxy": true,
@@ -25,9 +19,6 @@ var deniedEnvExact = map[string]bool{
 	"REQUESTS_CA_BUNDLE": true,
 }
 
-// Decision: deniedEnvPrefixes are the credential and vendor-SDK prefixes the agent
-// allow-list passes through for the agent's own model access. A scenario
-// run is not an agent call and holds none of them.
 var deniedEnvPrefixes = []string{
 	"ANTHROPIC_", "CLAUDE_", "AWS_", "GOOGLE_", "CLOUD_ML_", "VERTEX_",
 	"GITHUB_", "GH_", "CODEX_", "OPENAI_", "OPENCODE_",
@@ -54,11 +45,9 @@ func Env() []string {
 	return out
 }
 
-// Decision: when the host can create a network namespace the command runs
-// inside one, making no network a property of the process; networkIsolated
-// reports which happened. A false result is information, not a failure: the
-// caller records it so a scenario whose failure depends on egress reads as
-// inconclusive, never as a pass.
+// Decision: scenarios run inside a network namespace when the host can create
+// one, making no network a property of the process; networkIsolated reports
+// which happened.
 func Command(ctx context.Context, dir, name string, args ...string) (cmd *exec.Cmd, networkIsolated bool) {
 	argv := append([]string{name}, args...)
 	if unshare, ok := netnsUnshare(); ok {
@@ -69,16 +58,11 @@ func Command(ctx context.Context, dir, name string, args ...string) (cmd *exec.C
 	cmd.Dir = dir
 	cmd.Env = Env()
 	agentenv.DropPrivileges(cmd)
-	// Decision: A scenario that starts a server in the background leaves a child
-	// holding the output pipe: without these the run would wait on it
-	// forever and leave it running. The whole process group goes on timeout.
 	ownGroup(cmd)
 	cmd.WaitDelay = 5 * time.Second
 	return cmd, networkIsolated
 }
 
-// Decision: a command that exited 0 but left a child holding its output still
-// passed; whatever it left running in its process group is killed afterwards.
 func Run(cmd *exec.Cmd) ([]byte, int) {
 	var out bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &out
@@ -98,10 +82,6 @@ func Run(cmd *exec.Cmd) ([]byte, int) {
 	return out.Bytes(), exit
 }
 
-// Decision: existence of the binary is not enough: unprivileged user
-// namespaces are disabled on some hosts, and wrapping every scenario in a
-// wrapper that cannot run would fail them all for a reason unrelated to the
-// code under test.
 var (
 	netnsOnce   sync.Once
 	netnsPath   string

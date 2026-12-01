@@ -25,10 +25,6 @@ func (f failingExecutor) RunTicket(_ context.Context, _ *config.Config, _ *clien
 	return f.err
 }
 
-// Decision: a parked ticket must say why on the ticket: the reason went only
-// to the shem's stdout, so the dashboard showed a red badge above a log with
-// no evidence of a problem, which reads as a bug in Golem rather than a
-// failure in the work.
 func TestFailedTicketRecordsWhyBeforeNeedsAttention(t *testing.T) {
 	var mu sync.Mutex
 	var logged []string

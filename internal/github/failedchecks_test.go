@@ -50,8 +50,6 @@ const (
 	noStatuses      = `[]`
 )
 
-// Decision: an Actions job is both a check run and a workflow run; reading
-// both sources must report it once.
 func TestListFailedChecks_DeduplicatesAcrossSources(t *testing.T) {
 	c := serve(t, routes{checkRuns: failingCheckRun, workflowRuns: failingWorkflow, statuses: noStatuses})
 	got, err := c.ListFailedChecks(context.Background(), "org", "repo", "sha")
@@ -66,9 +64,6 @@ func TestListFailedChecks_DeduplicatesAcrossSources(t *testing.T) {
 	}
 }
 
-// Decision: losing check runs alone loses nothing since workflow runs report
-// the same Actions results (the deployed case: token refused Checks but
-// allowed Actions); it must come back as a complete answer.
 func TestListFailedChecks_ActionsCoversForRefusedCheckRuns(t *testing.T) {
 	c := serve(t, routes{
 		checkRuns:     `{"message":"Resource not accessible by personal access token"}`,
@@ -84,8 +79,6 @@ func TestListFailedChecks_ActionsCoversForRefusedCheckRuns(t *testing.T) {
 	}
 }
 
-// Decision: Losing BOTH views of Actions is a real blind spot and must be reported,
-// while still returning what the remaining source did see.
 func TestListFailedChecks_LosingBothActionsViewsIsPartial(t *testing.T) {
 	forbidden := `{"message":"Resource not accessible by personal access token"}`
 	c := serve(t, routes{

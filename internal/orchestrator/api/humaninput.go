@@ -9,10 +9,6 @@ import (
 	"github.com/leonp92/golem/internal/orchestrator/db"
 )
 
-// Decision: the routes are registered in human.go beside the human-facing
-// action dispatcher: a shem raises a question or approval request here and a
-// human answers it there.
-
 func (h *Handlers) createHumanInput(w http.ResponseWriter, r *http.Request) {
 	id, err := parseIDFromPath(r)
 	if err != nil {
@@ -101,12 +97,8 @@ func (h *Handlers) resolveHumanInput(w http.ResponseWriter, r *http.Request) {
 	}
 
 	now := time.Now()
-	// Decision: kind = 'feedback' is the point of this clause: this endpoint
-	// authenticates with a SHEM API KEY, whose only legitimate use is
-	// consumeFeedback acking read feedback. Without it the same key could
-	// resolve any unresolved input on the shem's ticket, including an
-	// approval (the human gate); an agent that reaches the key could answer a
-	// question meant for a person.
+	// Decision: kind = 'feedback' is the point: a shem API key may only ack
+	// feedback, never resolve an approval, which is the human gate.
 	result := h.DB.Model(&db.HumanInput{}).
 		Where("id = ? AND ticket_id = ? AND resolved_at IS NULL AND kind = ?", inputID, id, "feedback").
 		Updates(map[string]any{

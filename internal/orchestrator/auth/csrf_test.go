@@ -12,11 +12,6 @@ import (
 	"github.com/leonp92/golem/internal/orchestrator/db"
 )
 
-// Decision: covers the properties, not the implementation: stable per
-// session, different across sessions, never equal to the session token or the
-// stored token hash (without domain separation the rendered CSRF token would
-// be a session-lookup key), and empty for empty input so RequireCSRF rejects
-// rather than matches.
 func TestCSRFTokenForSession(t *testing.T) {
 	tests := []struct {
 		name         string
@@ -64,9 +59,6 @@ func TestCSRFTokenForSession(t *testing.T) {
 	}
 }
 
-// Decision: the two cases that fail open if written carelessly: no session in
-// the context (an empty expected token must not match an empty presented one)
-// and a token in the URL query, which an injected same-origin form controls.
 func TestRequireCSRF(t *testing.T) {
 	gdb, err := db.Open(":memory:")
 	if err != nil {
@@ -157,9 +149,6 @@ func TestRequireCSRF(t *testing.T) {
 	}
 }
 
-// Decision: TestCSRFToken_AbsentWithoutSession pins that a request that never went
-// through RequireSession reports no token at all, rather than a zero value
-// that could accidentally verify.
 func TestCSRFToken_AbsentWithoutSession(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "/", nil)
 	if got := auth.CSRFToken(req); got != "" {

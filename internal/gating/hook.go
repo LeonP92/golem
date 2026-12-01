@@ -21,7 +21,6 @@ type Call struct {
 	URL     string
 }
 
-// Decision: DecodeCall accepts the vendor envelope at the boundary, not in the policy.
 func DecodeCall(r io.Reader) (Call, error) {
 	var event struct {
 		CWD   string `json:"cwd"`
@@ -59,8 +58,6 @@ func DecodeCall(r io.Reader) (Call, error) {
 	return Call{Tool: event.Tool, Command: event.Input.Command, Path: path, CWD: event.CWD, Patch: patch, URL: event.Input.URL}, nil
 }
 
-// Decision: Check normalizes names and shell token boundaries before Evaluate. It is an
-// accident-prevention guardrail, not an adversarial shell or network sandbox.
 func Check(policy config.PolicyConfig, root string, call Call) Decision {
 	if isPatchTool(call.Tool) {
 		found := false
@@ -113,7 +110,6 @@ func Check(policy config.PolicyConfig, root string, call Call) Decision {
 	switch strings.ToLower(call.Tool) {
 	case "bash", "exec_command", "shell", "write", "edit", "multiedit", "notebookedit", "write_file", "apply_patch":
 		return Decision{Reason: "unsupported or incomplete tool input"}
-	// Decision: Read-only or self-gated tools: a shell or subagent's own tool calls pass through this same hook.
 	case "read", "read_file", "glob", "grep", "list", "ls", "todowrite", "todoread", "update_plan", "bashoutput", "killshell", "task",
 		"agent", "skill", "toolsearch", "taskcreate", "taskupdate", "tasklist", "taskget", "askuserquestion", "exitplanmode", "enterplanmode", "killbash":
 		return Decision{Allowed: true}

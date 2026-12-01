@@ -12,16 +12,10 @@ import (
 )
 
 const (
-	maxLine = 1 << 20
-	// Decision: keepBytes is how much of each end of a longer line is kept. Both ends
-	// and the marker fit the 64 KiB a forwarded entry may carry.
+	maxLine   = 1 << 20
 	keepBytes = 31 << 10
 )
 
-// Decision: a line over maxLine is never held whole: it becomes an entry with
-// the fields before its message and the start and end of the message behind a
-// truncation marker, so one huge line cannot fail a read; terminated is false
-// for a last line a writer may still be appending to.
 func ForEach(r io.Reader, fn func(e *Entry, err error, terminated bool) error) error {
 	br := bufio.NewReaderSize(r, 64<<10)
 	var line, tail []byte
@@ -87,8 +81,6 @@ func decodeLine(line, tail []byte, size int) (*Entry, error) {
 
 var messageEnd = regexp.MustCompile(`"(?:,"(?:commit_sha|model)":"[^"\\]*")*\}$`)
 
-// Decision: commit_sha and model come after the message and are dropped; no
-// reader of a log needs them from an over-long entry.
 func truncated(head, tail []byte, size int) (*Entry, error) {
 	dec := json.NewDecoder(bytes.NewReader(head))
 	if t, err := dec.Token(); err != nil || t != json.Delim('{') {
@@ -135,8 +127,6 @@ func escaped(b []byte, i int) bool {
 	return n%2 == 1
 }
 
-// Decision: the cut edge may split a rune, an escape or a surrogate pair: the
-// split rune's bytes are dropped so what is left decodes cleanly.
 func unquoteFragment(f []byte, cutStart bool) string {
 	if cutStart {
 		for i := 0; i < utf8.UTFMax-1 && len(f) > 0 && !utf8.RuneStart(f[0]); i++ {

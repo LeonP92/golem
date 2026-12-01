@@ -39,9 +39,6 @@ func setupOwnershipTest(t *testing.T) (*api.Handlers, *http.ServeMux, db.Shem, d
 	return h, mux, seed("shemA", "keyA"), seed("shemB", "keyB")
 }
 
-// Decision: the shem-facing log and human-input endpoints are scoped to the
-// calling shem's own ticket, and the real flow always claims before writing,
-// so a test driving them has to claim too.
 func assignTicketToShem(t *testing.T, h *api.Handlers, ticketID, shemName string) {
 	t.Helper()
 	var shem db.Shem
@@ -54,10 +51,6 @@ func assignTicketToShem(t *testing.T, h *api.Handlers, ticketID, shemName string
 	}
 }
 
-// Decision: postLog, postLogDocument and the human-input endpoints enforced
-// authentication but not ownership, so any shem could write into any ticket's
-// log (the dashboard's markdown sink) and overwrite its SPEC or PLAN: the
-// delivery route for a stored-markup payload.
 func TestShemWritesAreScopedToTheOwningTicket(t *testing.T) {
 	type request struct {
 		method  string
@@ -134,8 +127,6 @@ func TestShemWritesAreScopedToTheOwningTicket(t *testing.T) {
 			if err := h.DB.Create(&ticket).Error; err != nil {
 				t.Fatalf("seed ticket: %v", err)
 			}
-			// Decision: feedback is the only kind a shem key may resolve; this test is
-			// about WHICH shem may resolve it, not which kind.
 			hi := db.HumanInput{TicketID: ticket.ID, Kind: "feedback", Prompt: "p"}
 			if err := h.DB.Create(&hi).Error; err != nil {
 				t.Fatalf("seed human input: %v", err)
@@ -168,8 +159,6 @@ func TestShemWritesAreScopedToTheOwningTicket(t *testing.T) {
 	}
 }
 
-// Decision: TestStrangerShemWritesNothing asserts the refusal in S8 is a refusal, not
-// just a status code: nothing reaches the log or human-input tables.
 func TestStrangerShemWritesNothing(t *testing.T) {
 	h, mux, owner, _ := setupOwnershipTest(t)
 

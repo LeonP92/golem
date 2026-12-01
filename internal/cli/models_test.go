@@ -20,7 +20,6 @@ type probeSession struct {
 	mode fs.FileMode
 }
 
-// Decision: tests in this package run sequentially, and each clears it first.
 var probeSessions []probeSession
 
 type probeAdapter struct {
@@ -157,7 +156,6 @@ func TestModelsProbeKeepsOnlyTheModelsThatAnswered(t *testing.T) {
 		t.Errorf("stderr does not name the failing model:\n%s", stderr.String())
 	}
 
-	// Decision: The printed block is what an operator pastes back, so it must parse.
 	printed := filepath.Join(t.TempDir(), "printed.yaml")
 	if err := os.WriteFile(printed, stdout.Bytes(), 0o644); err != nil {
 		t.Fatal(err)
@@ -192,8 +190,6 @@ func TestModelsProbeSessionDirectoryIsTemporaryAndAgentReadable(t *testing.T) {
 		if s.dir == cwd {
 			t.Error("a probe session ran in the working directory")
 		}
-		// Decision: DropPrivileges runs the vendor CLI as the agent account, which has
-		// to be able to enter this directory.
 		if runtime.GOOS != "windows" && s.mode != 0o755 {
 			t.Errorf("session directory mode = %v, want 0755", s.mode)
 		}

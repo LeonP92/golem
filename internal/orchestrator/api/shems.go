@@ -17,21 +17,15 @@ import (
 )
 
 type Handlers struct {
-	DB           *gorm.DB
-	Hub          *ws.Hub
-	Broker       *sse.Broker
-	LogEntryHTML func(sse.LogEntryEvent) string
-	BaseURL      string
-	// Decision: nil whenever GitHub sync is not running (no repos enabled or
-	// no token); handlers must check for nil and respond 503 rather than
-	// panic.
+	DB                 *gorm.DB
+	Hub                *ws.Hub
+	Broker             *sse.Broker
+	LogEntryHTML       func(sse.LogEntryEvent) string
+	BaseURL            string
 	Sync               SyncTrigger
 	ManualSyncCooldown time.Duration
-	// Decision: the NAME of the env var holding the GitHub token
-	// (github.token_env, renamable); used only to tell an operator which
-	// variable to set; empty falls back to the documented default.
-	GitHubTokenEnv string
-	Wait           WaitPolicy
+	GitHubTokenEnv     string
+	Wait               WaitPolicy
 }
 
 func NewHandlers(gdb *gorm.DB, hub *ws.Hub, broker *sse.Broker) *Handlers {
@@ -73,7 +67,6 @@ func (h *Handlers) register(w http.ResponseWriter, r *http.Request) {
 	reposJSON, _ := json.Marshal(normalized)
 	now := time.Now()
 	updates := map[string]any{"supports_epics": body.SupportsEpics, "repos": string(reposJSON), "status": "online", "last_heartbeat": now}
-	// Decision: A nil Backend leaves both columns alone: an older shem must not blank them.
 	if body.Backend != nil {
 		if err := body.Backend.Catalog.Validate(); err != nil {
 			http.Error(w, "backend catalog: "+err.Error(), http.StatusBadRequest)
@@ -140,9 +133,6 @@ func (h *Handlers) wsUpgrade(w http.ResponseWriter, r *http.Request) {
 			if err != nil {
 				return
 			}
-			// Decision: status too, not only the time: the reaper marks a shem
-			// offline on a stale heartbeat, and a shem that was only slow
-			// (never re-registering) otherwise showed offline for good.
 			h.DB.Model(&db.Shem{}).Where("id = ?", shemID).Updates(map[string]any{
 				"last_heartbeat": time.Now(), "status": "online",
 			})

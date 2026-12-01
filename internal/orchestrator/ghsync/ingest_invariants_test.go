@@ -10,11 +10,6 @@ import (
 	"github.com/leonp92/golem/internal/orchestrator/ghsync"
 )
 
-// Decision: pins the claim that GitHub is the source of truth for Title and
-// Description while Phase, Branch and BaseBranch are Golem-owned and never
-// overwritten by ingest; it runs every path applyIssue can take, since each
-// writes different columns, and asserts the Golem-owned ones come out
-// byte-identical (Phase checked on the two paths that must not move it).
 func TestIngestNeverOverwritesGolemOwnedFields(t *testing.T) {
 	const (
 		branch     = "ticket/golem-owned-t1"
@@ -46,8 +41,6 @@ func TestIngestNeverOverwritesGolemOwnedFields(t *testing.T) {
 			seed: func(tk *db.Ticket, _ uint) {
 				tk.Phase = "unassigned"
 				tk.IntakeApproved = true
-				// Decision: The composed description for this case's issue, so the
-				// poll below genuinely finds nothing changed.
 				tk.ApprovedBodyHash = ghsync.HashDescription("edited title\n\nedited body")
 				tk.BodyHash = ghsync.HashDescription("edited title\n\nedited body")
 			},
@@ -159,16 +152,10 @@ func TestIngestNeverOverwritesGolemOwnedFields(t *testing.T) {
 				t.Errorf("phase = %q, want %q", got.Phase, tc.wantPhase)
 			}
 
-			// Decision: The fields GitHub genuinely owns must have moved, or the test
-			// above would pass on an ingest that did nothing at all. The
-			// description is the COMPOSED title+body, which is what the CLI
-			// stores too and what an agent is shown.
 			if got.Description != tc.issue.TicketDescription() {
 				t.Errorf("description = %q, want %q — ingest must sync the composed issue text",
 					got.Description, tc.issue.TicketDescription())
 			}
-			// Decision: The gate's invariant, asserted against the row as stored rather
-			// than against what the test thinks was stored.
 			if got.BodyHash != ghsync.HashDescription(got.Description) {
 				t.Errorf("body_hash does not hash this row's own description; " +
 					"the approval gate compares the two and would refuse every approval")

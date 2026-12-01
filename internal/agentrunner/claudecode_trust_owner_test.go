@@ -7,10 +7,6 @@ import (
 	"testing"
 )
 
-// Decision: the shem is root and writes into the agent's home, so the file
-// must stay readable by the agent. This pins the mode (0600 is the bug's
-// fingerprint, 0644 survives a different reader) because CI cannot run as
-// root; the chown is asserted by the call taking the account.
 func TestSetWorkspaceTrusted_LeavesTheFileAgentReadable(t *testing.T) {
 	home := t.TempDir()
 	configPath := filepath.Join(home, ".claude.json")

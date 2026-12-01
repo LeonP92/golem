@@ -8,9 +8,6 @@ import (
 	"github.com/leonp92/golem/internal/orchestrator/db"
 )
 
-// Decision: GET /api/shems serializes db.Shem straight to the dashboard; the
-// bcrypt hash is not exploitable but there is no reason to ship credential
-// material to a browser.
 func TestShemJSONOmitsAPIKeyHash(t *testing.T) {
 	shem := db.Shem{ID: 1, Name: "shemA",
 		APIKeyHash: "$2a$10$bFAAxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",

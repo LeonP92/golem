@@ -26,10 +26,6 @@ func testAgentFor(t *testing.T, cfg *config.Config) *worker.Agent {
 	return agent
 }
 
-// Decision: startTestWorker serves handler, points a worker at it and starts the
-// worker, with a nil executor so no golem actually runs. The worker shuts
-// down before the server closes: Shutdown deregisters from the server, and
-// the client retries a connection refusal for a long time.
 func startTestWorker(t *testing.T, handler http.HandlerFunc) *worker.Worker {
 	t.Helper()
 	srv := httptest.NewServer(handler)
@@ -171,12 +167,6 @@ func TestWorker_HandlesClaim409(t *testing.T) {
 	testClaim409NotRetried(t, "/claim", "ticket_available")
 }
 
-// Decision: testClaim409NotRetried answers 409 to requests for pathSuffix and checks
-// the worker makes exactly one attempt: a retried 409 would double-claim a
-// ticket another shem already took. attempts is a buffered channel read by
-// the test rather than a bare counter, because the handler runs on the
-// server's goroutine and the assertion on the test's — a data race when the
-// two are joined only by a sleep.
 func testClaim409NotRetried(t *testing.T, pathSuffix, msgType string) {
 	t.Helper()
 	attempts := make(chan struct{}, 8)

@@ -95,8 +95,6 @@ func TestRunAgentCmdAcceptsAnExitedProcessWithALingeringChild(t *testing.T) {
 	}
 }
 
-// Decision: A stale inherited PWD made opencode treat "/" as the project, so the
-// worktree's opencode.json was never loaded. PWD must name cmd.Dir.
 func TestAgentCmdSetsPWDToDir(t *testing.T) {
 	t.Setenv("PWD", "/")
 	dir := t.TempDir()

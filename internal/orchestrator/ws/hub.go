@@ -45,9 +45,6 @@ func (h *Hub) Unregister(shemID uint) {
 	}
 }
 
-// Decision: closes and removes conn only if it is still the shem's registered
-// connection: by the time a read loop exits the shem may have reconnected,
-// and Unregister by ID would close the replacement.
 func (h *Hub) UnregisterConn(shemID uint, conn *websocket.Conn) {
 	h.mu.Lock()
 	defer h.mu.Unlock()

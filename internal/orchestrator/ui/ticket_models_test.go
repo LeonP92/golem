@@ -125,7 +125,6 @@ func TestNewTicketFormOffersEveryStageAndTheCatalogsModels(t *testing.T) {
 			t.Errorf("the form does not offer model %q", id)
 		}
 	}
-	// Decision: With one backend a size only duplicates a model, so none is offered.
 	if strings.Contains(body, `value="tier:`) {
 		t.Error("the form offers sizes although only one backend is reported")
 	}
@@ -152,8 +151,6 @@ func TestSizesAreOfferedAcrossSeveralBackends(t *testing.T) {
 	}
 }
 
-// Decision: A size stored on the ticket stays selectable with one backend, so saving the
-// panel cannot drop it.
 func TestAStoredSizeStaysSelectedWithOneBackend(t *testing.T) {
 	f := newModelFixture(t)
 	f.shem(t, "node-a", "claude-code", "opus")
@@ -235,8 +232,6 @@ func TestAValidationErrorKeepsTheChosenModels(t *testing.T) {
 	if count != 0 {
 		t.Errorf("a rejected submission created %d tickets", count)
 	}
-	// Decision: The chosen value is not in the catalog, so what has to survive is the
-	// rest of the form plus the error.
 	body := w.Body.String()
 	if !strings.Contains(body, "nonesuch") {
 		t.Error("the re-render does not report the rejected value")
@@ -301,8 +296,6 @@ func TestTicketPagePanelShapeAndActionField(t *testing.T) {
 	ticket := f.ticket(t, "t-panel", models.Selections{}, "", "unassigned")
 
 	body := f.get(t, "/tickets/"+ticket.ID).Body.String()
-	// Decision: The panel carries no `action` input: each submit names its own through
-	// hx-vals, so the body can never hold two action values.
 	panelStart := strings.Index(body, `id="ticket-models"`)
 	if panelStart < 0 {
 		t.Fatal("the ticket page renders no #ticket-models panel")
@@ -315,8 +308,6 @@ func TestTicketPagePanelShapeAndActionField(t *testing.T) {
 	if strings.Contains(panel, `name="action"`) {
 		t.Errorf("the panel carries an action input:\n%s", panel)
 	}
-	// Decision: htmx adds an enclosing form's fields to a POST, so Clear inside a form
-	// would re-save the current selects instead of clearing them.
 	before := body[:clear]
 	if strings.Count(before, "<form") != strings.Count(before, "</form>") {
 		t.Error("the Clear control sits inside a <form>")
@@ -351,8 +342,6 @@ func TestTicketPagePanelOnlyWhileUnclaimedAndOpen(t *testing.T) {
 			if got := strings.Contains(body, `id="ticket-models"`); got != tt.wantPanel {
 				t.Errorf("panel rendered = %v, want %v", got, tt.wantPanel)
 			}
-			// Decision: The read-only block is always there, so a claimed ticket still
-			// shows what it is running on.
 			if !strings.Contains(body, "Models") {
 				t.Error("the page does not show the resolved models")
 			}
@@ -365,8 +354,6 @@ func TestTicketPagePanelOnlyWhileUnclaimedAndOpen(t *testing.T) {
 	}
 }
 
-// Decision: Start posts exactly one action value: the panel's selects are included, not
-// any button's hx-vals.
 func TestStartPostsOneActionWithThePanelsModelFields(t *testing.T) {
 	var actions atomic.Int64
 	var seen []string
@@ -386,8 +373,6 @@ func TestStartPostsOneActionWithThePanelsModelFields(t *testing.T) {
 		w.WriteHeader(http.StatusNoContent)
 	})
 
-	// Decision: The rendered Start control's own values, submitted together the way
-	// htmx serialises hx-vals plus hx-include.
 	form := url.Values{
 		"action":             {"start"},
 		"reviewed_body_hash": {"h"},
@@ -414,8 +399,6 @@ func TestStartPostsOneActionWithThePanelsModelFields(t *testing.T) {
 	}
 }
 
-// Decision: Clear carries no hx-include, so its body is action alone — an empty
-// selection set, which is what clears both columns.
 func TestClearClearsBothColumns(t *testing.T) {
 	f := newModelFixture(t)
 	f.shem(t, "node-a", "claude-code", "opus")
@@ -472,7 +455,6 @@ func TestAClaimableTicketsRowHasNoWaitingBadge(t *testing.T) {
 	}
 }
 
-// Decision: A badge per row must not cost a query per row.
 func TestTheDashboardLoadsTheFleetOnce(t *testing.T) {
 	f := newModelFixture(t)
 	f.shem(t, "node-a", "claude-code", "opus")
@@ -575,9 +557,6 @@ func TestALogEntryWithAModelShowsTheBadge(t *testing.T) {
 	}
 }
 
-// Decision: A ticket bound to a backend no shem reports keeps its selections: the page
-// renders no selects, so Save and Start cannot overwrite them with another
-// backend's options.
 func TestTicketPageKeepsAnUnreportedBackend(t *testing.T) {
 	f := newModelFixture(t)
 	f.shem(t, "node-a", "claude-code", "opus")
@@ -594,8 +573,6 @@ func TestTicketPageKeepsAnUnreportedBackend(t *testing.T) {
 	}
 }
 
-// Decision: Stages are listed in pipeline order and, with no backend bound, resolve
-// against the reported catalog rather than reading as vendor defaults.
 func TestTicketPageModelsInStageOrder(t *testing.T) {
 	f := newModelFixture(t)
 	f.shem(t, "node-a", "claude-code", "opus")
@@ -615,8 +592,6 @@ func TestTicketPageModelsInStageOrder(t *testing.T) {
 	}
 }
 
-// Decision: The no-override option names the default it falls back to, so it cannot be
-// mistaken for choosing that model.
 func TestStageSelectEmptyOptionSaysDefault(t *testing.T) {
 	f := newModelFixture(t)
 	f.shem(t, "node-a", "claude-code", "opus")
@@ -639,8 +614,6 @@ func TestAStoredSizeFromAnotherBackendStaysSelected(t *testing.T) {
 	}
 }
 
-// Decision: The revise select lists the assigned shem's own models, and is hidden for a
-// shem that reported no backend.
 func TestReviseSelectFollowsTheAssignedShem(t *testing.T) {
 	f := newModelFixture(t)
 	f.shem(t, "node-a", "claude-code", "opus")

@@ -7,17 +7,6 @@ import (
 	"testing"
 )
 
-// Decision: the markdown sink is the one place where text a stranger wrote
-// becomes DOM: renderMarkdown reads el.textContent (which decodes
-// html/template's escaping), runs it through marked, which does no
-// sanitizing, and assigns innerHTML; this file is about the single control
-// between those facts.
-
-// Decision: renderMarkdown decodes html/template's escaping via textContent
-// and assigns marked.parse output to innerHTML; marked does not sanitize, so
-// without DOMPurify any .md-content field (including .Spec.Message and
-// .Plan.Message, derived from a GitHub issue body through an LLM prompt) is
-// an XSS sink.
 func TestMarkdownSinkIsSanitized(t *testing.T) {
 	src, err := os.ReadFile(filepath.Join("templates", "layout.html"))
 	if err != nil {
@@ -34,15 +23,10 @@ func TestMarkdownSinkIsSanitized(t *testing.T) {
 	if !strings.Contains(body, ".sanitize(marked.parse(") {
 		t.Error("renderMarkdown does not pass marked's output through the sanitizer")
 	}
-	// Decision: Fail closed: the code must handle DOMPurify being absent.
 	if !strings.Contains(body, "typeof DOMPurify") {
 		t.Error("renderMarkdown does not guard against DOMPurify being unavailable")
 	}
 
-	// Decision: the guard once read typeof DOMPurify === 'object' but the UMD
-	// build the CDN serves exports a FUNCTION, so the guard was always false
-	// and every .md-content silently took the textContent fallback, never
-	// running the sanitizer.
 	if strings.Contains(body, "typeof DOMPurify === 'object'") {
 		t.Error("the sanitizer guard tests only for 'object'; DOMPurify's UMD build is a function, " +
 			"so this guard is always false and the sanitizer never runs (finding S2)")
@@ -51,14 +35,6 @@ func TestMarkdownSinkIsSanitized(t *testing.T) {
 		t.Error("the sanitizer guard does not accept a function-valued DOMPurify namespace")
 	}
 
-	// Decision: DOMPurify's defaults preserve <form action>, <button
-	// type=submit> and style=, a one-click same-origin intake-gate bypass, so
-	// the sanitizer must be called with an explicit deny list. Each token is
-	// checked inside the list it belongs to: style and form appear in BOTH
-	// lists and mean different things (style tag vs the attribute that builds
-	// an invisible full-viewport overlay; form element vs the form= attribute
-	// that re-parents an orphan control), and a whole-literal substring check
-	// is satisfied by either occurrence.
 	forbidden := []struct {
 		list  string
 		token string
@@ -107,9 +83,6 @@ func TestMarkdownSinkIsSanitized(t *testing.T) {
 				f.list, f.token, f.why, f.list, lists[f.list])
 		}
 	}
-	// Decision: FORBID_ATTR matches exact names, never patterns, and
-	// DOMPurify permits every data-* attribute by default, so data-hx-* needs
-	// ALLOW_DATA_ATTR: false.
 	if !strings.Contains(cfg, "ALLOW_DATA_ATTR: false") {
 		t.Error("sanitizer config leaves data-* attributes allowed, so data-hx-* survives")
 	}
@@ -117,10 +90,6 @@ func TestMarkdownSinkIsSanitized(t *testing.T) {
 		t.Error("the sanitizer configuration is declared but never passed to sanitize()")
 	}
 
-	// Decision: per-element isolation: forEach has no exception isolation, so
-	// one pathological body making marked.parse throw must not abort
-	// rendering for the rest; scoped to renderMarkdown's body so an unrelated
-	// try/catch cannot satisfy it.
 	fnStart := strings.Index(body, "function renderMarkdown(root)")
 	if fnStart == -1 {
 		t.Fatal("could not locate renderMarkdown function body")
@@ -134,7 +103,3 @@ func TestMarkdownSinkIsSanitized(t *testing.T) {
 		t.Error("renderMarkdown does not isolate a single element's parse/sanitize failure with try/catch")
 	}
 }
-
-// Decision: The pinning and integrity half of this — that the bytes DOMPurify and marked
-// arrive as are the bytes we chose — lives in subresources_test.go, as a rule
-// about every external subresource on the page rather than about this pair.

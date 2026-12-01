@@ -56,8 +56,6 @@ func TestAtomicWriteFile_setsPermissions(t *testing.T) {
 	}
 	got := info.Mode().Perm()
 	want := os.FileMode(0o644)
-	// Decision: os.Chmod may not preserve Unix permissions exactly on
-	// Windows; accept the requested perms or a reasonable alternative.
 	if got != want && got != 0o666 && got != 0o644 {
 		t.Errorf("permissions = %o, want %o or close variant", got, want)
 	}

@@ -37,10 +37,6 @@ func seedUISessionWithPassword(t *testing.T, gdb *gorm.DB, mux *http.ServeMux, u
 	return u, session
 }
 
-// Decision: signIn performs the two-step login a browser performs: GET /login to be
-// issued the pre-session CSRF nonce and the token rendered into the form,
-// then POST with both. Posting straight to /login is what a cross-site
-// attacker does, and the server refuses it — see TestLoginRequiresItsOwnCSRFToken.
 func signIn(t *testing.T, mux *http.ServeMux, username, password string) *httptest.ResponseRecorder {
 	t.Helper()
 	pageW := httptest.NewRecorder()
@@ -119,10 +115,6 @@ func TestSettingsChangePassword_HappyPath(t *testing.T) {
 	if !strings.Contains(w.Body.String(), "Password updated.") {
 		t.Errorf("expected success banner, body: %s", w.Body.String())
 	}
-	// Decision: A subsequent login with the new password must succeed; the old password
-	// must not. Checked on the SESSION cookie specifically, not on "any cookie
-	// was set" — the login page now also issues a CSRF nonce, so the weaker
-	// check would pass for a refused sign-in.
 	if sessionCookie(signIn(t, mux, "leon", "newerpassword")) == nil {
 		t.Errorf("new password did not take effect (login failed)")
 	}
@@ -168,9 +160,6 @@ func TestLogout_RequiresPost(t *testing.T) {
 	_, mux, gdb := newUIMux(t)
 	_, cookie := seedUISessionWithPassword(t, gdb, mux, "leon", "originalpass", rbac.RoleDeveloper)
 
-	// Decision: GET must NOT invoke the logout handler — <img src="/logout"> on a hostile
-	// page would otherwise sign the user out on load. A subsequent authenticated
-	// GET must still succeed, proving the session survived the cross-site probe.
 	do(mux, "GET", "/logout", cookie, "")
 	if w := do(mux, "GET", "/settings/security", cookie, ""); w.Code != http.StatusOK {
 		t.Fatalf("after GET /logout, session was cleared (got %d on /settings/security)", w.Code)
@@ -205,8 +194,6 @@ func TestUsersPage_HidesDeleteButtonOnSelfRow(t *testing.T) {
 	}
 	body := w.Body.String()
 
-	// Decision: The self row's delete form must be absent; the other user's must be present.
-	// URL-scoped assertions keep the test independent of daisyUI/Tailwind styling.
 	var other db.User
 	if err := gdb.Where("username = ?", "other").First(&other).Error; err != nil {
 		t.Fatalf("find other: %v", err)
