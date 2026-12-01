@@ -25,6 +25,9 @@ const (
 	StageGraph         Stage = "graph"
 	// StageTest is the epic tester, whose verdict gates auto-merge.
 	StageTest Stage = "test"
+	// StageQA is the optional QA stage that proposes runtime scenarios. It has
+	// no default tier: a catalog or selection that names no model skips it.
+	StageQA Stage = "qa"
 	// StageEpicPlan is the plan-generation session a shem runs for an epic:
 	// one long-form session that writes the plan JSON. Planning shapes every
 	// ticket downstream, so it defaults to the large tier.
@@ -36,7 +39,7 @@ const (
 // Stages is the closed set of stages, in display order.
 var Stages = []Stage{
 	StageBrainstorm, StagePlan, StageImplement, StageRevise, StageValidate,
-	StageObserve, StageReview, StagePRDescription, StageGraph, StageTest, StageEpicPlan, StageDiagnose,
+	StageObserve, StageReview, StagePRDescription, StageGraph, StageTest, StageQA, StageEpicPlan, StageDiagnose,
 }
 
 func isStage(s string) bool {

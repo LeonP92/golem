@@ -418,6 +418,8 @@ type ShemRow struct {
 	Shem          db.Shem
 	ActiveTickets []db.Ticket
 	RepoList      []string
+	// Heartbeat is the age of the last heartbeat, "" when none arrived.
+	Heartbeat string
 }
 
 // Dashboard views, selected by ?view=. Anything unrecognised is the active
@@ -491,6 +493,9 @@ func (h *Handlers) dashboard(w http.ResponseWriter, r *http.Request) {
 	}
 
 	data := h.base(r, "dashboard")
+	if view == dashboardViewActive {
+		data["CC"] = h.commandCenter(tickets, shemNames)
+	}
 	data["Tickets"] = rows
 	data["View"] = view
 	data["ActiveCount"] = activeCount
@@ -778,6 +783,7 @@ func (h *Handlers) ticketDetail(w http.ResponseWriter, r *http.Request) {
 	data["WaitingFor"] = fleet.WaitingFor(ticket)
 	data["CreatedByName"] = createdBy
 	data["LogEntries"] = logEntries
+	data["QAStatus"] = qaStatus(logEntries)
 	data["TesterVerdict"] = testerVerdict
 	data["PendingInput"] = pending
 	data["Spec"] = spec

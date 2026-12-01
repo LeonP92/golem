@@ -36,16 +36,10 @@ func (e *GolemExecutor) runTesterStage(ctx context.Context, c *client.Client,
 		return ""
 	}
 
-	role, err := os.ReadFile(filepath.Join(repoPath, ".golem", "roles", "tester.md"))
+	role, err := loadRole(repoPath, "tester")
 	if err != nil {
-		// A repo initialized before the tester existed has no role file;
-		// the embedded default is the same text the unpack would write.
-		if def, derr := roles.Defaults.ReadFile("defaults/tester.md"); derr == nil {
-			role = def
-		} else {
-			postStatus(c, claim.TicketID, "Tester stage skipped: no tester role available")
-			return ""
-		}
+		postStatus(c, claim.TicketID, "Tester stage skipped: no tester role available")
+		return ""
 	}
 
 	prompt, err := buildTesterPrompt(ctx, string(role), claim, worktree, ticketDir, head)
@@ -155,12 +149,22 @@ func buildTesterPrompt(ctx context.Context, role string, claim *client.ClaimResp
 			}
 		}
 	}
+	evidence += qaEvidenceFor(ticketDir, head)
 	return agentrunner.BuildPrompt(agentrunner.Context{
 		RolePrompt: role + tester.Contract + "\nYou cannot run commands in this session. Judge the candidate diff and acceptance results supplied as data. A non-zero acceptance exit is a FAIL.\n",
 		Diff:       string(diff),
 		LogSlice:   []blog.Entry{blog.NewEntry("worker", blog.TypeStatus, evidence)},
 		SpillDir:   filepath.Join(ticketDir, "context"),
 	}), nil
+}
+
+// loadRole reads the repo's role prompt. A repo initialized before the role
+// existed has no file; the embedded default is the text the unpack would write.
+func loadRole(repoPath, name string) ([]byte, error) {
+	if role, err := os.ReadFile(filepath.Join(repoPath, ".golem", "roles", name+".md")); err == nil {
+		return role, nil
+	}
+	return roles.Defaults.ReadFile("defaults/" + name + ".md")
 }
 
 func shortSHA(sha string) string {
@@ -170,16 +174,21 @@ func shortSHA(sha string) string {
 	return sha
 }
 
-// acceptanceEvidence runs the node's acceptance commands in the tester
-// sandbox (no secrets; no network where the host can isolate it) and
-// renders the results for the tester, which cannot execute anything itself.
-func acceptanceEvidence(ctx context.Context, worktree string, cmds []string) string {
-	if len(cmds) == 0 {
-		return "\n## Acceptance results\n\n(no acceptance commands)\n"
-	}
-	var b strings.Builder
-	b.WriteString("\n## Acceptance results (run by the worker in the tester sandbox)\n\n")
-	for _, c := range cmds {
+// acceptanceResult is one command's outcome in the tester sandbox.
+type acceptanceResult struct {
+	Cmd      string
+	Exit     int
+	Isolated bool
+	Output   []byte // the tail of the combined output
+}
+
+func (r acceptanceResult) failed() bool { return r.Exit != 0 }
+
+// runAcceptance runs each command in the tester sandbox (no secrets; no
+// network where the host can isolate it).
+func runAcceptance(ctx context.Context, worktree string, cmds []string) []acceptanceResult {
+	results := make([]acceptanceResult, len(cmds))
+	for i, c := range cmds {
 		cctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
 		cmd, isolated := tester.Command(cctx, worktree, "sh", "-c", c)
 		out, err := cmd.CombinedOutput()
@@ -195,9 +204,27 @@ func acceptanceEvidence(ctx context.Context, worktree string, cmds []string) str
 		if len(out) > 4000 {
 			out = out[len(out)-4000:]
 		}
-		fmt.Fprintf(&b, "$ %s\nexit=%d network_isolated=%t\n%s\n\n", c, exit, isolated, out)
+		results[i] = acceptanceResult{Cmd: c, Exit: exit, Isolated: isolated, Output: out}
+	}
+	return results
+}
+
+func renderAcceptance(results []acceptanceResult) string {
+	var b strings.Builder
+	for _, r := range results {
+		fmt.Fprintf(&b, "$ %s\nexit=%d network_isolated=%t\n%s\n\n", r.Cmd, r.Exit, r.Isolated, r.Output)
 	}
 	return b.String()
+}
+
+// acceptanceEvidence renders the node's acceptance commands, run in the
+// tester sandbox, for the tester, which cannot execute anything itself.
+func acceptanceEvidence(ctx context.Context, worktree string, cmds []string) string {
+	if len(cmds) == 0 {
+		return "\n## Acceptance results\n\n(no acceptance commands)\n"
+	}
+	return "\n## Acceptance results (run by the worker in the tester sandbox)\n\n" +
+		renderAcceptance(runAcceptance(ctx, worktree, cmds))
 }
 
 // testerDiffBase is where the candidate diff starts: the merge-base with the

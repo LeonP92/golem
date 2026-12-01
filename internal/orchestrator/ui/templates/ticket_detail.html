@@ -249,6 +249,15 @@
     </div>
     {{end}}
 
+    {{/* QA is optional: its latest status line says whether it ran or is off. */}}
+    {{if .QAStatus}}
+      <div id="ticket-qa" class="mb-3 text-sm">
+          <span class="text-base-content/50">QA</span>
+          <span class="badge badge-sm ml-2 badge-ghost">{{.QAStatus}}</span>
+          <span class="text-xs text-base-content/40 ml-2">evidence and feedback are in the log below (role qa)</span>
+        </div>
+        {{end}}
+
     <details class="group bg-base-100 shadow-sm border border-base-300 rounded-box">
       <summary class="flex items-center gap-2 px-4 py-3 cursor-pointer select-none font-semibold text-sm list-none">
         <span class="iconify text-base-content/40" data-icon="heroicons:information-circle"></span>
@@ -320,6 +329,7 @@
           {{end}}
         </div>
         {{end}}
+
 
         {{/* Self-verification runs by default; only an opted-out ticket
              says so. */}}

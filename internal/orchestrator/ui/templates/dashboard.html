@@ -17,6 +17,8 @@
   </a>
 </div>
 
+{{if ne .View "closed"}}{{template "command_center" .}}{{end}}
+
 <div role="tablist" class="join mb-3" aria-label="Ticket view">
   <a href="/dashboard?view=active" role="tab"
      aria-selected="{{if ne .View "closed"}}true{{else}}false{{end}}"

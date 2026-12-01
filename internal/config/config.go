@@ -46,6 +46,16 @@ type Config struct {
 	Graph             GraphConfig       `yaml:"graph"`
 	GitHub            GitHubConfig      `yaml:"github"`
 	Review            ReviewConfig      `yaml:"review"`
+	QA                QAConfig          `yaml:"qa"`
+}
+
+// QAConfig switches the optional QA stage. The zero value is off, so a repo
+// that never mentions qa behaves exactly as before.
+type QAConfig struct {
+	Enabled bool `yaml:"enabled"`
+	// AfterReview runs QA only once the review gate has passed, trading
+	// latency for not spending a QA run on a ticket the reviewer rejects.
+	AfterReview bool `yaml:"after_review"`
 }
 
 // DefaultReviewMaxDiffBytes is the largest diff the reviewer gets whole.

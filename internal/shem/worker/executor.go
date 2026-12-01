@@ -218,8 +218,8 @@ func (e *GolemExecutor) RunTicket(ctx context.Context, cfg *config.Config, c *cl
 			}
 			e.observe(ctx, c, repoPath, ticketDir, ticketID, claim.BaseBranch, e.claimModel(c, claim, models.StageObserve))
 			e.selfVerify(ctx, c, claim, repoPath, ticketDir, ticketID, model)
-			if revErr := e.runGolemReview(ctx, repoPath, ticketID, claim.BaseBranch, e.claimModel(c, claim, models.StageReview)); revErr != nil {
-				return fmt.Errorf("review gate could not run: %w", revErr)
+			if err := e.reviewWithQA(ctx, c, claim, repoPath, ticketDir); err != nil {
+				return err
 			}
 			return e.finishWorkPhase(ctx, cfg, c, claim, repoPath, ticketDir, "Implementation", claim.Branch)
 
@@ -251,8 +251,8 @@ func (e *GolemExecutor) RunTicket(ctx context.Context, cfg *config.Config, c *cl
 			}
 			e.observe(ctx, c, repoPath, ticketDir, ticketID, claim.BaseBranch, e.claimModel(c, claim, models.StageObserve))
 			e.selfVerify(ctx, c, claim, repoPath, ticketDir, ticketID, model)
-			if revErr := e.runGolemReview(ctx, repoPath, ticketID, claim.BaseBranch, e.claimModel(c, claim, models.StageReview)); revErr != nil {
-				return fmt.Errorf("review gate could not run: %w", revErr)
+			if err := e.reviewWithQA(ctx, c, claim, repoPath, ticketDir); err != nil {
+				return err
 			}
 			// Previously defaulted an unreadable state to "ready-for-review",
 			// so a revise run that left no state reported success outright.

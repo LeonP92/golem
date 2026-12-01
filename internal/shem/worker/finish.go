@@ -17,6 +17,11 @@ import (
 	"github.com/leonp92/golem/internal/ticket"
 )
 
+// testerRequired reports whether the tester judges this claim's pushed head.
+func testerRequired(claim *client.ClaimResponse) bool {
+	return claim.TesterRequired || (claim.Epic != nil && claim.Epic.TesterRequired)
+}
+
 // finishWorkPhase closes out an implement or revise run: it reads what the
 // agent actually left behind, reports that, and only then moves the ticket.
 //
@@ -144,7 +149,7 @@ func (e *GolemExecutor) finishWorkPhase(ctx context.Context, cfg *config.Config,
 	// field. None of this hangs off the push: a no_push or local:// run
 	// merges from the local repository instead (integrationRemote), so an
 	// epic child integrates there with no remote involved at all.
-	testerRequired := claim.TesterRequired || (claim.Epic != nil && claim.Epic.TesterRequired)
+	testerRequired := testerRequired(claim)
 	if claim.Epic != nil {
 		// Epic child: the phase lands FIRST — the orchestrator's
 		// verdict handling bounces a failed child out of

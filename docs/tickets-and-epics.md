@@ -67,6 +67,7 @@ role must conclude) is enforced by Golem, not by the prompt.
 | `convention-enforcer` | after the last plan-step commit | Naming, structure, project patterns |
 | `spec-adherence` | after the last plan-step commit | Scope creep, plan alignment |
 | `reviewer` | at review | Full attestation; ends with `VERDICT: PASS` or `VERDICT: FAIL` |
+| `qa` | beside the reviewer, when QA is on | Proposes runtime scenarios; the worker runs them in the tester sandbox |
 | `tester` | after a flagged ticket is pushed | Judges the exact pushed head and records a verdict |
 
 ### The gate and the reviewer verdict
@@ -142,6 +143,33 @@ owner instruction that is buildable. Brainstorm and plan prompts and the
 diagnoser list them. A decision never bypasses a check: it becomes feedback
 and an ordinary retry, so every gate, the reviewer and the tester run again on
 the result. The implement and revise prompts do not carry the decision block.
+
+### QA (optional)
+
+QA is off unless the repo's `.golem/config.yaml` turns it on and a model is
+selected for the `qa` stage:
+
+```yaml
+qa:
+  enabled: true
+  after_review: false   # true: run QA only once the review gate passes
+```
+
+With QA on, the `qa` role reads the diff and proposes up to five smoke
+scenarios (`SCENARIO: <name> | <command>`): does it boot, do the main paths of
+this ticket work. The worker runs them in the tester sandbox
+(no secrets, no network where the host can isolate it) on a detached copy of
+the head, so the ticket branch is never touched. The output is logged under
+role `qa`, shown on the ticket page, and handed to the tester as evidence for
+that exact head. QA runs beside the review gate by default; a failing scenario
+is not a gate of its own. When a scenario fails, QA and the worker talk it
+through (at most two exchanges, over `internal/dialogue`): the worker replies
+`VERDICT: AGREE` (a real defect, the failing result goes to the tester as
+evidence) or `DISPUTE`; QA then revises, drops or holds the scenario. If they
+still disagree after the exchanges, the ticket goes to needs-attention with
+both sides in the log, for a person to decide. With QA off, or no model
+for the stage, the ticket log says `QA: off (...)` and nothing else changes.
+A scenario that needs the network or a secret fails in the sandbox by design.
 
 ### The tester gate
 
