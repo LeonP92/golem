@@ -66,13 +66,15 @@ func TestClaudeCodeDefaultCatalog(t *testing.T) {
 	if len(def.Models) != 3 {
 		t.Errorf("the default catalog has %d models, want 3", len(def.Models))
 	}
+	// QA has no default on purpose: it runs only on a selected model, and an
+	// orchestrator that predates the stage rejects a catalog naming it.
 	for _, st := range models.Stages {
-		if _, ok := def.StageDefaults[st]; !ok {
-			t.Errorf("the default catalog has no stage_defaults entry for %q", st)
+		if _, ok := def.StageDefaults[st]; ok == (st == models.StageQA) {
+			t.Errorf("the default catalog's stage_defaults entry for %q: present=%v", st, ok)
 		}
 	}
-	if len(def.StageDefaults) != len(models.Stages) {
-		t.Errorf("the default catalog has %d stage_defaults, want %d", len(def.StageDefaults), len(models.Stages))
+	if len(def.StageDefaults) != len(models.Stages)-1 {
+		t.Errorf("the default catalog has %d stage_defaults, want %d", len(def.StageDefaults), len(models.Stages)-1)
 	}
 }
 
