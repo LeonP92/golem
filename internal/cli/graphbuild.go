@@ -65,7 +65,6 @@ func GraphBuild(args []string, stdout, stderr io.Writer) int {
 
 	graphs = graph.CoarsenSubsystems(graphs, graph.DefaultCoarsenClusterSize)
 
-	// One LLM call per subsystem cluster; cached; parallel.
 	narratives := runSubsystemNarratives(mf, model, cfg, *repo, graphs, *concurrency, true, stdout, stderr)
 
 	if err := writeGraphs(golemDir, graphs, narratives); err != nil {
@@ -92,10 +91,8 @@ func GraphBuild(args []string, stdout, stderr io.Writer) int {
 	return 0
 }
 
-// buildModuleGraphs runs tree-sitter extraction across every discovered
-// module in parallel. No LLM is invoked here. Extraction failures are
-// logged to stderr and the module gets an empty (but present) record so
-// that downstream consumers still see it.
+// Decision: extraction failures are logged to stderr and the module gets an
+// empty but present record so downstream consumers still see it.
 func buildModuleGraphs(repoRoot string, modules []graph.Module, concurrency int, stderr io.Writer) []graph.ModuleGraph {
 	results := make([]graph.ModuleGraph, len(modules))
 	sem := make(chan struct{}, concurrency)
@@ -128,10 +125,7 @@ func buildModuleGraphs(repoRoot string, modules []graph.Module, concurrency int,
 	return results
 }
 
-// aggregateModule reads every file in a module, extracts structural data,
-// and merges into a single StructuralData. First non-empty PackageDoc
-// wins (there is only one package doc per Go/Python module in practice).
-// Errors are logged, not returned — a corrupt file does not fail the
+// Decision: errors are logged, not returned: a corrupt file does not fail the
 // whole graph build.
 func aggregateModule(repoRoot string, mod graph.Module, stderr io.Writer) graph.StructuralData {
 	agg := graph.StructuralData{}
@@ -183,12 +177,10 @@ func dedupeStrings(ss []string) []string {
 	return out
 }
 
-// runSubsystemNarratives produces one narrative per subsystem cluster,
-// backed by a content-hash cache so only clusters whose membership or
-// package docs changed reach the LLM. retryFailed re-asks for clusters
-// whose last narrative was rejected (graph build); graph update keeps
-// the cached rejection so an unrelated edit never re-bills it. Failures
-// render as a visible stub and never block the build.
+// Decision: a content-hash cache means only changed clusters reach the LLM;
+// retryFailed re-asks for rejected ones, while graph update keeps the cached
+// rejection so an unrelated edit never re-bills it. Failures render as a stub
+// and never block the build.
 func runSubsystemNarratives(mf modelFlags, model string, cfg *config.Config, repoRoot string, graphs []graph.ModuleGraph, concurrency int, retryFailed bool, stdout, stderr io.Writer) graph.SubsystemNarratives {
 	golemDir := filepath.Join(repoRoot, ".golem")
 	cache, err := graph.LoadNarrativeCache(filepath.Join(golemDir, "index", "subsystem-narratives.json"))
@@ -212,7 +204,7 @@ func runSubsystemNarratives(mf modelFlags, model string, cfg *config.Config, rep
 	return out
 }
 
-// loadNarrativeRole returns the repo's graph-builder role, falling back to
+// Decision: loadNarrativeRole returns the repo's graph-builder role, falling back to
 // the embedded default when it is missing or still the pre-narrative
 // per-module prompt (which asks for a conflicting output format).
 func loadNarrativeRole(golemDir string, stderr io.Writer) string {
@@ -276,7 +268,7 @@ func (n narrator) narrate(clusters map[string][]graph.ModuleGraph) graph.Subsyst
 	}
 
 	var mu, outMu sync.Mutex
-	// narrateOne logs from many goroutines; the caller's writers need not be goroutine-safe.
+	// Decision: narrateOne logs from many goroutines; the caller's writers need not be goroutine-safe.
 	n.stdout, n.stderr = lockedWriter{&outMu, n.stdout}, lockedWriter{&outMu, n.stderr}
 	sem := make(chan struct{}, max(n.concurrency, 1))
 	var wg sync.WaitGroup
@@ -307,8 +299,8 @@ func (l lockedWriter) Write(p []byte) (int, error) {
 	return l.w.Write(p)
 }
 
-// narrateOne asks the LLM for one cluster. Runner errors are transient
-// and left uncached; quality-gate rejections are cached as failures.
+// Decision: runner errors are transient and left uncached; quality-gate
+// rejections are cached as failures.
 func (n narrator) narrateOne(runner agentrunner.Runner, t narrationTask) string {
 	fmt.Fprintf(n.stdout, "narrating subsystem %q (%d modules)...\n", t.sub, len(t.cluster))
 	ctx := agentrunner.Context{RolePrompt: n.rolePrompt + "\n\n" + graph.BuildClusterPrompt(t.sub, t.cluster)}

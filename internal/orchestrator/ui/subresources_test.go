@@ -15,35 +15,25 @@ import (
 	"github.com/leonp92/golem/internal/orchestrator/ui"
 )
 
-// Every byte of executable code this dashboard runs, beyond what the binary
-// itself serves, arrives from a public CDN. Round 3 pinned DOMPurify because
-// it is the control on the markdown sink. That reasoning does not stop at the
-// control: `marked` sits directly upstream of it and produces the HTML
-// DOMPurify is handed, so a marked release — or a compromise of the registry
-// or CDN serving it — moves what the sanitizer has to defend against. htmx
-// runs with 'unsafe-eval' granted and drives every state-changing request on
-// the page. Pinning the sanitizer while its input floats leaves the weaker
-// half of the pair exposed.
-//
-// So this file's rule is the page's rule, not one dependency's: every external
-// subresource is pinned to an exact version and integrity-checked, and any
-// exception is named here with the reason it cannot be.
+// Decision: every byte of executable code beyond what the binary serves
+// arrives from a public CDN: marked sits directly upstream of DOMPurify and
+// htmx runs with unsafe-eval, so pinning only the sanitizer leaves its
+// floating input exposed. The rule is the page's: every external subresource
+// is pinned to an exact version and integrity-checked, with any exception
+// named and its reason.
 
-// subresourceTagRE matches every <script> or <link> tag whose src/href is an
-// absolute https URL. Discovering the tags rather than listing them is the
-// point: a new CDN script added without a pin and a hash fails this test on
-// the day it is added, which a hand-maintained list would not do.
+// Decision: discovering the tags rather than listing them means a new
+// unpinned CDN script fails on the day it is added.
 var subresourceTagRE = regexp.MustCompile(`(?is)<(script|link)\b[^>]*\b(?:src|href)="(https://[^"]+)"[^>]*>`)
 
-// exactVersionRE matches a semver-shaped segment anywhere in the URL. It
+// Decision: exactVersionRE matches a semver-shaped segment anywhere in the URL. It
 // covers every CDN spelling in use here: jsdelivr and unpkg's "@1.2.3",
 // Iconify's "/3/3.1.0/", and Tailwind's "/3.4.17".
 var exactVersionRE = regexp.MustCompile(`[@/]\d+\.\d+\.\d+([/?]|$)`)
 
-// noSRIHosts are hosts that cannot be integrity-checked, with the reason.
-// Adding to this map is a deliberate act; the test below asserts that such a
-// tag is still version-pinned and that it does NOT carry the attributes,
-// because half-applied SRI is worse than none — see the Tailwind entry.
+// Decision: adding a host is a deliberate act; such a tag must still be
+// version-pinned and must NOT carry the integrity attributes, because
+// half-applied SRI is worse than none.
 var noSRIHosts = map[string]string{
 	"cdn.tailwindcss.com": "the Play CDN sends no access-control-allow-origin header, so " +
 		"crossorigin=\"anonymous\" would make the browser block the script outright, and " +
@@ -59,12 +49,9 @@ type subresource struct {
 	host string
 }
 
-// renderedPage returns the bytes a browser actually receives for /dashboard,
-// not the template source. This follows server/csp.go's lesson: html/template
-// is between the file and the wire, so a check over the source can assert
-// something the browser never sees. Here the tags happen to be static text and
-// come through unchanged — but "happen to" is the part worth proving rather
-// than assuming.
+// Decision: the bytes a browser actually receives, not the template source:
+// html/template sits between the file and the wire, so a source check can
+// assert something the browser never sees.
 func renderedPage(t *testing.T) string {
 	t.Helper()
 	gdb, err := db.Open(":memory:")
@@ -111,7 +98,6 @@ func layoutSubresources(t *testing.T) []subresource {
 	return out
 }
 
-// TestExternalSubresourcesArePinnedAndIntegrityChecked is the page-wide rule.
 func TestExternalSubresourcesArePinnedAndIntegrityChecked(t *testing.T) {
 	integrityRE := regexp.MustCompile(`integrity="sha(256|384|512)-[A-Za-z0-9+/]+={0,2}"`)
 	crossoriginRE := regexp.MustCompile(`crossorigin="anonymous"`)
@@ -145,15 +131,11 @@ func TestExternalSubresourcesArePinnedAndIntegrityChecked(t *testing.T) {
 	}
 }
 
-// TestMarkdownPipelineFailsClosedWhenASubresourceIsRefused is the other half of
-// pinning: an integrity mismatch must degrade, not expose.
-//
-// If DOMPurify is refused, the guard sees no callable sanitize and takes the
-// textContent path. If marked is refused, `marked.parse` throws a
-// ReferenceError from inside the try, and the catch takes the same path. Both
-// land on plain text; neither lands on unsanitized HTML. That is what makes a
-// hash mismatch an availability problem rather than a security one, and it is
-// why pinning is safe to do here at all.
+// Decision: an integrity mismatch must degrade, not expose: if DOMPurify is
+// refused the guard sees no callable sanitize and takes the textContent path;
+// if marked is refused marked.parse throws inside the try and the catch takes
+// the same path; neither lands on unsanitized HTML, which makes a hash
+// mismatch an availability problem, not a security one.
 func TestMarkdownPipelineFailsClosedWhenASubresourceIsRefused(t *testing.T) {
 	src, err := os.ReadFile(filepath.Join("templates", "layout.html"))
 	if err != nil {

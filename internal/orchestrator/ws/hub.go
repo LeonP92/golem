@@ -8,64 +8,55 @@ import (
 	"github.com/gorilla/websocket"
 )
 
-// WSMessage is the JSON payload sent over WebSocket connections.
 type WSMessage struct {
 	Type     string  `json:"type"`
 	TicketID *string `json:"ticket_id,omitempty"`
 	Repo     string  `json:"repo,omitempty"`
 	InputID  *uint   `json:"input_id,omitempty"`
 	Response string  `json:"response,omitempty"`
-	// JobID carries an epic plan-generation job for "epic_plan" messages.
-	JobID *string `json:"job_id,omitempty"`
+	JobID    *string `json:"job_id,omitempty"`
 }
 
 type connEntry struct {
 	conn  *websocket.Conn
-	mu    sync.Mutex // guards conn.WriteMessage; gorilla/websocket allows one concurrent writer
-	repos []string   // normalized repo remote URLs this shem declared
+	mu    sync.Mutex
+	repos []string
 }
 
-// Hub maintains the set of active WebSocket connections keyed by shem ID.
 type Hub struct {
 	mu    sync.RWMutex
 	conns map[uint]*connEntry
 }
 
-// NewHub creates an empty Hub.
 func NewHub() *Hub { return &Hub{conns: make(map[uint]*connEntry)} }
 
-// Register associates a WebSocket connection with a shem ID and its declared repos.
 func (h *Hub) Register(shemID uint, conn *websocket.Conn, repos ...string) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.conns[shemID] = &connEntry{conn: conn, repos: repos}
 }
 
-// Unregister closes and removes the connection for a shem ID.
 func (h *Hub) Unregister(shemID uint) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if e, ok := h.conns[shemID]; ok {
-		_ = e.conn.Close() // unregistering: a close error changes nothing
+		_ = e.conn.Close()
 		delete(h.conns, shemID)
 	}
 }
 
-// UnregisterConn closes and removes conn only if it is still the shem's
-// registered connection. A connection's own read loop uses this on exit: by
-// then the shem may have reconnected, and Unregister by ID would close the
-// replacement.
+// Decision: closes and removes conn only if it is still the shem's registered
+// connection: by the time a read loop exits the shem may have reconnected,
+// and Unregister by ID would close the replacement.
 func (h *Hub) UnregisterConn(shemID uint, conn *websocket.Conn) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	_ = conn.Close() // this connection is finished either way
+	_ = conn.Close()
 	if e, ok := h.conns[shemID]; ok && e.conn == conn {
 		delete(h.conns, shemID)
 	}
 }
 
-// Push sends a message to the shem with the given ID.
-// Returns an error if the shem is not connected.
 func (h *Hub) Push(shemID uint, msg WSMessage) error {
 	h.mu.RLock()
 	e, ok := h.conns[shemID]
@@ -79,7 +70,6 @@ func (h *Hub) Push(shemID uint, msg WSMessage) error {
 	return e.conn.WriteMessage(websocket.TextMessage, data)
 }
 
-// Broadcast sends a message to all shems that have declared the given repo remote URL.
 func (h *Hub) Broadcast(repoRemote string, msg WSMessage) {
 	h.mu.RLock()
 	entries := make([]*connEntry, 0)

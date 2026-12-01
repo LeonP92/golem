@@ -9,14 +9,10 @@ import (
 	"github.com/leonp92/golem/internal/orchestrator/db"
 )
 
-// This file holds the shem-facing CRUD for human inputs. The routes are
-// registered in human.go alongside the human-facing action dispatcher,
-// because the two halves are the two ends of the same conversation: a shem
-// raises a question or an approval request here, and a human answers it
-// there.
+// Decision: the routes are registered in human.go beside the human-facing
+// action dispatcher: a shem raises a question or approval request here and a
+// human answers it there.
 
-// createHumanInput creates a new HumanInput for the calling shem's ticket.
-// Body: {"kind": "approval"|"feedback"|"question_answer"|"blocker_ack", "prompt": "..."}
 func (h *Handlers) createHumanInput(w http.ResponseWriter, r *http.Request) {
 	id, err := parseIDFromPath(r)
 	if err != nil {
@@ -52,10 +48,6 @@ func (h *Handlers) createHumanInput(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(hi) //nolint:errcheck
 }
 
-// listHumanInputs returns human inputs for a ticket.
-// Query params:
-//   - kind=approval|feedback|question_answer|blocker_ack  (optional filter)
-//   - resolved=false  (optional; "false" returns only unresolved)
 func (h *Handlers) listHumanInputs(w http.ResponseWriter, r *http.Request) {
 	id, err := parseIDFromPath(r)
 	if err != nil {
@@ -84,8 +76,6 @@ func (h *Handlers) listHumanInputs(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(inputs) //nolint:errcheck
 }
 
-// resolveHumanInput resolves a HumanInput by recording its response.
-// Body: {"response": "..."}
 func (h *Handlers) resolveHumanInput(w http.ResponseWriter, r *http.Request) {
 	id, err := parseIDFromPath(r)
 	if err != nil {
@@ -111,19 +101,12 @@ func (h *Handlers) resolveHumanInput(w http.ResponseWriter, r *http.Request) {
 	}
 
 	now := time.Now()
-	// kind = 'feedback' is the whole point of this clause. This endpoint
-	// authenticates with a SHEM API KEY, and the shem's only legitimate use
-	// of it is consumeFeedback acking the feedback it has just read.
-	//
-	// Without the clause the same key resolves any unresolved input on a
-	// ticket the shem owns — including an approval, which is the human gate.
-	// An agent that reaches the key (it runs as root in the shem container
-	// and the key is in the environment) could answer the question that was
-	// meant for a person.
-	//
-	// Brainstorm and plan create approval rows for manual-approval tickets,
-	// and intake always does, so this clause is what keeps "the shem cannot
-	// close a human's question" true whichever rows exist.
+	// Decision: kind = 'feedback' is the point of this clause: this endpoint
+	// authenticates with a SHEM API KEY, whose only legitimate use is
+	// consumeFeedback acking read feedback. Without it the same key could
+	// resolve any unresolved input on the shem's ticket, including an
+	// approval (the human gate); an agent that reaches the key could answer a
+	// question meant for a person.
 	result := h.DB.Model(&db.HumanInput{}).
 		Where("id = ? AND ticket_id = ? AND resolved_at IS NULL AND kind = ?", inputID, id, "feedback").
 		Updates(map[string]any{

@@ -26,9 +26,6 @@ import (
 	"time"
 )
 
-// planWriterAdapter stands in for a vendor CLI: the planning "session"
-// reads the prompt, extracts the plan path and branch target, and writes a
-// valid plan — the same contract a real backend fulfills.
 type planWriterAdapter struct {
 	*agentrunner.Mock
 	seen []string
@@ -66,12 +63,9 @@ func newSessionCookie(t *testing.T, h *api.Handlers, userID uint) *http.Cookie {
 	return nil
 }
 
-// TestEpicPlanJobEndToEnd drives the whole feature over real HTTP with a
-// real (in-memory) database: an operator queues plan generation, a shem
-// polls, claims the job, runs its "agent", and posts the draft; the page's
-// status endpoint then shows a validated draft, which the operator saves
-// as a revision and approves — the generated JSON flows through exactly
-// the same gate as a hand-pasted plan.
+// Decision: drives the whole feature over real HTTP with an in-memory
+// database; the generated JSON flows through the same gate as a hand-pasted
+// plan.
 func TestEpicPlanJobEndToEnd(t *testing.T) {
 	gdb := openTestDB(t)
 	seedTestShem(t, gdb, "shem-1", "key-1")
@@ -97,7 +91,6 @@ func TestEpicPlanJobEndToEnd(t *testing.T) {
 		t.Fatalf("create epic: %v", err)
 	}
 
-	// 1. The operator queues generation from the page.
 	req, _ := http.NewRequest("POST", server.URL+"/api/epics/"+e.ID+"/plan/generate", nil)
 	req.AddCookie(cookie)
 	req.Header.Set("X-CSRF-Token", auth.CSRFTokenForSession(cookie.Value))
@@ -111,25 +104,22 @@ func TestEpicPlanJobEndToEnd(t *testing.T) {
 	}
 	resp.Body.Close()
 
-	// 2. The shem polls for work, as its poll loop does every 10s.
 	c := client.New(server.URL, "key-1", "shem-1")
 	job, err := c.GetAvailablePlanJob("https://github.com/org/repo")
 	if err != nil || job == nil {
 		t.Fatalf("GetAvailablePlanJob: %v, %v", job, err)
 	}
 
-	// 3. The shem runs the job with its agent against the local checkout.
 	repoPath := t.TempDir()
 	adapter := &planWriterAdapter{Mock: agentrunner.NewMock()}
 	w := worker.New(&config.Config{
 		Repos: []config.RepoConfig{{Path: repoPath, Remote: "https://github.com/org/repo", NormalizedRemote: "https://github.com/org/repo"}},
 	}, c, nil, &worker.Agent{Adapter: adapter, Catalog: adapter.DefaultCatalog()})
-	// The ws push is what a live shem reacts to; HandleMessage dispatches
+	// Decision: The ws push is what a live shem reacts to; HandleMessage dispatches
 	// the job on a goroutine exactly as it does for tickets.
 	w.HandleMessage(ws.WSMessage{Type: "epic_plan", JobID: &job.ID})
 	waitForPlanJob(t, gdb, e.ID, epics.PlanJobDone)
 
-	// 4. The page's status endpoint shows the validated draft.
 	req, _ = http.NewRequest("GET", server.URL+"/api/epics/"+e.ID+"/plan/job", nil)
 	req.AddCookie(cookie)
 	resp, err = http.DefaultClient.Do(req)
@@ -148,8 +138,6 @@ func TestEpicPlanJobEndToEnd(t *testing.T) {
 		t.Errorf("draft not bound to the run's target: %s", finished.DraftJSON)
 	}
 
-	// 5. The operator saves the draft as a revision and approves it — the
-	// ordinary flow, unchanged.
 	var plan map[string]any
 	if err := json.Unmarshal([]byte(finished.DraftJSON), &plan); err != nil {
 		t.Fatal(err)
@@ -179,7 +167,6 @@ func TestEpicPlanJobEndToEnd(t *testing.T) {
 		t.Fatalf("start: %v", err)
 	}
 
-	// The prompt the agent saw carried the fenced spec and the target ref.
 	if len(adapter.seen) != 1 {
 		t.Fatalf("sessions = %d, want 1", len(adapter.seen))
 	}
@@ -187,7 +174,6 @@ func TestEpicPlanJobEndToEnd(t *testing.T) {
 		t.Error("prompt missing the fenced spec")
 	}
 
-	// 6. A second epic planned entirely by hand still works with no job.
 	e2, err := epics.Create(gdb, epics.CreateParams{
 		RepoRemote: "https://github.com/org/repo", Title: "Manual", SpecMarkdown: "# Manual",
 	})
@@ -199,9 +185,6 @@ func TestEpicPlanJobEndToEnd(t *testing.T) {
 	}
 }
 
-// TestPlanJobFailureEndToEnd: a session that never writes the plan fails
-// the job with a visible reason, and the epic can be re-generated or
-// planned by hand afterwards.
 func TestPlanJobFailureEndToEnd(t *testing.T) {
 	gdb := openTestDB(t)
 	seedTestShem(t, gdb, "shem-1", "key-1")
@@ -226,7 +209,6 @@ func TestPlanJobFailureEndToEnd(t *testing.T) {
 	if err != nil || job == nil {
 		t.Fatalf("no job: %v", err)
 	}
-	// The adapter writes nothing: both sessions fail validation.
 	w := worker.New(&config.Config{
 		Repos: []config.RepoConfig{{Path: t.TempDir(), Remote: "https://github.com/org/repo", NormalizedRemote: "https://github.com/org/repo"}},
 	}, c, nil, &worker.Agent{Adapter: agentrunner.NewMock()})
@@ -235,15 +217,12 @@ func TestPlanJobFailureEndToEnd(t *testing.T) {
 	if finished.Status != epics.PlanJobFailed || !strings.Contains(finished.Err, "did not write") {
 		t.Fatalf("job = %+v, want failed naming the missing file", finished)
 	}
-	// The failure does not wedge the epic: a new job can be requested.
+	// Decision: The failure does not wedge the epic: a new job can be requested.
 	if _, _, err := epics.RequestPlanJob(gdb, e.ID); err != nil {
 		t.Fatalf("re-generate after failure: %v", err)
 	}
 }
 
-// TestEpicPlanJobAutoStartEndToEnd: with the opt-in flag on, a valid
-// generated draft saves, approves (recorded as the automation) and starts
-// the run with no human clicks.
 func TestEpicPlanJobAutoStartEndToEnd(t *testing.T) {
 	gdb := openTestDB(t)
 	seedTestShem(t, gdb, "shem-1", "key-1")
@@ -296,9 +275,6 @@ func TestEpicPlanJobAutoStartEndToEnd(t *testing.T) {
 	}
 }
 
-// waitForPlanJob polls the database until the epic's latest job reaches
-// the wanted status; the shem runs the job on a goroutine, as in
-// production.
 func waitForPlanJob(t *testing.T, gdb *gorm.DB, epicID, want string) *db.EpicPlanJob {
 	t.Helper()
 	deadline := time.Now().Add(15 * time.Second)

@@ -11,15 +11,9 @@ import (
 	"testing"
 )
 
-// TestAgentEnv is the allow-list, stated as cases rather than as a list.
-//
-// The agent subprocess is the one place in Golem where untrusted text becomes
-// executed behaviour: the issue description reaches a `claude --print` prompt,
-// and a successful prompt injection has whatever the process has. Before this,
-// it had everything Golem's own process had — including GOLEM_GITHUB_TOKEN,
-// which round 2 started delivering to the shem container, and which
-// internal/cli/issue.go turns into ready-made tooling (`golem issue sync`,
-// `golem ticket new --from-issue N`) already on PATH.
+// Decision: the agent subprocess is the one place untrusted text becomes
+// executed behaviour, so what it holds on a successful prompt injection is
+// pinned case by case.
 func TestAgentEnv(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -150,22 +144,11 @@ func containsEnv(env []string, want string) bool {
 	return false
 }
 
-// TestAgentEnvStripsEveryVariableGolemItselfReads is the invariant behind the
-// allow-list, checked against the source rather than against a hand-written
-// list that would go stale. Every os.Getenv/os.LookupEnv literal in
-// non-test code names a variable that is Golem's own configuration, and none
-// of them is the agent's business.
-//
-// If someone adds a new one outside the GOLEM_ namespace, this fails and
-// golemOwnedNames gets one more entry — which is the point: the alternative
-// is discovering it in a postmortem.
-//
-// Test files are excluded because they read PATH and other process basics for
-// their own setup, which says nothing about what Golem configures itself with.
-// One production read is invisible to this scan by construction:
-// cmd/orchestrator/main.go does os.Getenv(cfg.GitHub.TokenEnv), a name from
-// the config file. The allow-list covers it anyway — an operator-chosen name
-// is not on it — which is the argument for an allow-list over a deny list.
+// Decision: invariant behind the allow-list, checked against source: every
+// os.Getenv/LookupEnv literal in non-test code is Golem's own configuration
+// and must be denied. A new one outside GOLEM_ needs a golemOwnedNames entry.
+// Test files are excluded. The name read through cfg.GitHub.TokenEnv is
+// invisible to this scan but is not on the allow-list anyway.
 func TestAgentEnvStripsEveryVariableGolemItselfReads(t *testing.T) {
 	names := golemEnvNamesFromSource(t)
 	if len(names) < 4 {
@@ -180,8 +163,6 @@ func TestAgentEnvStripsEveryVariableGolemItselfReads(t *testing.T) {
 	}
 }
 
-// golemEnvNamesFromSource collects every string literal passed to os.Getenv or
-// os.LookupEnv in the repository, test files included.
 func golemEnvNamesFromSource(t *testing.T) []string {
 	t.Helper()
 	root := filepath.Join("..", "..")

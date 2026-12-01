@@ -11,7 +11,7 @@ import (
 	"github.com/leonp92/golem/internal/orchestrator/epics"
 )
 
-// An open run offers Cancel (posting to the API like the ticket Close
+// Decision: An open run offers Cancel (posting to the API like the ticket Close
 // button); a cancelled one shows who, why and no further controls.
 func TestEpicDetailCancelControls(t *testing.T) {
 	gdb, mux, cookie := setupEpicUITest(t)
@@ -39,7 +39,7 @@ func TestEpicDetailCancelControls(t *testing.T) {
 	}
 }
 
-// The list hides cancelled runs unless asked for them, and says how many
+// Decision: The list hides cancelled runs unless asked for them, and says how many
 // it hid.
 func TestEpicListHidesCancelled(t *testing.T) {
 	gdb, mux, cookie := setupEpicUITest(t)

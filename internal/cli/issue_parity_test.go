@@ -11,20 +11,10 @@ import (
 	"github.com/leonp92/golem/internal/orchestrator/ghsync"
 )
 
-// TestCLIAndOrchestratorAgreeOnTheDescription measures the parity goal rather
-// than inferring it: both real code paths are run against one shared
-// github.Issue value and the resulting description bytes are compared.
-//
-// This is the whole point of routing both through
-// github.Issue.TicketDescription. They diverged before — the CLI combined
-// title and body while ingest stored the body alone (46 bytes against 24 on
-// the case below) — which meant an orchestrator agent was never shown an
-// issue's title, and a title-only issue became an empty task.
-//
-// The test lives in internal/cli, as an internal test, so it can call the
-// unexported resolveFromIssue that `golem ticket new --from-issue` uses. It
-// imports the orchestrator packages only to drive the other real path; there
-// is no dependency the other way.
+// Decision: both real code paths run against one issue value and the
+// description bytes are compared; they diverged before (the CLI combined
+// title and body, ingest stored the body alone). It lives in internal/cli to
+// call the unexported resolveFromIssue.
 func TestCLIAndOrchestratorAgreeOnTheDescription(t *testing.T) {
 	tests := []struct {
 		name  string
@@ -63,7 +53,7 @@ func TestCLIAndOrchestratorAgreeOnTheDescription(t *testing.T) {
 				t.Errorf("descriptions differ:\n  CLI          = %q (%d bytes)\n  ORCHESTRATOR = %q (%d bytes)",
 					cliDesc, len(cliDesc), orcDesc, len(orcDesc))
 			}
-			// The orchestrator additionally has to hash what it stored, or
+			// Decision: The orchestrator additionally has to hash what it stored, or
 			// the approval gate refuses every approval.
 			if orcHash != ghsync.HashDescription(orcDesc) {
 				t.Error("the orchestrator's body_hash does not hash its own description")
@@ -72,7 +62,6 @@ func TestCLIAndOrchestratorAgreeOnTheDescription(t *testing.T) {
 	}
 }
 
-// cliDescriptionFor runs the real `--from-issue` resolution path.
 func cliDescriptionFor(t *testing.T, issue github.Issue) string {
 	t.Helper()
 	f := github.NewFake()
@@ -88,8 +77,6 @@ func cliDescriptionFor(t *testing.T, issue github.Issue) string {
 	return desc
 }
 
-// orchestratorDescriptionFor runs a real ghsync ingest pass and returns the
-// description and body_hash it stored.
 func orchestratorDescriptionFor(t *testing.T, issue github.Issue) (string, string) {
 	t.Helper()
 	gdb, err := odb.Open(":memory:")

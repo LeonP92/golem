@@ -39,7 +39,6 @@ func TestReconstructState_WritesFiles(t *testing.T) {
 		t.Fatalf("ReconstructState: %v", err)
 	}
 
-	// Verify state.json contains the phase.
 	data, err := os.ReadFile(filepath.Join(ticketDir, "state.json"))
 	if err != nil {
 		t.Fatalf("read state.json: %v", err)
@@ -48,7 +47,6 @@ func TestReconstructState_WritesFiles(t *testing.T) {
 		t.Errorf("state.json missing phase: %s", data)
 	}
 
-	// Verify log.jsonl has exactly one line.
 	logData, err := os.ReadFile(filepath.Join(ticketDir, "log.jsonl"))
 	if err != nil {
 		t.Fatalf("read log.jsonl: %v", err)
@@ -59,8 +57,6 @@ func TestReconstructState_WritesFiles(t *testing.T) {
 	}
 }
 
-// TestReconstructState_Idempotent verifies that calling ReconstructState twice
-// on the same directory does not fail.
 func TestReconstructState_Idempotent(t *testing.T) {
 	dir := t.TempDir()
 	ticketDir := filepath.Join(dir, ".golem", "tickets", "ticket-uuid-7")
@@ -85,8 +81,6 @@ func TestReconstructState_Idempotent(t *testing.T) {
 	}
 }
 
-// TestReconstructState_EmptyLogs verifies that log.jsonl is created but empty
-// when ClaimResponse.LogEntries is nil.
 func TestReconstructState_EmptyLogs(t *testing.T) {
 	dir := t.TempDir()
 	ticketDir := filepath.Join(dir, ".golem", "tickets", "ticket-uuid-99")
@@ -263,7 +257,7 @@ func TestRecoverTicketForRetryRefusesWrongBranchWithoutResetting(t *testing.T) {
 	}
 }
 
-// TestRecoverTicket_UsesClaimBranch verifies that RecoverTicket creates the
+// Decision: TestRecoverTicket_UsesClaimBranch verifies that RecoverTicket creates the
 // worktree on claim.Branch (the server-computed slug branch), not a
 // re-derived "ticket/<id>" name.
 func TestRecoverTicket_UsesClaimBranch(t *testing.T) {
@@ -320,7 +314,7 @@ func TestRecoverTicket_UsesClaimBranch(t *testing.T) {
 	}
 }
 
-// TestRestoreDesignDocuments_RestoresFromOrchestratorLog covers the reported
+// Decision: TestRestoreDesignDocuments_RestoresFromOrchestratorLog covers the reported
 // gap: a resume from a plan checkpoint on a fresh shem has no plan.md or
 // spec.md on disk, but the orchestrator holds the posted copies in the
 // ticket's log, and the resume must put them back.
@@ -354,7 +348,7 @@ func TestRestoreDesignDocuments_RestoresFromOrchestratorLog(t *testing.T) {
 	}
 }
 
-// TestRestoreDesignDocuments_LocalFileWins: a present local document is what
+// Decision: TestRestoreDesignDocuments_LocalFileWins: a present local document is what
 // validation ran against, so the resume must not overwrite it with the
 // posted copy.
 func TestRestoreDesignDocuments_LocalFileWins(t *testing.T) {
@@ -384,7 +378,7 @@ func TestRestoreDesignDocuments_LocalFileWins(t *testing.T) {
 	}
 }
 
-// TestRestoreDesignDocuments_MissingEverywhereFails: for a brainstorm or
+// Decision: TestRestoreDesignDocuments_MissingEverywhereFails: for a brainstorm or
 // plan checkpoint, a document that exists nowhere means the next phase would
 // run on nothing — the resume must fail loudly instead.
 func TestRestoreDesignDocuments_MissingEverywhereFails(t *testing.T) {
@@ -424,7 +418,7 @@ func TestRestoreDesignDocuments_PlanRetryDoesNotRequireItsOutput(t *testing.T) {
 	}
 }
 
-// TestRestoreDesignDocuments_BrainstormCheckpointNeedsSpecOnly: a brainstorm
+// Decision: TestRestoreDesignDocuments_BrainstormCheckpointNeedsSpecOnly: a brainstorm
 // checkpoint resumes at plan, which reads spec.md but not plan.md (the phase
 // the resume is heading to writes it).
 func TestRestoreDesignDocuments_BrainstormCheckpointNeedsSpecOnly(t *testing.T) {
@@ -444,7 +438,7 @@ func TestRestoreDesignDocuments_BrainstormCheckpointNeedsSpecOnly(t *testing.T) 
 	}
 }
 
-// TestRestoreDesignDocuments_LaterCheckpointBestEffort: a crashed
+// Decision: TestRestoreDesignDocuments_LaterCheckpointBestEffort: a crashed
 // implementation resumes without the documents the same way it did before —
 // restore what the orchestrator has, log the rest, never fail.
 func TestRestoreDesignDocuments_LaterCheckpointBestEffort(t *testing.T) {

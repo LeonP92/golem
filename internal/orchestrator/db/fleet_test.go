@@ -113,7 +113,7 @@ func TestFleetBackendsAndCatalog(t *testing.T) {
 	if !ok {
 		t.Fatal("claude-code is not reported")
 	}
-	// name asc, so shem-a's haiku precedes shem-z's opus; the malformed row is
+	// Decision: name asc, so shem-a's haiku precedes shem-z's opus; the malformed row is
 	// skipped rather than fatal.
 	var ids []string
 	for _, m := range cat.Models {
@@ -193,7 +193,7 @@ func TestFleetWaitingFor(t *testing.T) {
 	}
 }
 
-// A page that shows a badge per row must not issue a query per row.
+// Decision: A page that shows a badge per row must not issue a query per row.
 func TestFleetIsLoadedWithOneQuery(t *testing.T) {
 	gdb := fleetDB(t)
 	addShem(t, gdb, "shem-a", "claude-code", catalogJSON(t, "haiku"), "online")

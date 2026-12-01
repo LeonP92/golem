@@ -20,8 +20,6 @@ import (
 	ws "github.com/leonp92/golem/internal/orchestrator/ws"
 )
 
-// setupAPIKeyTest creates a db, handlers, mux with human routes, and returns a
-// shem API key that passes RequireAPIKey.
 func setupAPIKeyTest(t *testing.T) (*api.Handlers, *http.ServeMux, string) {
 	t.Helper()
 	gdb, err := db.Open(":memory:")
@@ -52,15 +50,12 @@ func makeSessionCookie(t *testing.T, h *api.Handlers, userID uint) *http.Cookie 
 	return cookies[0]
 }
 
-// setupActionTest creates a db, handlers, mux with human routes registered, and returns a session cookie.
 func setupActionTest(t *testing.T) (*api.Handlers, *http.ServeMux, *http.Cookie) {
 	t.Helper()
 	h, mux, _, cookie := setupActionTestWithHub(t)
 	return h, mux, cookie
 }
 
-// setupActionTestWithHub is like setupActionTest but also exposes the Hub, so
-// tests can register a fake shem connection and assert on pushed messages.
 func setupActionTestWithHub(t *testing.T) (*api.Handlers, *http.ServeMux, *ws.Hub, *http.Cookie) {
 	t.Helper()
 	gdb, err := db.Open(":memory:")
@@ -78,8 +73,6 @@ func setupActionTestWithHub(t *testing.T) (*api.Handlers, *http.ServeMux, *ws.Hu
 	return h, mux, hub, cookie
 }
 
-// seedActionTicket creates a ticket in the given phase with the placeholder
-// fields most action tests use.
 func seedActionTicket(t *testing.T, h *api.Handlers, phase string) db.Ticket {
 	t.Helper()
 	ticket := db.Ticket{RepoRemote: "r", Branch: "b", Description: "d", Phase: phase}
@@ -87,8 +80,6 @@ func seedActionTicket(t *testing.T, h *api.Handlers, phase string) db.Ticket {
 	return ticket
 }
 
-// connectFakeShem registers a real WebSocket connection with the hub for shemID,
-// so tests can assert on messages pushed via Hub.Push.
 func connectFakeShem(t *testing.T, hub *ws.Hub, shemID uint) *websocket.Conn {
 	t.Helper()
 	registered := make(chan struct{})
@@ -113,8 +104,6 @@ func connectFakeShem(t *testing.T, hub *ws.Hub, shemID uint) *websocket.Conn {
 	return client
 }
 
-// TestApproveTicket_TransitionsPhase verifies that POST /api/tickets/{id}/approve
-// resolves the pending approval HumanInput and advances the ticket phase.
 func TestApproveTicket_TransitionsPhase(t *testing.T) {
 	h, mux, cookie := setupActionTest(t)
 
@@ -144,7 +133,6 @@ func TestApproveTicket_TransitionsPhase(t *testing.T) {
 	}
 }
 
-// TestApproveTicket_PlanToImplement verifies brainstorm→plan, plan→implement transitions.
 func TestApproveTicket_PlanToImplement(t *testing.T) {
 	h, mux, cookie := setupActionTest(t)
 
@@ -165,7 +153,6 @@ func TestApproveTicket_PlanToImplement(t *testing.T) {
 	}
 }
 
-// TestApproveTicket_WrongPhase verifies 400 when ticket is not in an approvable phase.
 func TestApproveTicket_WrongPhase(t *testing.T) {
 	h, mux, cookie := setupActionTest(t)
 
@@ -178,8 +165,6 @@ func TestApproveTicket_WrongPhase(t *testing.T) {
 	}
 }
 
-// TestAnswerHumanInput_ResolvesAndLogs verifies that POST /api/tickets/{id}/answer
-// resolves the HumanInput and writes a log entry.
 func TestAnswerHumanInput_ResolvesAndLogs(t *testing.T) {
 	h, mux, cookie := setupActionTest(t)
 
@@ -216,7 +201,6 @@ func TestAnswerHumanInput_ResolvesAndLogs(t *testing.T) {
 	}
 }
 
-// TestAnswerHumanInput_MissingFields verifies 400 when input_id or response missing.
 func TestAnswerHumanInput_MissingFields(t *testing.T) {
 	h, mux, cookie := setupActionTest(t)
 
@@ -233,8 +217,6 @@ func TestAnswerHumanInput_MissingFields(t *testing.T) {
 	}
 }
 
-// TestRequeueTicket_TransitionsToUnassigned verifies that a needs-attention ticket
-// is moved to unassigned and a HUMAN_FEEDBACK log entry is written.
 func TestRequeueTicket_TransitionsToUnassigned(t *testing.T) {
 	h, mux, cookie := setupActionTest(t)
 
@@ -264,7 +246,6 @@ func TestRequeueTicket_TransitionsToUnassigned(t *testing.T) {
 	}
 }
 
-// TestRequeueTicket_WrongPhase verifies 409 when ticket is already unassigned or closed.
 func TestRequeueTicket_WrongPhase(t *testing.T) {
 	for _, phase := range []string{"unassigned", "closed"} {
 		t.Run(phase, func(t *testing.T) {
@@ -281,7 +262,6 @@ func TestRequeueTicket_WrongPhase(t *testing.T) {
 	}
 }
 
-// TestRequeueTicket_AnyActivePhase verifies requeue works for any non-terminal phase.
 func TestRequeueTicket_AnyActivePhase(t *testing.T) {
 	for _, phase := range []string{"claimed", "brainstorm", "plan", "implement", "needs-attention"} {
 		t.Run(phase, func(t *testing.T) {
@@ -298,7 +278,6 @@ func TestRequeueTicket_AnyActivePhase(t *testing.T) {
 	}
 }
 
-// TestCloseTicket_TransitionsToClosed verifies ready-for-review → closed.
 func TestCloseTicket_TransitionsToClosed(t *testing.T) {
 	h, mux, cookie := setupActionTest(t)
 
@@ -317,7 +296,6 @@ func TestCloseTicket_TransitionsToClosed(t *testing.T) {
 	}
 }
 
-// TestCloseTicket_WrongPhase verifies 409 when ticket is already closed.
 func TestCloseTicket_WrongPhase(t *testing.T) {
 	h, mux, cookie := setupActionTest(t)
 
@@ -330,7 +308,6 @@ func TestCloseTicket_WrongPhase(t *testing.T) {
 	}
 }
 
-// TestNeedsAttentionTicket verifies POST /api/tickets/{id}/needs-attention.
 func TestNeedsAttentionTicket(t *testing.T) {
 	h, mux, cookie := setupActionTest(t)
 
@@ -414,8 +391,6 @@ func TestRetryCurrentStepOnAnAlreadyQueuedTicketSaysSo(t *testing.T) {
 	}
 }
 
-// TestRequestApproval_CreatesHumanInput verifies POST /api/tickets/{id}/request-approval
-// creates a HumanInput with kind=approval.
 func TestRequestApproval_CreatesHumanInput(t *testing.T) {
 	h, mux, apiKey := setupAPIKeyTest(t)
 
@@ -447,7 +422,6 @@ func TestRequestApproval_CreatesHumanInput(t *testing.T) {
 	}
 }
 
-// TestRequestApproval_EmptyPrompt verifies 400 when prompt is empty.
 func TestRequestApproval_EmptyPrompt(t *testing.T) {
 	h, mux, apiKey := setupAPIKeyTest(t)
 
@@ -467,8 +441,6 @@ func TestRequestApproval_EmptyPrompt(t *testing.T) {
 	}
 }
 
-// TestPendingApproval_ReturnsPending verifies GET /api/tickets/{id}/human-inputs?kind=approval&resolved=false
-// returns unresolved approval HumanInputs.
 func TestPendingApproval_ReturnsPending(t *testing.T) {
 	h, mux, apiKey := setupAPIKeyTest(t)
 
@@ -496,9 +468,6 @@ func TestPendingApproval_ReturnsPending(t *testing.T) {
 	}
 }
 
-// TestActionRequestChanges_FromReadyForReview_MovesToRevisingAndPushes verifies
-// that request-changes on a ready-for-review ticket moves it to revising,
-// records feedback, and pushes a ticket_revise message to the assigned shem.
 func TestActionRequestChanges_FromReadyForReview_MovesToRevisingAndPushes(t *testing.T) {
 	h, mux, hub, cookie := setupActionTestWithHub(t)
 
@@ -557,8 +526,6 @@ func TestActionRequestChanges_FromReadyForReview_MovesToRevisingAndPushes(t *tes
 	}
 }
 
-// TestActionRequestChanges_FromReadyForReview_NoAssignedShem_Conflict verifies
-// 409 when the ticket has no assigned shem to wake up.
 func TestActionRequestChanges_FromReadyForReview_NoAssignedShem_Conflict(t *testing.T) {
 	h, mux, cookie := setupActionTest(t)
 
@@ -577,11 +544,10 @@ func TestActionRequestChanges_FromReadyForReview_NoAssignedShem_Conflict(t *test
 	}
 }
 
-// TestActionRequestChanges_AlreadyRevising_FallsThroughTo404 verifies that a
-// ticket already moved to revising (e.g. a second request-changes submitted
-// before the first one's UI reloaded) does not re-enter the ready-for-review
-// branch — it falls through to the legacy approval-lookup branch, which 404s
-// since there's no pending approval, and the phase is left unchanged.
+// Decision: a ticket already moved to revising (e.g. a second request-changes
+// before the UI reloaded) does not re-enter the ready-for-review branch; it
+// falls to the approval-lookup branch, which 404s, leaving the phase
+// unchanged.
 func TestActionRequestChanges_AlreadyRevising_FallsThroughTo404(t *testing.T) {
 	h, mux, cookie := setupActionTest(t)
 
@@ -591,8 +557,6 @@ func TestActionRequestChanges_AlreadyRevising_FallsThroughTo404(t *testing.T) {
 
 	w := postAction(t, mux, cookie, ticket.ID, map[string]string{"action": "request-changes", "feedback": "fix it"})
 
-	// ticket.Phase == "revising" here, so actionRequestChanges falls through to
-	// the brainstorm/plan branch, which 404s because there's no pending approval.
 	if w.Code != http.StatusNotFound {
 		t.Errorf("expected 404, got %d: %s", w.Code, w.Body.String())
 	}
@@ -604,9 +568,6 @@ func TestActionRequestChanges_AlreadyRevising_FallsThroughTo404(t *testing.T) {
 	}
 }
 
-// TestActionRequestChanges_Brainstorm_ResolvesApprovalNoPhaseChange verifies the
-// existing brainstorm/plan request-changes behavior is unchanged: it resolves
-// the pending approval, records feedback, and does not touch ticket.Phase.
 func TestActionRequestChanges_Brainstorm_ResolvesApprovalNoPhaseChange(t *testing.T) {
 	h, mux, cookie := setupActionTest(t)
 
@@ -644,7 +605,6 @@ func TestActionRequestChanges_Brainstorm_ResolvesApprovalNoPhaseChange(t *testin
 	}
 }
 
-// TestPendingApproval_NoneReturnsEmpty verifies empty array when no pending approval exists.
 func TestPendingApproval_NoneReturnsEmpty(t *testing.T) {
 	h, mux, apiKey := setupAPIKeyTest(t)
 

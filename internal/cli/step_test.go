@@ -34,8 +34,6 @@ func gitCommit(t *testing.T, dir, file, content, message string) string {
 	return strings.TrimSpace(string(out))
 }
 
-// writeReviewerSetup installs a minimal reviewer role and a config whose gate
-// runs the given commands, for tests that drive TicketReview.
 func writeReviewerSetup(t *testing.T, repo string, gateCommands ...string) {
 	t.Helper()
 	rolesDir := filepath.Join(repo, ".golem", "roles")
@@ -70,7 +68,6 @@ func setUpTicketForStepTest(t *testing.T) (repo, worktree, ticketID string) {
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("git clone: %v\n%s", err, out)
 	}
-	// Set git config in the cloned worktree
 	for _, pair := range [][]string{{"user.email", "test@example.com"}, {"user.name", "test"}} {
 		c := exec.Command("git", "config", pair[0], pair[1])
 		c.Dir = worktree
@@ -128,7 +125,6 @@ func TestCheckBloatFlagsCommitFarOverExpectation(t *testing.T) {
 	}
 }
 
-// gitCommitFiles commits several files (creating parent dirs) in one commit.
 func gitCommitFiles(t *testing.T, dir string, files map[string]string, message string) string {
 	t.Helper()
 	for name, content := range files {
@@ -170,8 +166,8 @@ func assertNoFindings(t *testing.T, repo, ticketID string) {
 	}
 }
 
-// Regression: a Pact consumer test whose plan said "~150 lines + 1 generated
-// JSON fixture" was flagged because the fixture's lines were counted too.
+// Decision: regression: a plan saying ~150 lines + 1 generated JSON fixture
+// was flagged because the fixture's lines were counted.
 func TestCheckBloatIgnoresGeneratedFiles(t *testing.T) {
 	repo, worktree, ticketID := setUpTicketForStepTest(t)
 	SetStep([]string{"--repo", repo, "--ticket", ticketID, "--expected-lines", "10"}, &bytes.Buffer{}, &bytes.Buffer{})

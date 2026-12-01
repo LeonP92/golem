@@ -7,31 +7,18 @@ import (
 	"github.com/leonp92/golem/internal/config"
 )
 
-// A gate command is not Golem's command. It is a line of shell out of
-// .golem/config.yaml, a file that lives INSIDE the repository an agent works
-// in and that an agent can therefore edit. Run exec's it with `sh -c`, so
-// whatever environment this process holds is the environment that shell holds.
-//
-// That was the single path left making the claim "the agent never sees
-// GOLEM_*" false. Rounds 3 and 3b scoped both `claude` exec sites; a gate
-// command is executed later, by whichever process next runs `golem ticket
-// review` on that repository — and on a co-located single-box deployment that
-// process has GOLEM_GITHUB_TOKEN. A branch that documents a property it does
-// not have is worse than one that documents a narrower property honestly.
-//
-// The allow-list is the right one by the same argument that justifies it for
-// the agent: gate commands are build and test commands, run in the same
-// repository and by the same toolchain the agent uses, so what suffices for
-// the agent's own `make test` suffices here. GOLEM_AGENT_ENV remains the
-// escape hatch for a gate that genuinely needs more, and it cannot re-add the
+// Decision: a gate command is a line of shell out of .golem/config.yaml,
+// inside the repository an agent can edit, run later by whichever process
+// next runs `golem ticket review`; so it must get the allow-listed
+// environment or the agent could read GOLEM_GITHUB_TOKEN from the operator's
+// shell. GOLEM_AGENT_ENV remains the escape hatch and cannot re-add the
 // GOLEM_ namespace.
 func TestRunDoesNotLeakGolemEnvironmentToGateCommands(t *testing.T) {
 	tests := []struct {
 		name    string
 		env     map[string]string
 		command string
-		// want is the value the gate command must observe.
-		want string
+		want    string
 	}{
 		{
 			name:    "the github push credential is not visible",

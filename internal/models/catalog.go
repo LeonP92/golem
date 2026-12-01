@@ -5,7 +5,6 @@ import (
 	"sort"
 )
 
-// Validate reports the first structural problem in c.
 func (c Catalog) Validate() error {
 	tiers := map[Tier]bool{}
 	for _, t := range c.Tiers {
@@ -47,8 +46,6 @@ func (c Catalog) lookup(id string) (Model, bool) {
 	return Model{}, false
 }
 
-// Has reports whether every model id in s names a model in c. Tier
-// references always resolve, so they are ignored.
 func (c Catalog) Has(s Selections) bool {
 	for _, v := range s {
 		if v == "" {
@@ -75,8 +72,6 @@ func (c Catalog) tierIndex(t Tier) int {
 	return -1
 }
 
-// ForTier returns the first model at t, else the nearest cheaper, else
-// the nearest larger, else "".
 func (c Catalog) ForTier(t Tier) string {
 	idx := c.tierIndex(t)
 	if idx < 0 {
@@ -104,7 +99,6 @@ func (c Catalog) firstAtTier(t Tier) string {
 	return ""
 }
 
-// ValidateSelections reports the first selection c cannot satisfy.
 func (c Catalog) ValidateSelections(s Selections) error {
 	for _, k := range sortedKeys(s) {
 		v := s[k]
@@ -139,8 +133,6 @@ func sortedKeys(s Selections) []string {
 	return keys
 }
 
-// Union merges catalogs; the first declaration of a tier, model or stage
-// default wins.
 func Union(cs []Catalog) Catalog {
 	out := Catalog{StageDefaults: map[Stage]Tier{}}
 	seenTier := map[Tier]bool{}

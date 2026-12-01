@@ -12,8 +12,6 @@ import (
 	"time"
 )
 
-// Every adapter process gets the filtered environment, and an operator's env
-// block cannot add golem's own variables to it.
 func TestAgentCmdStripsGolemSecretsFromEveryAdapterProcess(t *testing.T) {
 	t.Setenv("GOLEM_GITHUB_TOKEN", "ghp_must_not_reach_the_agent")
 	t.Setenv("GOLEM_SHEM_API_KEY", "must-not-reach-the-agent")
@@ -41,7 +39,6 @@ func TestAgentCmdStripsGolemSecretsFromEveryAdapterProcess(t *testing.T) {
 	}
 }
 
-// RunPhase through a fake vendor CLI hands the agent the filtered environment.
 func TestRunPhaseGivesTheAgentAScopedEnvironment(t *testing.T) {
 	skipWithoutShell(t)
 	dir := t.TempDir()
@@ -81,7 +78,6 @@ func TestRunPhaseGivesTheAgentAScopedEnvironment(t *testing.T) {
 	}
 }
 
-// skipWithoutShell skips a test whose fake binary is a POSIX shell script.
 func skipWithoutShell(t *testing.T) {
 	t.Helper()
 	if runtime.GOOS == "windows" {
@@ -89,7 +85,6 @@ func skipWithoutShell(t *testing.T) {
 	}
 }
 
-// A process that exits 0 while a child still holds its output open succeeded.
 func TestRunAgentCmdAcceptsAnExitedProcessWithALingeringChild(t *testing.T) {
 	skipWithoutShell(t)
 	cmd := exec.Command("sh", "-c", "sleep 2 & exit 0")
@@ -100,7 +95,7 @@ func TestRunAgentCmdAcceptsAnExitedProcessWithALingeringChild(t *testing.T) {
 	}
 }
 
-// A stale inherited PWD made opencode treat "/" as the project, so the
+// Decision: A stale inherited PWD made opencode treat "/" as the project, so the
 // worktree's opencode.json was never loaded. PWD must name cmd.Dir.
 func TestAgentCmdSetsPWDToDir(t *testing.T) {
 	t.Setenv("PWD", "/")
@@ -109,7 +104,7 @@ func TestAgentCmdSetsPWDToDir(t *testing.T) {
 	pwd := ""
 	for _, kv := range cmd.Env {
 		if v, ok := strings.CutPrefix(kv, "PWD="); ok {
-			pwd = v // the last one wins, as in os/exec
+			pwd = v
 		}
 	}
 	if pwd != dir {
@@ -117,7 +112,6 @@ func TestAgentCmdSetsPWDToDir(t *testing.T) {
 	}
 }
 
-// The adapter is the one layer that redacts a phase's prompt and output.
 func TestRunPhaseRedactsPromptAndOutput(t *testing.T) {
 	skipWithoutShell(t)
 	dir := t.TempDir()

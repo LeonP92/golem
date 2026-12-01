@@ -23,19 +23,8 @@ import (
 func main() {
 	args := os.Args[1:]
 
-	// Admin subcommands operate directly on the database and exit without
+	// Decision: admin subcommands operate directly on the database and exit without
 	// starting the HTTP server.
-	//
-	// Usage:
-	//   orchestrator users add <username> [--role admin|developer]
-	//   orchestrator users list
-	//   orchestrator users set-role <username> <role>
-	//   orchestrator users remove <username>
-	//   orchestrator shems add --name <name>
-	//   orchestrator shems remove <name>
-	//   orchestrator repos list
-	//   orchestrator repos remove <remote> [--force]
-	//   orchestrator backfill body-hash [--dry-run]
 	if len(args) >= 2 && (args[0] == "users" || args[0] == "shems" ||
 		args[0] == "repos" || args[0] == "backfill") {
 		dsn := os.Getenv("ORCHESTRATOR_DB")
@@ -131,11 +120,9 @@ func main() {
 						"/settings/github without a row until you save its settings.")
 					break
 				}
-				// Reports what an operator asking "did the sync work?"
-				// actually needs: whether it has ever polled, how many
-				// tickets came out, and the last error if any. The log is
-				// not enough on its own — a pass that matched nothing and a
-				// pass that never ran look the same from outside.
+				// Decision: report whether it ever polled, the ticket count
+				// and the last error; the log alone cannot tell a pass that
+				// matched nothing from one that never ran.
 				for _, rp := range repos {
 					state := "disabled"
 					if rp.Enabled {
@@ -174,10 +161,8 @@ func main() {
 				log.Fatalf("unknown repos subcommand %q; expected list|remove", args[1])
 			}
 		case "backfill":
-			// One-shot repair for databases written by a deployment made
-			// partway through the GitHub Issues work, where issue_number had
-			// shipped but body_hash had not. See admin.BackfillBodyHash for
-			// exactly which rows qualify and why nothing else fixes them.
+			// Decision: one-shot repair for databases where issue_number
+			// shipped without body_hash; see admin.BackfillBodyHash.
 			if args[1] != "body-hash" {
 				log.Fatalf("unknown backfill subcommand %q; expected body-hash", args[1])
 			}
@@ -199,8 +184,6 @@ func main() {
 		return
 	}
 
-	// Normal server mode: first argument (if present and not a subcommand) is
-	// treated as the config file path.
 	cfgPath := "orchestrator.yaml"
 	if len(args) > 0 {
 		cfgPath = args[0]
@@ -214,26 +197,15 @@ func main() {
 		log.Fatalf("db: %v", err)
 	}
 
-	// Auto-provision admin user and shem API key from environment variables.
-	// Set GOLEM_ADMIN_PASSWORD (and optionally GOLEM_ADMIN_USERNAME) to create
-	// or update the admin account on every startup. Set GOLEM_SHEM_API_KEY
-	// (and optionally GOLEM_SHEM_NAME) to register a shem without the manual
-	// "shems add" step.
 	if password := os.Getenv("GOLEM_ADMIN_PASSWORD"); password != "" {
 		username := os.Getenv("GOLEM_ADMIN_USERNAME")
 		if username == "" {
 			username = "admin"
 		}
 		if err := admin.UsersAddOrUpdate(gdb, username, password, string(rbac.RoleAdmin)); err != nil {
-			// Fatal only when it leaves the dashboard with no way in. An
-			// operator who set GOLEM_ADMIN_PASSWORD asked for an account; a
-			// warning they never read, plus a login page saying "Invalid
-			// username or password", is the worst of both worlds — the most
-			// common cause is a password under the 8-character minimum, and
-			// nothing on screen says so.
-			//
-			// An existing admin means the deployment is still usable, so a
-			// bad value there is a warning and not a crash loop on upgrade.
+			// Decision: fatal only when it leaves the dashboard with no way
+			// in; with an existing admin a bad value is a warning, so an
+			// upgrade does not crash-loop.
 			var admins int64
 			if cerr := gdb.Model(&db.User{}).Where("role = ?", string(rbac.RoleAdmin)).
 				Count(&admins).Error; cerr != nil {
@@ -266,18 +238,13 @@ func main() {
 	broker := sse.NewBroker()
 	ws.StartHeartbeatMonitor(context.Background(), gdb, hub, 60*time.Second, 90*time.Second)
 
-	// GitHub sync: started whenever a token is present, whether or not any
-	// repository is enabled yet — see githubSyncPlan for why the repo count
-	// must not gate this. Required secrets are validated at startup with a
-	// loud log message, not a silent no-op, and a missing token never
-	// prevents the rest of the orchestrator from serving.
+	// Decision: sync starts whenever a token is present, regardless of
+	// enabled repos (see githubSyncPlan); required secrets are validated
+	// loudly at startup.
 	var ghWorker *ghsync.Worker
-	// Validated eagerly, and fatally: a trigger label inside the golem:*
-	// namespace is stripped from the issue on its first phase change, which
-	// un-enrols it from the very label that enrolled it. The settings form
-	// already refuses one; an operator who sets it through the environment
-	// deserves the same answer, and at startup rather than on the first
-	// phase transition hours later.
+	// Decision: validated eagerly and fatally: a trigger label inside the
+	// golem:* namespace is stripped on the first phase change, un-enrolling
+	// the issue.
 	if err := ghsync.ValidateTriggerLabel(cfg.GitHub.TriggerLabel()); err != nil {
 		log.Fatalf("github sync: %v", err)
 	}
@@ -285,9 +252,8 @@ func main() {
 	token := os.Getenv(cfg.GitHub.TokenEnv)
 	var enabledRepos int64
 	if err := gdb.Model(&db.GitHubRepo{}).Where("enabled = ?", true).Count(&enabledRepos).Error; err != nil {
-		// The count is informational — it only chooses which message to
-		// print — so a failure here must not decide the token question. It
-		// is reported and then treated as zero.
+		// Decision: the count only chooses the log message, so a failure is
+		// reported and treated as zero.
 		log.Printf("ERROR github sync: count enabled repos: %v — continuing as if none were enabled", err)
 		enabledRepos = 0
 	}
@@ -295,9 +261,8 @@ func main() {
 	log.Print(plan.log)
 	if plan.start {
 		if cfg.BaseURL == "" {
-			// Not fatal — sync still runs — but every milestone comment
-			// ghsync posts to a real GitHub issue would otherwise end in a
-			// bare "/tickets/<id>" with no host, a silently broken link.
+			// Decision: not fatal, but an empty base_url would make milestone
+			// comments carry a hostless /tickets/<id> link.
 			log.Printf("WARNING github sync: base_url is empty — milestone " +
 				"comments will link to a relative /tickets/<id> path; set " +
 				"base_url in the config to the orchestrator's externally " +
@@ -308,9 +273,8 @@ func main() {
 			log.Printf("ERROR github sync: client init failed, sync DISABLED: %v", err)
 		} else {
 			syncer := ghsync.NewSyncer(gdb, client)
-			// How the pull-request monitor tells a shem it has work. Same
-			// message the human "request changes" button sends, because it
-			// is the same situation: feedback on pushed work.
+			// Decision: same message as the human "request changes" button:
+			// it is the same situation, feedback on pushed work.
 			syncer.NotifyShem = func(shemID uint, msgType, ticketID, repoRemote string) {
 				if err := hub.Push(shemID, ws.WSMessage{
 					Type: msgType, TicketID: &ticketID, Repo: repoRemote,
@@ -342,12 +306,9 @@ func main() {
 	srv.Wait = api.WaitPolicy{UsageLimitMax: maxWait, LimitBackoff: backoff, LimitBackoffMax: total,
 		Failover: cfg.Supervisor.Failover, FailoverAfter: cfg.Supervisor.FailoverAfterDuration()}
 	srv.GitHubDefaultLabel = cfg.GitHub.TriggerLabel()
-	// Only assign Sync when the worker was actually started. ghWorker is a
-	// *ghsync.Worker; assigning a nil *ghsync.Worker to the api.SyncTrigger
-	// interface field would produce a non-nil interface holding a nil
-	// pointer, so h.Sync == nil in the handler would be false and the first
-	// call into it would panic instead of returning 503. Guarding here keeps
-	// the interface itself nil whenever sync isn't running.
+	// Decision: assign Sync only when the worker started; a nil
+	// *ghsync.Worker stored in the interface is non-nil and would panic
+	// instead of returning 503.
 	if ghWorker != nil {
 		srv.Sync = ghWorker
 	}

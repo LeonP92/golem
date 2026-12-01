@@ -31,9 +31,6 @@ func runningEpic(t *testing.T) (*db.Epic, *gorm.DB) {
 	return &fresh, gdb
 }
 
-// Pause and resume refuse the states where they make no sense — a paused
-// run cannot pause again, a running one cannot resume, and
-// a paused run is the only one that resumes.
 func TestPauseResumeStateRules(t *testing.T) {
 	e, gdb := runningEpic(t)
 	if err := Resume(gdb, e.ID); err == nil {
@@ -47,7 +44,7 @@ func TestPauseResumeStateRules(t *testing.T) {
 	}
 }
 
-// A failed node — one that never integrates — blocks only its
+// Decision: A failed node — one that never integrates — blocks only its
 // descendants: readiness derives from receipts through the plan's edges,
 // so siblings on other branches stay ready.
 func TestFailedNodeBlocksOnlyDescendants(t *testing.T) {
@@ -56,7 +53,6 @@ func TestFailedNodeBlocksOnlyDescendants(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// A -> B -> D on one branch, A -> C on the other. B fails.
 	plan := epic.Plan{
 		Requirements: []epic.Requirement{{ID: "R1", Text: "a"}, {ID: "R2", Text: "b"}, {ID: "R3", Text: "c"}, {ID: "R4", Text: "d"}},
 		Nodes: []epic.Node{
@@ -81,7 +77,6 @@ func TestFailedNodeBlocksOnlyDescendants(t *testing.T) {
 	if _, err := Start(gdb, e.ID); err != nil {
 		t.Fatal(err)
 	}
-	// A integrates; B fails and never will. C must still unblock.
 	if err := RecordIntegration(gdb, e.ID, "A", "sha-a"); err != nil {
 		t.Fatal(err)
 	}
@@ -99,7 +94,7 @@ func TestFailedNodeBlocksOnlyDescendants(t *testing.T) {
 	}
 }
 
-// A merge observed while the run is paused is still a fact: the receipt
+// Decision: A merge observed while the run is paused is still a fact: the receipt
 // lands, successors become ready on resume, and the last receipt finishes
 // the run even if it arrives during a pause.
 func TestReceiptWhilePausedIsKept(t *testing.T) {

@@ -8,24 +8,19 @@ import (
 	"github.com/leonp92/golem/internal/orchestrator/db"
 )
 
-// The dashboard summary reads only what the orchestrator already stores: ticket
+// Decision: The dashboard summary reads only what the orchestrator already stores: ticket
 // phases, log entries, human inputs, shem heartbeats and epic state.
 
-// stepperRoles are the roles golem runs per ticket, in order. "qa" is
+// Decision: stepperRoles are the roles golem runs per ticket, in order. "qa" is
 // inserted after "reviewer" only for a ticket whose log has QA entries.
 var stepperRoles = []string{"developer", "convention-enforcer", "spec-adherence", "gate", "reviewer", "tester", "ready"}
 
-// quietAfter is how long an implementing ticket may log nothing before the
-// page calls it quiet.
 const quietAfter = 6 * time.Hour
 
-// recentActivity is how many log entries the activity stream shows.
 const recentActivity = 12
 
-// logEntryScan bounds the log entries read for the whole page.
 const logEntryScan = 600
 
-// scanMessageChars is how much of each scanned message the page reads.
 const scanMessageChars = 400
 
 type stepperStep struct {
@@ -40,16 +35,14 @@ type liveAgent struct {
 	Backend  string
 	Steps    []stepperStep
 	LastLine string
-	Quiet    string // "" or e.g. "9h"
-	// StepLabel and StepFor say how long the ticket has been in its current
-	// step ("in step 12m") or, once it waits on a person, how long it has
-	// waited ("waiting 3h 5m"). RunningFor counts from the oldest scanned log
-	// entry. All three come from the log: golem stores no phase timestamp.
+	Quiet    string
+	// Decision: all three come from the log: golem stores no phase timestamp;
+	// RunningFor counts from the oldest scanned log entry.
 	StepLabel, StepFor, RunningFor string
 }
 
 type attentionCard struct {
-	Kind   string // blocker | question | approval | review
+	Kind   string
 	Ticket db.Ticket
 	Text   string
 	When   string
@@ -86,7 +79,7 @@ type pipelineColumn struct {
 	Tickets []db.Ticket
 }
 
-// pipelinePhases are the real ticket phases, in lifecycle order. Needs
+// Decision: pipelinePhases are the real ticket phases, in lifecycle order. Needs
 // attention and recovering are separate columns because only one of them
 // waits on a person.
 var pipelinePhases = []string{"pending-approval", "implement", "review", "ready-for-review", "needs-attention", "recovering"}
@@ -100,8 +93,6 @@ func shortID(id string) string {
 
 func clock(t time.Time) string { return t.Local().Format("15:04") }
 
-// currentStep maps a ticket to its stepper position: the role that last
-// logged, or the phase when no role has logged yet. -1 means no step applies.
 func currentStep(phase, lastRole string, steps []string) int {
 	if phase == "ready-for-review" {
 		return len(steps) - 1
@@ -146,11 +137,11 @@ func (h *Handlers) commandCenter(active []db.Ticket, shemNames map[uint]string) 
 		ids[i] = t.ID
 	}
 
-	// One bounded scan serves the activity stream, the last line of each
+	// Decision: One bounded scan serves the activity stream, the last line of each
 	// ticket and the stepper position.
 	var entries []db.LogEntry
 	if len(ids) > 0 {
-		// The page refreshes every 10s and shows at most a few hundred
+		// Decision: The page refreshes every 10s and shows at most a few hundred
 		// characters of any message; whole agent outputs and QA evidence
 		// stay in the database.
 		h.DB.Select("id, ticket_id, entry_type, from_role, created_at, substr(message, 1, ?) AS message", scanMessageChars).
@@ -253,7 +244,6 @@ func (h *Handlers) commandCenter(active []db.Ticket, shemNames map[uint]string) 
 	return cc
 }
 
-// StepNum is the 1-based position of the current step, or 0 when none is current.
 func (a liveAgent) StepNum() int {
 	for i, s := range a.Steps {
 		if s.Current {
@@ -285,7 +275,6 @@ func (h *Handlers) shemRows(active []db.Ticket) ([]ShemRow, int) {
 	return rows, online
 }
 
-// liveEpics lists the epics still in flight with how many children are closed.
 func (h *Handlers) liveEpics() []epicRow {
 	var epics []db.Epic
 	h.DB.Where("state NOT IN ('completed','cancelled','draft')").Order("created_at desc").Find(&epics)
@@ -315,7 +304,7 @@ func firstLine(s string) string {
 	return s
 }
 
-// qaStatus is the latest QA status line of a ticket, newest-first entries in.
+// Decision: qaStatus is the latest QA status line of a ticket, newest-first entries in.
 // "" means the ticket never reached the QA stage, so the page shows nothing.
 func qaStatus(newestFirst []db.LogEntry) string {
 	for _, e := range newestFirst {
@@ -326,9 +315,9 @@ func qaStatus(newestFirst []db.LogEntry) string {
 	return ""
 }
 
-// stepTiming derives the timing chips from a ticket's log, newest entry
-// first. In-step time runs from the first entry of the current role's latest
-// unbroken run; a ticket waiting on a person counts from its last entry.
+// Decision: in-step time runs from the first entry of the current role's
+// latest unbroken run; a ticket waiting on a person counts from its last
+// entry.
 func stepTiming(newestFirst []db.LogEntry, lastRole, phase string, now time.Time) (label, stepFor, runningFor string) {
 	if len(newestFirst) == 0 {
 		return "", "", ""
@@ -353,7 +342,6 @@ func stepTiming(newestFirst []db.LogEntry, lastRole, phase string, now time.Time
 	return "in step", shortDur(now.Sub(since)), runningFor
 }
 
-// shortDur renders a duration as "45s", "12m", "3h 5m" or "2d 4h".
 func shortDur(d time.Duration) string {
 	if d < 0 {
 		d = 0

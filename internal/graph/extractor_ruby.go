@@ -7,7 +7,7 @@ import (
 	sitter "github.com/tree-sitter/go-tree-sitter"
 )
 
-// rubyMagicComment matches shebangs and interpreter magic comments, which
+// Decision: rubyMagicComment matches shebangs and interpreter magic comments, which
 // are never documentation.
 var rubyMagicComment = regexp.MustCompile(`^#!|^#\s*(frozen_string_literal|encoding|coding|warn_indent|shareable_constant_value)\s*:|^#.*-\*-.*-\*-`)
 
@@ -19,10 +19,6 @@ var rubyDoc = docStyle{line: func(kind, text string) (string, bool) {
 	return strings.TrimSpace(strings.TrimPrefix(text, "#")), true
 }}
 
-// extractRuby walks a parsed Ruby program. Top-level methods, classes,
-// modules, and CONSTANT assignments are exports, as are public methods in
-// class/module bodies (recorded as "Class#method" / "Class.method").
-// `require`/`require_relative` calls become imports.
 func extractRuby(source []byte, root *sitter.Node) *StructuralData {
 	d := &StructuralData{PackageDoc: rubyLeadingComments(source, root)}
 	for i := uint(0); i < root.NamedChildCount(); i++ {
@@ -43,8 +39,6 @@ func extractRuby(source []byte, root *sitter.Node) *StructuralData {
 	return d
 }
 
-// rubyLeadingComments returns the first run of line-adjacent # comments
-// at the top of the file, skipping shebang and magic comments.
 func rubyLeadingComments(source []byte, root *sitter.Node) string {
 	var lines []string
 	prevRow := -1
@@ -83,9 +77,6 @@ func rubyMaybeRequire(source []byte, call *sitter.Node, d *StructuralData) {
 	}
 }
 
-// rubyAddMethod records a method as "def name(params)"; inside a class or
-// module the name is qualified as "Owner#name" (instance) or "Owner.name"
-// (singleton).
 func rubyAddMethod(source []byte, decl *sitter.Node, owner string, d *StructuralData) {
 	nm := fieldText(source, decl, "name")
 	if nm == "" {
@@ -105,7 +96,7 @@ func rubyAddMethod(source []byte, decl *sitter.Node, owner string, d *Structural
 	d.ExportedFuncs = append(d.ExportedFuncs, ExportedFunc{Name: qualified, StartLine: sourceStartLine(decl), EndLine: sourceEndLine(decl), Signature: sig, Doc: rubyDocAbove(source, decl)})
 }
 
-// rubyExtractType records a class/module (attr_* calls as fields) and its
+// Decision: rubyExtractType records a class/module (attr_* calls as fields) and its
 // public methods, recursing into nested classes/modules. A bare
 // `private`/`protected` line hides subsequent instance methods until
 // `public`; singleton methods are unaffected.
@@ -152,7 +143,7 @@ func rubyExtractType(source []byte, decl *sitter.Node, outer string, d *Structur
 	}
 }
 
-// rubyDocAbove returns the # comment run above decl. The grammar attaches
+// Decision: rubyDocAbove returns the # comment run above decl. The grammar attaches
 // comments preceding the first statement of a body to the enclosing
 // class/module rather than to the body, so look there too.
 func rubyDocAbove(source []byte, decl *sitter.Node) string {

@@ -34,7 +34,7 @@ func TestWriteThenLoadRoundTrips(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if runtime.GOOS != "windows" && info.Mode().Perm() != 0o644 { // no Unix modes on Windows
+	if runtime.GOOS != "windows" && info.Mode().Perm() != 0o644 { // Decision: no Unix modes on Windows
 		t.Errorf("mode = %v, want 0644", info.Mode().Perm())
 	}
 	got, err := LoadBackendConfig(path)
@@ -66,7 +66,7 @@ func TestClaudeCodeDefaultCatalog(t *testing.T) {
 	if len(def.Models) != 3 {
 		t.Errorf("the default catalog has %d models, want 3", len(def.Models))
 	}
-	// QA has no default on purpose: it runs only on a selected model, and an
+	// Decision: QA has no default on purpose: it runs only on a selected model, and an
 	// orchestrator that predates the stage rejects a catalog naming it.
 	for _, st := range models.Stages {
 		if _, ok := def.StageDefaults[st]; ok == (st == models.StageQA) {
@@ -200,7 +200,7 @@ func TestBackendConfigValidate(t *testing.T) {
 	}
 }
 
-// The operator's env reaches the agent as declared, except golem's own
+// Decision: The operator's env reaches the agent as declared, except golem's own
 // variables, which are refused at startup rather than silently dropped.
 func TestBackendEnvRefusesGolemOwnNames(t *testing.T) {
 	b := ResolveBackend(nil)
@@ -214,7 +214,6 @@ func TestBackendEnvRefusesGolemOwnNames(t *testing.T) {
 	}
 }
 
-// A YAML merge key is read through, and its keys count as declared.
 func TestBackendBlockFollowsMergeKeys(t *testing.T) {
 	got, err := LoadBackendConfig(writeDoc(t, "base: &base\n  supports_selection: false\nbackend:\n  <<: *base\n  command: my-claude\n"))
 	if err != nil {

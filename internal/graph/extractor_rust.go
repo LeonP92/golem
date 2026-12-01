@@ -6,7 +6,7 @@ import (
 	sitter "github.com/tree-sitter/go-tree-sitter"
 )
 
-// rustDoc collects `///` outer doc lines, looking through attributes such as
+// Decision: rustDoc collects `///` outer doc lines, looking through attributes such as
 // #[derive(...)] that sit between the doc and the item.
 var rustDoc = docStyle{
 	line: func(kind, text string) (string, bool) {
@@ -18,7 +18,7 @@ var rustDoc = docStyle{
 	skip: func(kind string) bool { return kind == "attribute_item" },
 }
 
-// extractRust walks a parsed Rust source_file. The module doc is the
+// Decision: extractRust walks a parsed Rust source_file. The module doc is the
 // leading `//!` run; item docs are `///` runs. Only items with exactly
 // `pub` visibility are exported.
 func extractRust(source []byte, root *sitter.Node) *StructuralData {
@@ -74,7 +74,7 @@ func rustInnerDocsAtHead(source []byte, root *sitter.Node) string {
 	return strings.TrimSpace(strings.Join(lines, "\n"))
 }
 
-// rustIsPublic reports whether decl has exactly `pub` visibility
+// Decision: rustIsPublic reports whether decl has exactly `pub` visibility
 // (pub(crate), pub(super) and pub(in ..) are not part of the public API).
 func rustIsPublic(source []byte, decl *sitter.Node) bool {
 	for i := uint(0); i < decl.NamedChildCount(); i++ {
@@ -85,8 +85,6 @@ func rustIsPublic(source []byte, decl *sitter.Node) bool {
 	return false
 }
 
-// rustAddType records a type item, listing body children of memberKinds
-// as its fields.
 func rustAddType(source []byte, decl *sitter.Node, nm string, d *StructuralData, memberKinds ...string) {
 	var fields []string
 	if body := decl.ChildByFieldName("body"); body != nil {

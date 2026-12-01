@@ -119,7 +119,7 @@ func TestClient_Register(t *testing.T) {
 	}
 }
 
-// The orchestrator refuses an invalid backend catalog with a plain-text 400;
+// Decision: The orchestrator refuses an invalid backend catalog with a plain-text 400;
 // Register must report it, not a JSON decode error.
 func TestClient_Register_RefusalNamesTheReason(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -266,10 +266,8 @@ func TestPostBranchPushed_NotOwner(t *testing.T) {
 	}
 }
 
-// The orchestrator refuses a write to someone else's ticket with a plain-text
-// 409. PostLog decoded that body as JSON and failed with
-// "invalid character 'i' in literal true" — the "ti" of "ticket not owned" —
-// which hid the real cause in the shem log.
+// Decision: refusals are plain text: PostLog decoded that body as JSON and
+// failed with invalid character 'i', hiding the real cause.
 func TestPostLog_NotOwner(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "ticket not owned by this shem", http.StatusConflict)
@@ -297,7 +295,7 @@ func TestPostLog_OtherErrorNamesTheStatus(t *testing.T) {
 	}
 }
 
-// PostCheckpoint ignored the status entirely, so a checkpoint the
+// Decision: PostCheckpoint ignored the status entirely, so a checkpoint the
 // orchestrator refused was reported as saved. The checkpoint endpoint answers
 // a non-owner with 404 ("not found or not owner"); 409 is accepted too, the
 // convention the other ownership-scoped writes use.

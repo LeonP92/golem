@@ -14,20 +14,10 @@ import (
 	"github.com/leonp92/golem/internal/models"
 )
 
-// Codex runs OpenAI's Codex CLI (`codex exec`) headless.
-//
-// The invocation mirrors the claude-code adapter: one process per role,
-// the prompt on stdin. `codex exec -` reads its instructions from stdin
-// (verified against codex 0.163.0), which keeps untrusted ticket text out
-// of the process list.
-//
-// Auth is the operator's, resolved by codex itself: a CODEX_API_KEY in the
-// environment (exec-only), a saved login in $CODEX_HOME/auth.json, or a
-// custom provider in ~/.codex/config.toml ([model_providers.*] with
-// base_url/env_key). Custom providers must speak the Responses API — the
-// chat-completions wire API was removed from codex in February 2026
-// (openai/codex discussion #7782), so a chat-only "OpenAI-compatible"
-// server will not work here; that is what the opencode adapter is for.
+// Decision: the invocation mirrors the claude-code adapter, with the prompt
+// on stdin to keep untrusted text out of the process list. Custom providers
+// must speak the Responses API; chat-completions was removed from codex, so
+// chat-only servers belong to the opencode adapter.
 type Codex struct{ opts Options }
 
 func init() {
@@ -36,20 +26,16 @@ func init() {
 
 func (c Codex) Name() string { return "codex" }
 
-// ReservedArgs are the tokens this adapter sets itself. --json is reserved
+// Decision: ReservedArgs are the tokens this adapter sets itself. --json is reserved
 // because golem parses stdout as the agent's plain-text answer.
 func (c Codex) ReservedArgs() []string {
 	return []string{"exec", "--skip-git-repo-check", "--sandbox", "-s", "--model", "-m", "--json", "--config", "-c", "--dangerously-bypass-hook-trust"}
 }
 
-// argv builds `codex exec --skip-git-repo-check --sandbox <mode> [--model m] [extra] -`.
-//
-// The mode is workspace-write unless GOLEM_CODEX_SANDBOX says otherwise.
-// exec defaults to read-only, which cannot do ticket work, so the flag is
-// not optional. The shem container sets danger-full-access: its sandbox
-// needs user namespaces Docker does not grant, so workspace-write fails
-// every write there, and the container is the boundary. The trailing "-"
-// makes codex read the prompt from stdin.
+// Decision: the mode is workspace-write unless GOLEM_CODEX_SANDBOX says
+// otherwise; exec defaults to read-only, which cannot do ticket work. The
+// shem container uses danger-full-access because its sandbox needs user
+// namespaces Docker does not grant; the container is the boundary.
 func (c Codex) argv(model string) ([]string, error) {
 	cmd := c.opts.Command
 	if cmd == "" {
@@ -63,7 +49,7 @@ func (c Codex) argv(model string) ([]string, error) {
 	default:
 		return nil, fmt.Errorf("GOLEM_CODEX_SANDBOX=%q is not a codex sandbox mode", sandbox)
 	}
-	// --skip-git-repo-check: `golem models probe` runs in a temp dir, which
+	// Decision: --skip-git-repo-check: `golem models probe` runs in a temp dir, which
 	// codex otherwise refuses; golem's own runs are always in a git repo.
 	args := []string{cmd, "exec", "--skip-git-repo-check", "--sandbox", sandbox}
 	if model != "" {
@@ -75,12 +61,9 @@ func (c Codex) argv(model string) ([]string, error) {
 	return append(append(args, c.opts.ExtraArgs...), "-"), nil
 }
 
-// codexAllowPrefixes are the command prefixes a golem agent may run, as
-// codex prefix_rule patterns. This is the claude-code adapter's Bash allow
-// list translated to prefix rules: codex patterns are literal token
-// prefixes with no glob syntax, so "Bash(git *)" becomes ["git"]. Rules
-// govern command execution; file edits stay governed by the workspace-write
-// sandbox, which is why claude's Edit(/**) entry has no counterpart here.
+// Decision: codex patterns are literal token prefixes with no glob syntax, so
+// claude's Bash(git *) becomes [git]; file edits stay governed by the
+// workspace-write sandbox.
 var codexAllowPrefixes = [][]string{
 	{"git"},
 	{"golem"}, {"./golem"}, {"./golem.exe"},
@@ -92,16 +75,12 @@ var codexAllowPrefixes = [][]string{
 	{"touch"}, {"chmod"}, {"find"}, {"grep"}, {"sed"}, {"awk"},
 }
 
-// codexDenyPrefixes are forbidden prefix rules, the same destructive or
-// publishing commands the claude adapter denies. Codex applies the
-// strictest matching decision (forbidden > prompt > allow), so a deny here
-// beats the broader allow prefixes above.
+// Decision: codex applies the strictest matching decision (forbidden > prompt
+// > allow), so a deny beats the broader allows.
 var codexDenyPrefixes = gating.DeniedCommands()
 
-// codexRules renders the allow and deny prefix lists as a Starlark .rules
-// file for .codex/rules/. Project rules load only when the project is
-// trusted, which PrepareHost arranges; the file is still written when
-// untrusted so a later trust decision picks it up unchanged.
+// Decision: project rules load only when the project is trusted; the file is
+// written regardless so a later trust decision picks it up.
 func codexRules() string {
 	var b strings.Builder
 	b.WriteString("# Generated by golem. Mirrors the claude-code adapter's allow/deny list;\n")
@@ -123,7 +102,6 @@ func quoteTokens(tokens []string) string {
 	return strings.Join(quoted, ", ")
 }
 
-// writeCodexRules installs golem's rules file under dir's .codex/rules/.
 func writeCodexRules(dir string) error {
 	rulesDir := filepath.Join(dir, ".codex", "rules")
 	if err := os.MkdirAll(rulesDir, 0o755); err != nil {
@@ -132,19 +110,13 @@ func writeCodexRules(dir string) error {
 	return os.WriteFile(filepath.Join(rulesDir, "golem.rules"), []byte(codexRules()), 0o644)
 }
 
-// GenerateArtifacts writes the codex rules file at the repo root.
-//
-// There are no per-role files to project: codex has no subagent-definition
-// format, so roles reach the agent inlined in the prompt via BuildPrompt,
-// exactly as the claude adapter's one-shot invocations already do.
-// Writing an AGENTS.md was considered and rejected: it would have to live
-// at the repository root, where it collides with the operator's own
-// AGENTS.md.
+// Decision: no per-role files: codex has no subagent format, so roles are
+// inlined via BuildPrompt. An AGENTS.md was rejected because it would collide
+// with the operator's own at the repo root.
 func (c Codex) GenerateArtifacts(repoRoot string, roleContent map[string]string) error {
 	return writeCodexRules(repoRoot)
 }
 
-// WorktreeSetup installs the same rules in a fresh worktree.
 func (c Codex) WorktreeSetup(worktreePath string) error {
 	if err := writeCodexRules(worktreePath); err != nil {
 		return err
@@ -172,14 +144,14 @@ func (c Codex) RunAgent(ctx context.Context, role string, in Context, model stri
 		cwd, argv = session.root, readOnlySandbox(argv)
 	}
 	cmd := agentCmd(ctx, c.opts, cwd, argv...)
-	in.SpillUnreadable = session.noTools // a no-tool session cannot open the saved files; the excerpt is all it has
+	in.SpillUnreadable = session.noTools // Decision: a no-tool session cannot open the saved files; the excerpt is all it has
 	cmd.Stdin = strings.NewReader(BuildPrompt(in))
 
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
 	if err := runAgentCmd(cmd); err != nil {
-		// Both streams, as with claude: codex exec streams progress to
+		// Decision: Both streams, as with claude: codex exec streams progress to
 		// stderr and prints the final message to stdout, so a failure's
 		// reason can be on either.
 		return Result{}, fmt.Errorf("codex exec failed for role %s: %w%s%s",
@@ -209,7 +181,6 @@ func (c Codex) RunPhase(ctx context.Context, dir, prompt string, out io.Writer, 
 	return nil
 }
 
-// readOnlySandbox forces the diagnoser's sandbox read-only; its hook already denies every tool.
 func readOnlySandbox(argv []string) []string {
 	out := append([]string{}, argv...)
 	for i := 0; i+1 < len(out); i++ {

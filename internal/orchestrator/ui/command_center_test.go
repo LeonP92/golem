@@ -122,7 +122,6 @@ func TestDashboardRendersCommandCenter(t *testing.T) {
 func TestStepTiming(t *testing.T) {
 	now := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
 	at := func(m int) time.Time { return now.Add(-time.Duration(m) * time.Minute) }
-	// newest first: qa logged at -5 and -9, the worker before that at -30.
 	log := []db.LogEntry{
 		{FromRole: "qa", CreatedAt: at(5)},
 		{FromRole: "qa", CreatedAt: at(9)},
@@ -146,7 +145,7 @@ func TestStepTiming(t *testing.T) {
 	}
 }
 
-// The page polls every 10s: it must not pull whole agent outputs.
+// Decision: The page polls every 10s: it must not pull whole agent outputs.
 func TestCommandCenterReadsOnlyMessageHeads(t *testing.T) {
 	gdb, err := db.Open(":memory:")
 	if err != nil {

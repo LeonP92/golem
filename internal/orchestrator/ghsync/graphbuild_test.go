@@ -67,7 +67,7 @@ func TestGraphBuildClaim(t *testing.T) {
 	})
 
 	t.Run("a stale build frees the slot", func(t *testing.T) {
-		// Otherwise a shem that died holding a build disables the button for
+		// Decision: Otherwise a shem that died holding a build disables the button for
 		// the life of the deployment — the same shape as a parked outbox row
 		// with nothing able to un-park it.
 		gdb := newDB(t)
@@ -81,7 +81,7 @@ func TestGraphBuildClaim(t *testing.T) {
 	})
 
 	t.Run("concurrent requests produce exactly one build", func(t *testing.T) {
-		// The claim is the UPDATE's own WHERE clause rather than a read then
+		// Decision: The claim is the UPDATE's own WHERE clause rather than a read then
 		// a write, so two operators pressing the button together cannot both
 		// dispatch and have the shem run two builds over one checkout.
 		gdb := newDB(t)

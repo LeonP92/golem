@@ -653,6 +653,7 @@ internal/
   gate/             ← build/test gate runner
   epic/             ← epic plan core: schema, validation, readiness
   tester/           ← tester verdict contract and scenario sandbox
+  commentlint/      ← comment ratchet checker (run by `make check` and CI)
   orchestrator/     ← orchestrator packages (db, auth, api, epics, ghsync, ws, sse, ui)
   shem/             ← shem packages (config, client, worker)
 deploy/
@@ -662,6 +663,17 @@ deploy/
 docs/
   releases/         ← upgrade notes
 ```
+
+## Comments
+
+Go code carries no comments except a `Decision:` comment that records a
+non-obvious why (an invariant, a security reason, an ordering requirement, an
+external quirk). `go run ./cmd/commentlint` enforces it with a ratchet: the
+committed `.commentlint-baseline` lists how many other comments each file may
+still hold, and a file may never exceed its entry. After removing comments, run
+`go run ./cmd/commentlint -update` to tighten it; the command refuses to raise
+a count. Never use `Decision:` to excuse a shortcut: fix it or file an issue.
+`/delete-comment [path]` (see `.claude/skills/delete-comment`) repeats the audit.
 
 Golem built Golem. The reviewer approved.
 

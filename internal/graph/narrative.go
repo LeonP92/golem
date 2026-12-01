@@ -11,7 +11,7 @@ import (
 	"sync"
 )
 
-// SubsystemNarrativeCache persists cluster narratives on disk keyed by
+// Decision: SubsystemNarrativeCache persists cluster narratives on disk keyed by
 // ClusterHash, so unchanged clusters never reach the LLM. Rejected
 // outputs are cached too (Failed) so incremental updates don't re-bill
 // them on every run. Safe for concurrent use.
@@ -27,8 +27,6 @@ type narrativeEntry struct {
 	Failed    bool   `json:"failed,omitempty"`
 }
 
-// LoadNarrativeCache reads the cache file at path. A missing file yields
-// an empty cache; an unreadable one yields an empty cache and the error.
 func LoadNarrativeCache(path string) (*SubsystemNarrativeCache, error) {
 	c := &SubsystemNarrativeCache{path: path, entries: map[string]narrativeEntry{}}
 	data, err := os.ReadFile(path)
@@ -45,8 +43,6 @@ func LoadNarrativeCache(path string) (*SubsystemNarrativeCache, error) {
 	return c, nil
 }
 
-// Lookup returns the cached narrative for hash. failed reports a cached
-// quality-gate rejection; ok is false when hash is not cached at all.
 func (c *SubsystemNarrativeCache) Lookup(hash string) (narrative string, failed, ok bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -60,15 +56,12 @@ func (c *SubsystemNarrativeCache) Set(subsystem, hash, narrative string) {
 	c.entries[hash] = narrativeEntry{Subsystem: subsystem, Narrative: narrative}
 }
 
-// SetFailed records that the cluster at hash produced a rejected narrative.
 func (c *SubsystemNarrativeCache) SetFailed(subsystem, hash string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.entries[hash] = narrativeEntry{Subsystem: subsystem, Failed: true}
 }
 
-// Prune drops every entry whose hash is not in keep, so superseded
-// cluster versions don't accumulate.
 func (c *SubsystemNarrativeCache) Prune(keep map[string]bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -89,8 +82,6 @@ func (c *SubsystemNarrativeCache) Save() error {
 	return atomicWriteFile(c.path, data, 0o644)
 }
 
-// ClusterBySubsystem groups modules by their Subsystem tag; the returned
-// map's values are sorted by module path for a deterministic order.
 func ClusterBySubsystem(graphs []ModuleGraph) map[string][]ModuleGraph {
 	out := map[string][]ModuleGraph{}
 	for _, g := range graphs {
@@ -106,9 +97,6 @@ func ClusterBySubsystem(graphs []ModuleGraph) map[string][]ModuleGraph {
 	return out
 }
 
-// ClusterHash returns a stable hash for a subsystem cluster covering the
-// subsystem name, module paths (sorted), and each module's PackageDoc.
-// Any content change invalidates the cached narrative.
 func ClusterHash(subsystem string, cluster []ModuleGraph) string {
 	var b strings.Builder
 	b.WriteString(subsystem)
@@ -123,9 +111,6 @@ func ClusterHash(subsystem string, cluster []ModuleGraph) string {
 	return fmt.Sprintf("%x", sum[:12])
 }
 
-// BuildClusterPrompt returns the plain-text data body for an LLM cluster
-// narrative call. The role prompt is expected to describe the requested
-// output shape (JSON with {subsystem, narrative}).
 func BuildClusterPrompt(subsystem string, cluster []ModuleGraph) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "Subsystem: %s\n\n", subsystem)
@@ -134,7 +119,6 @@ func BuildClusterPrompt(subsystem string, cluster []ModuleGraph) string {
 		fmt.Fprintf(&b, "- %s\n", g.Module)
 	}
 	b.WriteString("\nTop-doc excerpts:\n")
-	// Pick top 3 modules by PackageDoc length as most-informative.
 	sorted := make([]ModuleGraph, len(cluster))
 	copy(sorted, cluster)
 	sort.SliceStable(sorted, func(i, j int) bool { return len(sorted[i].PackageDoc) > len(sorted[j].PackageDoc) })
@@ -151,7 +135,7 @@ func BuildClusterPrompt(subsystem string, cluster []ModuleGraph) string {
 	return b.String()
 }
 
-// ExtractNarrativeJSON parses an LLM output as a JSON object with a
+// Decision: ExtractNarrativeJSON parses an LLM output as a JSON object with a
 // "narrative" field. Falls back to returning the raw output when parsing
 // fails (models sometimes emit extra prose around the JSON).
 func ExtractNarrativeJSON(output string) string {
@@ -168,10 +152,6 @@ func ExtractNarrativeJSON(output string) string {
 	return strings.TrimSpace(output)
 }
 
-// ValidateNarrative applies the narrative quality gates:
-// non-empty, >= 100 chars, references at least 2 module names from the
-// cluster, and does not contain forbidden template phrases. Returns nil
-// on success, error describing the failure otherwise.
 func ValidateNarrative(narrative string, cluster []ModuleGraph) error {
 	if len(narrative) < 100 {
 		return fmt.Errorf("narrative too short (%d chars)", len(narrative))
@@ -187,7 +167,7 @@ func ValidateNarrative(narrative string, cluster []ModuleGraph) error {
 			return fmt.Errorf("narrative contains forbidden template phrase %q", p)
 		}
 	}
-	// Required reference count scales with cluster size: single-module
+	// Decision: Required reference count scales with cluster size: single-module
 	// clusters can only reference one name, so demanding >=2 would be
 	// impossible. For clusters with 2+ modules, require >=2 refs.
 	required := 2
@@ -196,7 +176,7 @@ func ValidateNarrative(narrative string, cluster []ModuleGraph) error {
 	}
 	refs := 0
 	for _, g := range cluster {
-		// Match on the last path segment (leaf module name) since paths
+		// Decision: Match on the last path segment (leaf module name) since paths
 		// are unwieldy in prose but leaf names show up naturally.
 		leaf := g.Module
 		if i := strings.LastIndex(leaf, "/"); i >= 0 {
@@ -215,7 +195,7 @@ func ValidateNarrative(narrative string, cluster []ModuleGraph) error {
 	return fmt.Errorf("narrative references %d/%d required module names", refs, required)
 }
 
-// StubNarrative is the visible fallback rendered when a cluster narrative
+// Decision: StubNarrative is the visible fallback rendered when a cluster narrative
 // cannot be produced. It is deliberately shaped to be noticeable in
 // review, not hidden as silent noise.
 func StubNarrative(subsystem string) string {

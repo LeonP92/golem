@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// A nested Golem CLI needs the allow-list policy to run gates, but neither it
+// Decision: A nested Golem CLI needs the allow-list policy to run gates, but neither it
 // nor repository commands may receive Golem's credentials.
 func TestAsGolemCLICarriesGatePolicyWithoutGolemSecrets(t *testing.T) {
 	t.Setenv("GOLEM_GITHUB_TOKEN", "ghp_must_not_reach_the_agent")

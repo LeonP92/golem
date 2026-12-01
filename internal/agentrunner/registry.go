@@ -6,7 +6,6 @@ import (
 	"strings"
 )
 
-// Options is the operator-declared part of an adapter's configuration.
 type Options struct {
 	RepoRoot  string
 	Command   string
@@ -16,8 +15,6 @@ type Options struct {
 
 var registry = map[string]func(Options) Adapter{}
 
-// Register adds an adapter factory. It panics on a duplicate name or a nil
-// factory: both are programming errors visible at init.
 func Register(name string, f func(Options) Adapter) {
 	if f == nil {
 		panic("agentrunner: nil factory for adapter " + name)
@@ -28,7 +25,6 @@ func Register(name string, f func(Options) Adapter) {
 	registry[name] = f
 }
 
-// New builds the named adapter.
 func New(name string, o Options) (Adapter, error) {
 	f, ok := registry[name]
 	if !ok {
@@ -37,7 +33,6 @@ func New(name string, o Options) (Adapter, error) {
 	return f(o), nil
 }
 
-// Names returns the registered adapter names, sorted.
 func Names() []string {
 	out := make([]string, 0, len(registry))
 	for n := range registry {

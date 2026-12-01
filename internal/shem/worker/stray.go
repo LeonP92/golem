@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 )
 
-// adoptStrayTicketFile moves name into ticketDir when the agent wrote it to
+// Decision: adoptStrayTicketFile moves name into ticketDir when the agent wrote it to
 // the worktree's copy of the ticket directory instead. An agent that cd's into
 // its worktree resolves the prompt's relative .golem/tickets/<id>/ path there,
 // and the phase would then fail validation for a file it did write. The stray

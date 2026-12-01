@@ -13,7 +13,7 @@ import (
 func TestListIssuesSince(t *testing.T) {
 	tests := []struct {
 		name       string
-		reqETag    string // etag passed into ListIssuesSince, simulating a stored value
+		reqETag    string
 		status     int
 		body       string
 		respETag   string

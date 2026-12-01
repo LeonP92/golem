@@ -33,7 +33,6 @@ func GraphDeps(args []string, stdout, stderr io.Writer) int {
 		return 0
 	}
 
-	// Exact match first, then case-insensitive fallback.
 	var found *graph.ModuleGraph
 	for i := range graphs {
 		if graphs[i].Module == target {

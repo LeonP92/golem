@@ -23,7 +23,6 @@ func TestEpicPlanValidate(t *testing.T) {
 		t.Errorf("summary missing: %s", out.String())
 	}
 
-	// A wrong branch target is every bit as invalid as a structural error.
 	bad := strings.Replace(good, `"requirement_ids":["R1"]`, `"requirement_ids":["R1"],"branch_target":"main"`, 1)
 	if err := os.WriteFile(path, []byte(bad), 0o600); err != nil {
 		t.Fatal(err)

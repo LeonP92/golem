@@ -8,9 +8,6 @@ import (
 
 var shellTools = map[string]bool{"bash": true, "sh": true, "zsh": true, "shell": true, "exec_command": true}
 
-// commandSegments returns the token list of every command in the call: for a
-// shell tool the args form one command line that is split at ; & | ( ) newlines
-// and backticks; any other tool is a single command made of its name and args.
 func commandSegments(tool string, args []string) [][]string {
 	if shellTools[strings.ToLower(tool)] {
 		return splitCommandLine(strings.Join(args, " "), 0)
@@ -18,10 +15,9 @@ func commandSegments(tool string, args []string) [][]string {
 	return [][]string{append([]string{tool}, args...)}
 }
 
-// splitCommandLine tokenizes a shell command line without evaluating it.
-// Quotes group words and are removed; separators outside quotes start a new
-// command; `sh -c "<script>"` also yields
-// the commands of the script. It is a heuristic, not a shell parser.
+// Decision: tokenizes without evaluating: quotes group words, separators
+// outside quotes start a new command, and `sh -c` scripts are expanded. A
+// heuristic, not a shell parser.
 func splitCommandLine(line string, depth int) [][]string {
 	var segments [][]string
 	var current []string

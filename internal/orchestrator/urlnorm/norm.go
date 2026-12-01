@@ -5,9 +5,6 @@ import (
 	"strings"
 )
 
-// Normalize returns a canonical form of a git remote URL:
-// scheme and host are lowercased, trailing ".git" and "/" are stripped,
-// and query and fragment are removed. The operation is idempotent.
 func Normalize(raw string) string {
 	u, err := url.Parse(strings.ToLower(raw))
 	if err != nil {

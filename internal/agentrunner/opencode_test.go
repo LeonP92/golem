@@ -39,7 +39,7 @@ func TestOpenCodeRejectsInvalidModel(t *testing.T) {
 	}
 }
 
-// Opencode's last matching permission rule wins, so the emission order is
+// Decision: Opencode's last matching permission rule wins, so the emission order is
 // the security property: catch-all first, allows next, denies last.
 func TestOpenCodePermissionOrder(t *testing.T) {
 	raw := opencodePermissionJSON()
@@ -71,8 +71,6 @@ func TestOpenCodePermissionOrder(t *testing.T) {
 	}
 }
 
-// The config merge preserves unrelated top-level keys an operator set,
-// mirroring the claude adapter's settings.json merge.
 func TestOpenCodeConfigPreservesOtherKeys(t *testing.T) {
 	dir := t.TempDir()
 	seed := `{"model": "anthropic/claude-opus-4-5", "permission": {"old": true}}` + "\n"

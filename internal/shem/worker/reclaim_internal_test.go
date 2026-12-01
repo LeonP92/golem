@@ -12,7 +12,7 @@ import (
 	"github.com/leonp92/golem/internal/shem/config"
 )
 
-// A ticket the orchestrator reaped while this shem was still running it must
+// Decision: A ticket the orchestrator reaped while this shem was still running it must
 // be taken back, and only that: a reaped ticket this shem is NOT running is
 // left in the pool for a normal claim, which resumes it from its checkpoint.
 //
@@ -55,7 +55,7 @@ func TestReclaimReaped_TakesBackOnlyTicketsRunningHere(t *testing.T) {
 	}
 }
 
-// With nothing running there is nothing to take back, so the worker must not
+// Decision: With nothing running there is nothing to take back, so the worker must not
 // ask at all: this runs on every poll tick.
 func TestReclaimReaped_IdleShemMakesNoRequest(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

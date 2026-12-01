@@ -45,7 +45,7 @@ func TestKnownOperationalStops(t *testing.T) {
 			t.Errorf("not human: %s", s)
 		}
 	}
-	// Agents' own prose ("I did not weaken any test") must not park a ticket.
+	// Decision: Agents' own prose ("I did not weaken any test") must not park a ticket.
 	for _, s := range []string{"gate command returned exit 2", "agent exited: I did not weaken any test", "reviewer FAIL: assertion missing", "plan validation: unresolved step", "agent left local ticket at implement"} {
 		if humanOnlyFailure(s) {
 			t.Errorf("did not reach model: %s", s)
@@ -77,7 +77,6 @@ func (r *evidenceRunner) RunAgent(_ context.Context, role string, in agentrunner
 	return agentrunner.Result{Output: `{"route":"retry","reason":"assertion wrong","feedback":"fix assertion"}`}, nil
 }
 
-// scriptedRunner answers the diagnoser with outputs in order.
 type scriptedRunner struct {
 	agentrunner.Runner
 	outputs []string
@@ -104,7 +103,6 @@ func TestDiagnoserRetriesOneMalformedAnswer(t *testing.T) {
 	}
 }
 
-// diagnoseFixture is a ticket directory with a worktree diff and one reviewer finding.
 func diagnoseFixture(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
@@ -143,7 +141,7 @@ func TestDiagnoserReceivesEvidenceAndModel(t *testing.T) {
 	}
 }
 
-// One gate output line over the read limit used to park the ticket with
+// Decision: One gate output line over the read limit used to park the ticket with
 // "bufio.Scanner: token too long"; the diagnosis now runs and sees the end.
 func TestDiagnoserReadsOverlongEvidenceLine(t *testing.T) {
 	dir := diagnoseFixture(t)
@@ -169,7 +167,7 @@ func TestDiagnoserReadsOverlongEvidenceLine(t *testing.T) {
 	}
 }
 
-// A long line used to end forwarding for the rest of the ticket.
+// Decision: A long line used to end forwarding for the rest of the ticket.
 func TestForwardNewLinesSurvivesOverlongLine(t *testing.T) {
 	var got []client.LogPayload
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -193,14 +191,13 @@ func TestForwardNewLinesSurvivesOverlongLine(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f.WriteString(`{"role":"half`) // a writer mid-append
+	f.WriteString(`{"role":"half`)
 	f.Close()
 	forwarded := 0
 	forwardNewLines(path, "t1", &forwarded, client.New(srv.URL, "k", "s"))
 	if forwarded != 2 || len(got) != 2 || got[1].Message != "after" {
 		t.Fatalf("forwarded %d, got %d", forwarded, len(got))
 	}
-	// Truncated once, by the reader, and in plain text.
 	if m := got[0].Message; len(m) > maxForwardedMessage || !strings.HasSuffix(m, "xxx\nFAIL TestHandler") ||
 		strings.Count(m, "[line truncated") != 1 || strings.Count(m, "[...") != 1 || got[0].FromRole != "gate" {
 		t.Fatalf("long entry: %d bytes, role %q", len(m), got[0].FromRole)
@@ -225,7 +222,7 @@ func TestPhaseErrorsCarryOperationalEvidence(t *testing.T) {
 	}
 }
 
-// This runs the actual worker dispatch over real authenticated HTTP handlers,
+// Decision: This runs the actual worker dispatch over real authenticated HTTP handlers,
 // SQLite transactions and git evidence. Only model inference and repair are
 // substituted, keeping the test free and deterministic.
 func TestAttentionWorkerEndToEnd(t *testing.T) {
@@ -287,7 +284,6 @@ func TestAttentionWorkerEndToEnd(t *testing.T) {
 			if (decisions == 1) != tc.wantDecision {
 				t.Fatalf("DECISION entries: %d", decisions)
 			}
-			// A usage limit is no longer parked to a human: it waits for the reset.
 			waiting := tc.name == "usage stop" && fresh.AttentionWaitKind == "usage_limit" && fresh.AttentionWaitUntil != nil
 			if tc.wantRuns == 0 && !waiting && (fresh.Phase != "needs-attention" || fresh.AttentionEligible) {
 				t.Fatalf("unsafe route: %+v", fresh)
@@ -363,7 +359,7 @@ func TestCodeProgressMeasuresDirtyWorkWithoutRequiringCommit(t *testing.T) {
 	}
 }
 
-// Real resume/verify/review commands plus a real git worktree prove repair
+// Decision: Real resume/verify/review commands plus a real git worktree prove repair
 // reaches ready-for-review without a human note. The only fake is inference.
 func TestAttentionRepairsThroughRealExecutorAndCLI(t *testing.T) {
 	if runtime.GOOS == "windows" {
@@ -373,7 +369,6 @@ func TestAttentionRepairsThroughRealExecutorAndCLI(t *testing.T) {
 	t.Setenv("PATH", filepath.Dir(bin)+string(os.PathListSeparator)+os.Getenv("PATH"))
 	remote, repo := laneRepos(t, false)
 	runCLI(t, bin, "init", "--repo", repo, "--backend", "claude-code")
-	// Skip graph narration in this fixture. Its model output is not under test.
 	os.MkdirAll(filepath.Join(repo, ".golem", "index"), 0755)
 	stack := newLaneStack(t, remote)
 	tk := db.Ticket{ID: "attention-real-123", RepoRemote: remote, Branch: "ticket/repair", Description: "fix assertion", Phase: "unassigned"}
@@ -406,7 +401,7 @@ func TestAttentionRepairsThroughRealExecutorAndCLI(t *testing.T) {
 	if err := backend.Write(cfgPath); err != nil {
 		t.Fatal(err)
 	}
-	// The first candidate genuinely fails a configured gate command; after
+	// Decision: The first candidate genuinely fails a configured gate command; after
 	// repair the exact same gate and independent review command must pass.
 	gateConfig := "backend: claude-code\ngate:\n  commands:\n    - test \"$(cat assertion.txt)\" = fixed\n"
 	if err := os.WriteFile(filepath.Join(repo, ".golem", "config.yaml"), []byte(gateConfig), 0644); err != nil {

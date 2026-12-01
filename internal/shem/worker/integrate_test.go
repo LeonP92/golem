@@ -51,7 +51,7 @@ func TestIntegrationMovedHeadWaitsForNextReconciliation(t *testing.T) {
 	}
 }
 
-// Exercise the actual poll loop, so recovery cannot silently regress to
+// Decision: Exercise the actual poll loop, so recovery cannot silently regress to
 // startup-only reconciliation again.
 type pollIntegrationExecutor struct {
 	attempts atomic.Int32

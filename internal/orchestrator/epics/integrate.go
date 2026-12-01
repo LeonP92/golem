@@ -7,7 +7,7 @@ import (
 	"gorm.io/gorm"
 )
 
-// RecordVerdict stores a tester verdict (append-only). A verdict is scoped
+// Decision: RecordVerdict stores a tester verdict (append-only). A verdict is scoped
 // to its candidate: an epic node (EpicID + EpicNodeKey) or a standalone
 // ticket (TicketID) — exactly one of the two.
 func RecordVerdict(gdb *gorm.DB, v db.TesterVerdict) error {
@@ -22,7 +22,7 @@ func RecordVerdict(gdb *gorm.DB, v db.TesterVerdict) error {
 	return gdb.Create(&v).Error
 }
 
-// LatestVerdict returns the newest verdict for this exact head, or nil: a
+// Decision: LatestVerdict returns the newest verdict for this exact head, or nil: a
 // verdict for any other head describes code the candidate no longer is.
 func LatestVerdict(gdb *gorm.DB, epicID, nodeKey, headSHA string) *db.TesterVerdict {
 	var vs []db.TesterVerdict

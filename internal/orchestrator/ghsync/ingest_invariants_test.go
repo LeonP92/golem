@@ -10,18 +10,11 @@ import (
 	"github.com/leonp92/golem/internal/orchestrator/ghsync"
 )
 
-// TestIngestNeverOverwritesGolemOwnedFields pins the branch's most-repeated
-// claim, which had no test at all: "GitHub is the source of truth for Title
-// and Description; Phase, Branch, and BaseBranch are Golem-owned and never
-// overwritten here". The invariant is stated in the spec, the plan, the
-// ghsync package doc and IngestRepo's own docstring, and the mutation sweep
-// found that writing base_branch, branch, or checkpoint_sha on every poll
-// passed the entire suite (survivors M6, M7 and M9).
-//
-// It runs every path applyIssue can take, because each one writes a
-// different set of columns, and asserts that the Golem-owned ones come out
-// byte-identical. Phase is checked on the two paths that must not move it;
-// the other two move it deliberately, and assert the phase they move it to.
+// Decision: pins the claim that GitHub is the source of truth for Title and
+// Description while Phase, Branch and BaseBranch are Golem-owned and never
+// overwritten by ingest; it runs every path applyIssue can take, since each
+// writes different columns, and asserts the Golem-owned ones come out
+// byte-identical (Phase checked on the two paths that must not move it).
 func TestIngestNeverOverwritesGolemOwnedFields(t *testing.T) {
 	const (
 		branch     = "ticket/golem-owned-t1"
@@ -31,13 +24,10 @@ func TestIngestNeverOverwritesGolemOwnedFields(t *testing.T) {
 	)
 
 	cases := []struct {
-		name string
-		// seed customises the ticket before the poll.
-		seed func(tk *db.Ticket, shemID uint)
-		// issue is the state the poll finds.
-		issue     github.Issue
-		wantPhase string
-		// wantAssigned reports whether assigned_shem must survive the poll.
+		name         string
+		seed         func(tk *db.Ticket, shemID uint)
+		issue        github.Issue
+		wantPhase    string
 		wantAssigned bool
 	}{
 		{
@@ -56,7 +46,7 @@ func TestIngestNeverOverwritesGolemOwnedFields(t *testing.T) {
 			seed: func(tk *db.Ticket, _ uint) {
 				tk.Phase = "unassigned"
 				tk.IntakeApproved = true
-				// The composed description for this case's issue, so the
+				// Decision: The composed description for this case's issue, so the
 				// poll below genuinely finds nothing changed.
 				tk.ApprovedBodyHash = ghsync.HashDescription("edited title\n\nedited body")
 				tk.BodyHash = ghsync.HashDescription("edited title\n\nedited body")
@@ -169,7 +159,7 @@ func TestIngestNeverOverwritesGolemOwnedFields(t *testing.T) {
 				t.Errorf("phase = %q, want %q", got.Phase, tc.wantPhase)
 			}
 
-			// The fields GitHub genuinely owns must have moved, or the test
+			// Decision: The fields GitHub genuinely owns must have moved, or the test
 			// above would pass on an ingest that did nothing at all. The
 			// description is the COMPOSED title+body, which is what the CLI
 			// stores too and what an agent is shown.
@@ -177,7 +167,7 @@ func TestIngestNeverOverwritesGolemOwnedFields(t *testing.T) {
 				t.Errorf("description = %q, want %q — ingest must sync the composed issue text",
 					got.Description, tc.issue.TicketDescription())
 			}
-			// The gate's invariant, asserted against the row as stored rather
+			// Decision: The gate's invariant, asserted against the row as stored rather
 			// than against what the test thinks was stored.
 			if got.BodyHash != ghsync.HashDescription(got.Description) {
 				t.Errorf("body_hash does not hash this row's own description; " +

@@ -11,12 +11,9 @@ import (
 	ws "github.com/leonp92/golem/internal/orchestrator/ws"
 )
 
-// The read loop for a shem's OLD connection must not tear down its NEW one.
-//
-// When the reaper unregisters a shem it closes the connection; the shem
-// reconnects and registers a new one. The old connection's read loop then
-// exits and unregistered by shem ID alone, closing the new connection too —
-// leaving the shem heartbeating as online while every push to it failed.
+// Decision: the read loop of an OLD connection must not tear down the NEW
+// one: it exited and unregistered by shem ID alone, closing the replacement
+// and leaving the shem heartbeating as online while every push failed.
 func TestHub_UnregisterConnLeavesANewerConnection(t *testing.T) {
 	hub := ws.NewHub()
 	upgrader := websocket.Upgrader{CheckOrigin: func(r *http.Request) bool { return true }}

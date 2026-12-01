@@ -34,7 +34,7 @@ repos:
 }
 
 func TestLoad_Fields(t *testing.T) {
-	// Load honours these as overrides, so a shem's own environment would
+	// Decision: Load honours these as overrides, so a shem's own environment would
 	// otherwise decide what this test reads back.
 	t.Setenv("GOLEM_SHEM_API_KEY", "")
 	t.Setenv("GOLEM_SHEM_NAME", "")
@@ -114,7 +114,7 @@ func TestAttentionPolicy(t *testing.T) {
 	}
 }
 
-// GOLEM_BACKEND is how a container picks its backend at runtime: it selects
+// Decision: GOLEM_BACKEND is how a container picks its backend at runtime: it selects
 // the adapter when shem.yaml declares none, and only a genuinely conflicting
 // explicit adapter is a startup error.
 func TestLoad_GolemBackendPrecedence(t *testing.T) {

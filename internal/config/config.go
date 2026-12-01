@@ -10,7 +10,7 @@ import (
 
 type GateConfig struct {
 	Commands []string `yaml:"commands"`
-	// EnvironmentChecks run before code checks and never trigger automatic code repair.
+	// Decision: EnvironmentChecks run before code checks and never trigger automatic code repair.
 	EnvironmentChecks []string `yaml:"environment_checks"`
 }
 
@@ -25,15 +25,13 @@ type GraphConfig struct {
 	ExtraExtensions []string `yaml:"extra_extensions"`
 }
 
-// GitHubConfig configures CLI-mode GitHub access.
-//
-// Write defaults to false. An orchestrator-managed repository must have
-// exactly one writer, or the CLI and the orchestrator will post duplicate
-// comments and fight over labels. `golem init` sets Write true for standalone
-// use; the shem sets it false for repos it manages.
+// Decision: Write defaults to false: an orchestrator-managed repository must
+// have exactly one writer or the CLI and orchestrator post duplicate comments
+// and fight over labels; golem init sets it true for standalone use, the shem
+// sets it false for managed repos.
 type GitHubConfig struct {
-	Repo  string `yaml:"repo"`  // "org/repo" (required; not inferred from the git remote)
-	Label string `yaml:"label"` // trigger label, default "golem"
+	Repo  string `yaml:"repo"` // Decision: "org/repo" (required; not inferred from the git remote)
+	Label string `yaml:"label"`
 	Write bool   `yaml:"write"`
 }
 
@@ -49,26 +47,21 @@ type Config struct {
 	QA                QAConfig          `yaml:"qa"`
 }
 
-// QAConfig switches the optional QA stage. The zero value is off, so a repo
-// that never mentions qa behaves exactly as before.
+// Decision: the zero value is off, so a repo that never mentions qa behaves
+// as before.
 type QAConfig struct {
 	Enabled bool `yaml:"enabled"`
-	// AfterReview runs QA only once the review gate has passed, trading
+	// Decision: AfterReview runs QA only once the review gate has passed, trading
 	// latency for not spending a QA run on a ticket the reviewer rejects.
 	AfterReview bool `yaml:"after_review"`
 }
 
-// DefaultReviewMaxDiffBytes is the largest diff the reviewer gets whole.
 const DefaultReviewMaxDiffBytes = 400_000
 
 type ReviewConfig struct {
-	// MaxDiffBytes is the largest diff sent to the reviewer whole; a larger one
-	// is sent as a per-file summary and excerpt, with the full diff on disk.
-	// 0 means the default.
 	MaxDiffBytes int `yaml:"max_diff_bytes"`
 }
 
-// ReviewMaxDiffBytes resolves the reviewer diff cap.
 func (c *Config) ReviewMaxDiffBytes() int {
 	if c.Review.MaxDiffBytes > 0 {
 		return c.Review.MaxDiffBytes
@@ -76,15 +69,14 @@ func (c *Config) ReviewMaxDiffBytes() int {
 	return DefaultReviewMaxDiffBytes
 }
 
-// Load reads and validates a Golem config.yaml. Backend is required —
-// golem init never writes a config without one (spec: Distribution &
-// Ownership — no silent default).
+// Decision: backend is required: golem init never writes a config without
+// one, so there is no silent default.
 func Load(path string) (*Config, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, err
 	}
-	// An absent tool_policy block keeps worktree-only writes on; an explicit false turns them off.
+	// Decision: An absent tool_policy block keeps worktree-only writes on; an explicit false turns them off.
 	cfg := Config{ToolPolicy: PolicyConfig{AllowWorktreeOnly: true}}
 	if err := yaml.Unmarshal(data, &cfg); err != nil {
 		return nil, fmt.Errorf("parsing %s: %w", path, err)

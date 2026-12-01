@@ -25,10 +25,8 @@ description: Golem %s role
 
 `
 
-// GenerateClaudeCodeArtifacts translates neutral role content into
-// Claude Code subagent definitions. This is a projection of the neutral
-// role files, not the source of truth (spec: Architecture Overview) —
-// re-running it after a role file changes regenerates the artifact.
+// Decision: a projection of the neutral role files, not the source of truth;
+// re-running it regenerates the artifact.
 func GenerateClaudeCodeArtifacts(repoRoot string, roleContent map[string]string) error {
 	agentsDir := filepath.Join(repoRoot, ".claude", "agents")
 	if err := os.MkdirAll(agentsDir, 0o755); err != nil {
@@ -49,12 +47,11 @@ func init() {
 	Register("claude-code", func(o Options) Adapter { return ClaudeCode{opts: o} })
 }
 
-// ClaudeCode runs the `claude` CLI with the host's own authentication.
 type ClaudeCode struct{ opts Options }
 
 func (c ClaudeCode) Name() string { return "claude-code" }
 
-// ReservedArgs includes -p because `claude` treats it as --print.
+// Decision: ReservedArgs includes -p because `claude` treats it as --print.
 func (c ClaudeCode) ReservedArgs() []string {
 	return []string{"--print", "-p", "--model", "--settings", "--tools", "--disallowedTools", "--dangerously-skip-permissions", "--setting-sources", "--strict-mcp-config"}
 }
@@ -74,7 +71,6 @@ func (c ClaudeCode) argv(model string) ([]string, error) {
 	return append(args, c.opts.ExtraArgs...), nil
 }
 
-// GenerateArtifacts writes the Claude Code subagent definitions and commands.
 func (c ClaudeCode) GenerateArtifacts(repoRoot string, roleContent map[string]string) error {
 	if err := GenerateClaudeCodeArtifacts(repoRoot, roleContent); err != nil {
 		return err
@@ -123,13 +119,10 @@ Run ` + "`golem tickets --repo .`" + ` and report the output.
 `
 
 var claudeCodeAllowList = []string{
-	// Version control
 	"Bash(git *)",
-	// Golem CLI
 	"Bash(golem *)",
 	"Bash(./golem *)",
 	"Bash(./golem.exe *)",
-	// Language build tools
 	"Bash(go *)",
 	"Bash(python3 *)",
 	"Bash(python *)",
@@ -143,7 +136,6 @@ var claudeCodeAllowList = []string{
 	"Bash(mvn *)",
 	"Bash(gradle *)",
 	"Bash(make *)",
-	// Shell utilities (needed for any language)
 	"Bash(ls *)",
 	"Bash(cat *)",
 	"Bash(echo *)",
@@ -157,11 +149,10 @@ var claudeCodeAllowList = []string{
 	"Bash(grep *)",
 	"Bash(sed *)",
 	"Bash(awk *)",
-	// Windows PowerShell
 	"PowerShell(git *)",
 	"PowerShell(go *)",
 	`PowerShell(.\golem*)`,
-	// File operations. Anchored to the settings file's directory (the repo
+	// Decision: File operations. Anchored to the settings file's directory (the repo
 	// or worktree root): an unanchored "Edit(**)" is relative to the session's
 	// current directory, so an agent that cd's into its worktree to read code
 	// loses write access to the ticket directory above it, and spec.md or
@@ -169,9 +160,6 @@ var claudeCodeAllowList = []string{
 	"Edit(/**)",
 }
 
-// bashDeny blocks destructive or network-exfiltrating commands that agents
-// have no legitimate need for inside a repo worktree; each backend wraps these
-// patterns in its own rule syntax.
 var bashDeny = func() []string {
 	var rules []string
 	for _, prefix := range gating.DeniedCommands() {
@@ -203,17 +191,13 @@ func union(base, additions []string) []string {
 	return result
 }
 
-// mergeClaudeCodeSettings adds golem's missing allow/deny rules to the
-// settings file at path (used by GenerateClaudeCodeArtifacts and
-// WorktreeSetup). It merges, never drops existing fields, and leaves the file
-// untouched when nothing is missing.
 func mergeClaudeCodeSettings(path string) error {
 	existing, err := os.ReadFile(path) //nolint:gosec // the repository's own settings file
 	if err != nil && !os.IsNotExist(err) {
 		return err
 	}
 
-	// Raw maps, so fields this code does not know about pass through as-is.
+	// Decision: Raw maps, so fields this code does not know about pass through as-is.
 	existing = bytes.TrimPrefix(existing, []byte("\xef\xbb\xbf"))
 	var raw map[string]json.RawMessage
 	if len(existing) > 0 && (json.Unmarshal(existing, &raw) != nil || raw == nil) {
@@ -234,7 +218,7 @@ func mergeClaudeCodeSettings(path string) error {
 	allow, allowAdded := mergeRuleList(perms["allow"], claudeCodeAllowList)
 	deny, denyAdded := mergeRuleList(perms["deny"], claudeCodeDenyList)
 	if !allowAdded && !denyAdded {
-		return nil // already grants and denies everything golem needs
+		return nil
 	}
 
 	if perms["allow"], err = marshalJSON(allow); err != nil {
@@ -261,9 +245,6 @@ func mergeClaudeCodeSettings(path string) error {
 	return os.WriteFile(path, out.Bytes(), 0o644) //nolint:gosec // settings are not secret
 }
 
-// mergeRuleList unions golem's rules into an existing permissions list and
-// reports whether the list changed. A list that is absent or is not an array
-// of strings counts as empty.
 func mergeRuleList(existing json.RawMessage, golem []string) ([]string, bool) {
 	var have []string
 	if len(existing) > 0 && json.Unmarshal(existing, &have) != nil {
@@ -273,7 +254,7 @@ func mergeRuleList(existing json.RawMessage, golem []string) ([]string, bool) {
 	return merged, len(existing) == 0 || len(merged) != len(have)
 }
 
-// marshalJSON is json.Marshal without HTML escaping, so a rule such as
+// Decision: marshalJSON is json.Marshal without HTML escaping, so a rule such as
 // "Bash(a && b)" is written as typed rather than with each & escaped to a
 // \u-sequence.
 func marshalJSON(v any) ([]byte, error) {
@@ -297,9 +278,8 @@ func GenerateClaudeCodeCommands(repoRoot string) error {
 	return os.WriteFile(filepath.Join(dir, "tickets.md"), []byte(ticketsSkill), 0o644)
 }
 
-// WorktreeSetup merges golem's permissions into the worktree's
-// .claude/settings.json (the repository's committed file, as the checkout
-// just produced it) rather than replacing it.
+// Decision: merges into the repository's committed .claude/settings.json
+// rather than replacing it.
 func (c ClaudeCode) WorktreeSetup(worktreePath string) error {
 	if err := mergeClaudeCodeSettings(filepath.Join(worktreePath, ".claude", "settings.json")); err != nil {
 		return err
@@ -326,9 +306,8 @@ func (c ClaudeCode) RunAgent(ctx context.Context, role string, in Context, model
 	if session.noTools {
 		cwd = session.root
 	}
-	// A tool-less session cannot open the files BuildPrompt saves, and says so.
 	in.SpillUnreadable = session.noTools
-	prompt := BuildPrompt(in) // may create in.SpillDir
+	prompt := BuildPrompt(in)
 	if !session.noTools {
 		argv = append(argv, spillAccess(in.SpillDir)...)
 	}
@@ -339,13 +318,9 @@ func (c ClaudeCode) RunAgent(ctx context.Context, role string, in Context, model
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
 	if err := runAgentCmd(cmd); err != nil {
-		// BOTH streams. Claude Code reports most of what goes wrong on
-		// stdout — "Not logged in · Please run /login", an unreadable
-		// setting, a refused tool — and this used to report only stderr, so
-		// a failure surfaced as an exit status next to whatever unrelated
-		// noise happened to be on the other stream. In the case that
-		// prompted this, stderr held a single line about a SessionEnd hook
-		// while the reason sat unread in stdout.
+		// Decision: capture both streams: Claude Code reports most failures
+		// on stdout (not logged in, unreadable setting, refused tool), so
+		// stderr alone hid the reason.
 		return Result{}, fmt.Errorf("claude --print failed for role %s: %w%s%s",
 			role, err, labelled("stderr", evidence.Clean(stderr.String())), labelled("stdout", evidence.Clean(stdout.String())))
 	}
@@ -373,14 +348,8 @@ func (c ClaudeCode) RunPhase(ctx context.Context, dir, prompt string, out io.Wri
 	return nil
 }
 
-// maxCapturedStream bounds how much of a failed agent's output reaches the
-// error. Claude's stdout can be the whole of a long answer; the tail is what
-// carries the failure.
 const maxCapturedStream = 2000
 
-// labelled renders a captured stream for an error message, tail-first when it
-// is long, and renders nothing at all when the stream is empty so an error
-// does not carry a heading with nothing under it.
 func labelled(name, out string) string {
 	out = strings.TrimSpace(out)
 	if out == "" {
@@ -393,15 +362,12 @@ func labelled(name, out string) string {
 	return "\n--- " + name + " ---\n" + out
 }
 
-// skipWorktree keeps golem's edits to a tracked file out of `git add -A`;
-// it fails harmlessly when the file is untracked.
 func skipWorktree(worktreePath, rel string) {
 	_ = exec.Command("git", "-C", worktreePath, "update-index", "--skip-worktree", rel).Run() //nolint:gosec
 }
 
-// spillAccess lets a --print session read the files BuildPrompt saved: the
-// directory is outside its working directory, and a read there is otherwise
-// refused with no one to ask. Nothing is added when no file was saved.
+// Decision: the spill directory is outside the session's working directory,
+// and a read there is refused with no one to ask.
 func spillAccess(dir string) []string {
 	abs, err := filepath.Abs(dir)
 	if dir == "" || err != nil {
@@ -413,8 +379,7 @@ func spillAccess(dir string) []string {
 	return []string{"--add-dir", abs, "--allowedTools", readRule(abs)}
 }
 
-// readRule is the Read permission for everything under dir: "//" marks an
-// absolute filesystem path, whether it is /data/x or C:/x.
+// Decision: "//" marks an absolute filesystem path, whether /data/x or C:/x.
 func readRule(dir string) string {
 	return "Read(//" + strings.TrimPrefix(filepath.ToSlash(dir), "/") + "/**)"
 }

@@ -15,14 +15,10 @@ import (
 	"github.com/leonp92/golem/internal/ticket"
 )
 
-// IssueList prints open issues carrying the configured trigger label.
-//
-// This never writes to GitHub: it only calls the read-only ListIssuesSince
-// endpoint. cfg.GitHub.Write is not consulted here — no command in this file
-// calls a GitHub write endpoint yet. Write exists so golem init (standalone
-// use) and the shem's ensureRepoReady (orchestrator-managed repos) agree on
-// which side is allowed to become a GitHub writer once a write-capable
-// command is added; see internal/shem/worker/executor.go's setGitHubWrite.
+// Decision: never writes to GitHub: only the read-only ListIssuesSince is
+// called, so cfg.GitHub.Write is not consulted. Write exists so golem init
+// and the shem's ensureRepoReady agree on which side may become a GitHub
+// writer (see setGitHubWrite).
 func IssueList(gh github.Client, cfg *config.Config, out io.Writer) error {
 	owner, name, err := splitRepo(cfg.GitHub.Repo)
 	if err != nil {
@@ -41,15 +37,10 @@ func IssueList(gh github.Client, cfg *config.Config, out io.Writer) error {
 	return nil
 }
 
-// IssueSync pulls the linked issue's current title and body onto the ticket:
-// the ticket description is overwritten with github.Issue.TicketDescription()
-// (GitHub is the source of truth) and issue_url is refreshed. All other
-// state.json fields are preserved because this loads and saves through
-// ticket.State rather than editing raw JSON.
-//
-// This never writes to GitHub: it only calls the read-only GetIssue
-// endpoint. See IssueList's doc comment for why cfg.GitHub.Write is not
-// consulted here.
+// Decision: the description is overwritten with
+// github.Issue.TicketDescription() (GitHub is the source of truth); state is
+// loaded and saved through ticket.State so other fields survive. Read-only,
+// see IssueList.
 func IssueSync(gh github.Client, cfg *config.Config, ticketDir string) error {
 	owner, name, err := splitRepo(cfg.GitHub.Repo)
 	if err != nil {
@@ -74,18 +65,10 @@ func IssueSync(gh github.Client, cfg *config.Config, ticketDir string) error {
 	return nil
 }
 
-// resolveFromIssue fetches issue number n from cfg.GitHub.Repo and returns
-// the fields needed to seed a new ticket from it. Split out from TicketNew
-// so it is testable against github.NewFake() without a real token or
-// network access.
-//
-// description is github.Issue.TicketDescription() — the same value IssueSync
-// computes, and the same value the orchestrator's ingest stores — so that
-// syncing a ticket immediately after creating it from the same, unchanged
-// issue is a no-op, and so that the CLI and orchestrator paths produce
-// byte-identical descriptions. The branch name is derived from the ticket ID,
-// not from the issue title or description, so this has no effect on branch
-// naming.
+// Decision: description is TicketDescription(), the value IssueSync computes
+// and the orchestrator ingest stores, so syncing right after creating from an
+// unchanged issue is a no-op and CLI and orchestrator descriptions are
+// byte-identical.
 func resolveFromIssue(gh github.Client, cfg *config.Config, n int) (description string, issueNumber int, issueURL string, err error) {
 	owner, name, err := splitRepo(cfg.GitHub.Repo)
 	if err != nil {
@@ -98,7 +81,6 @@ func resolveFromIssue(gh github.Client, cfg *config.Config, n int) (description 
 	return issue.TicketDescription(), issue.Number, issue.HTMLURL, nil
 }
 
-// splitRepo parses an "org/repo" string into its parts.
 func splitRepo(repo string) (string, string, error) {
 	parts := strings.Split(strings.TrimSpace(repo), "/")
 	if len(parts) != 2 || parts[0] == "" || parts[1] == "" {
@@ -107,10 +89,8 @@ func splitRepo(repo string) (string, string, error) {
 	return parts[0], parts[1], nil
 }
 
-// newGitHubClient builds a GitHub client from GOLEM_GITHUB_TOKEN. Golem does
-// not invent an alternate token flow (keychains, gh CLI config, etc.) — the
-// environment variable is the only supported source, and its absence fails
-// fast with a clear message rather than an opaque 401 from GitHub.
+// Decision: the environment variable is the only supported token source; its
+// absence fails fast with a clear message rather than an opaque 401.
 func newGitHubClient() (github.Client, error) {
 	token := os.Getenv("GOLEM_GITHUB_TOKEN")
 	if token == "" {
@@ -119,7 +99,6 @@ func newGitHubClient() (github.Client, error) {
 	return github.New(token, "")
 }
 
-// IssueListCmd is the `golem issue list` command.
 func IssueListCmd(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("issue list", flag.ContinueOnError)
 	fs.SetOutput(stderr)
@@ -145,7 +124,6 @@ func IssueListCmd(args []string, stdout, stderr io.Writer) int {
 	return 0
 }
 
-// IssueSyncCmd is the `golem issue sync` command.
 func IssueSyncCmd(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("issue sync", flag.ContinueOnError)
 	fs.SetOutput(stderr)

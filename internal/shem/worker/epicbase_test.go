@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// At run start the integration ref does not exist yet: the child must
+// Decision: At run start the integration ref does not exist yet: the child must
 // still start from the intended commit, resolved from the run's base
 // branch. Once the ref exists, it wins — the child builds on its
 // predecessors.
@@ -15,7 +15,6 @@ func TestResolveBaseSHA(t *testing.T) {
 	ctx := context.Background()
 	mainSHA := strings.TrimSpace(git(t, repo, "rev-parse", "main"))
 
-	// epic/x missing -> fallback to main's commit.
 	sha, err := resolveBaseSHA(ctx, repo, origin, "epic/x", "main")
 	if err != nil {
 		t.Fatalf("fallback: %v", err)
@@ -24,8 +23,6 @@ func TestResolveBaseSHA(t *testing.T) {
 		t.Fatalf("fallback sha = %s, want main %s", sha, mainSHA)
 	}
 
-	// Create epic/x with a successor commit on it: now it resolves
-	// directly, and the fallback is not consulted.
 	work := t.TempDir()
 	git(t, work, "init", "-b", "epic/x", ".")
 	git(t, work, "commit", "--allow-empty", "-m", "pred work")
@@ -40,14 +37,13 @@ func TestResolveBaseSHA(t *testing.T) {
 		t.Fatalf("direct sha = %s, want epic/x %s", sha, epicSHA)
 	}
 
-	// An ordinary ticket whose base cannot be fetched starts from HEAD.
 	head := strings.TrimSpace(git(t, repo, "rev-parse", "HEAD"))
 	if sha, err := resolveBaseSHA(ctx, repo, origin, "missing", ""); err != nil || sha != head {
 		t.Fatalf("missing base = %q, %v; want HEAD %q", sha, err, head)
 	}
 }
 
-// The first finishing child creates the integration ref at the pinned
+// Decision: The first finishing child creates the integration ref at the pinned
 // base SHA; later children find it and change nothing. An existing ref is
 // never advanced.
 func TestEnsureRemoteBaseRef(t *testing.T) {
@@ -63,8 +59,6 @@ func TestEnsureRemoteBaseRef(t *testing.T) {
 		t.Fatalf("remote epic/x = %q, want %s", got, pinned)
 	}
 
-	// Advance main, call again with the old pinned SHA: the ref is
-	// untouched (it exists, so the call is a no-op).
 	git(t, repo, "commit", "--allow-empty", "-m", "later")
 	git(t, repo, "push", origin, "main")
 	if err := ensureRemoteBaseRef(ctx, repo, origin, "main", "epic/x", pinned); err != nil {
@@ -75,13 +69,12 @@ func TestEnsureRemoteBaseRef(t *testing.T) {
 		t.Fatalf("existing ref moved to %q", got)
 	}
 
-	// Empty inputs are silent no-ops (local-only setups, missing pin).
 	for _, args := range [][5]string{
-		{repo, "", "main", "epic/y", pinned},   // no remote
-		{repo, origin, "main", "", pinned},     // no ref to create
-		{repo, origin, "main", "epic/y", ""},   // no pinned SHA
-		{repo, origin, "", "epic/y", pinned},   // no fallback ref to fetch
-		{repo, origin, "main", "main", pinned}, // same ref: never self-create
+		{repo, "", "main", "epic/y", pinned},
+		{repo, origin, "main", "", pinned},
+		{repo, origin, "main", "epic/y", ""},
+		{repo, origin, "", "epic/y", pinned},
+		{repo, origin, "main", "main", pinned},
 	} {
 		if err := ensureRemoteBaseRef(ctx, args[0], args[1], args[2], args[3], args[4]); err != nil {
 			t.Fatalf("no-op %v: %v", args, err)
@@ -92,7 +85,7 @@ func TestEnsureRemoteBaseRef(t *testing.T) {
 	}
 }
 
-// no_push and local:// repos have nothing to fetch the base from; the base
+// Decision: no_push and local:// repos have nothing to fetch the base from; the base
 // must resolve from local refs instead of failing every fresh ticket.
 func TestBaseFetchRemote(t *testing.T) {
 	cases := []struct {
@@ -110,7 +103,6 @@ func TestBaseFetchRemote(t *testing.T) {
 		}
 	}
 
-	// And a local-only repo resolves its base with no remote at all.
 	repo, _, _, _ := pushFixture(t)
 	want := strings.TrimSpace(git(t, repo, "rev-parse", "main"))
 	got, err := resolveBaseSHA(context.Background(), repo, baseFetchRemote(false, "local://test"), "main", "")
@@ -119,7 +111,7 @@ func TestBaseFetchRemote(t *testing.T) {
 	}
 }
 
-// A local-only ordinary ticket whose base branch does not exist keeps the
+// Decision: A local-only ordinary ticket whose base branch does not exist keeps the
 // pre-pinning behavior: it starts from HEAD instead of failing.
 func TestLocalOnlyMissingBaseUsesHEAD(t *testing.T) {
 	repo, _, _, _ := pushFixture(t)

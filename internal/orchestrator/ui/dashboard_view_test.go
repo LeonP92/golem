@@ -12,7 +12,7 @@ import (
 	"github.com/leonp92/golem/internal/orchestrator/ui"
 )
 
-// The dashboard splits tickets into two tables behind a toggle: the default
+// Decision: The dashboard splits tickets into two tables behind a toggle: the default
 // view is the active worklist and leaves closed tickets out, and ?view=closed
 // shows only the closed ones. The live poll must re-fetch the view it is on,
 // or the closed table would flip back to active after ten seconds.

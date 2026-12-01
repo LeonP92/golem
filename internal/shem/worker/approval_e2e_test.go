@@ -22,7 +22,7 @@ import (
 	"github.com/leonp92/golem/internal/shem/client"
 )
 
-// approvalStack is a real orchestrator (handlers over HTTP, in-memory SQLite)
+// Decision: approvalStack is a real orchestrator (handlers over HTTP, in-memory SQLite)
 // with a human session and a shem client, so the approval gate runs against
 // the same endpoints a deployed shem and dashboard use.
 type approvalStack struct {
@@ -68,7 +68,6 @@ func newApprovalStack(t *testing.T) *approvalStack {
 		shem: client.New(srv.URL, "key", "s1")}
 }
 
-// human POSTs as the dashboard does: session cookie plus CSRF header.
 func (s *approvalStack) human(method, path string, body any) int {
 	s.t.Helper()
 	b, _ := json.Marshal(body)
@@ -84,7 +83,6 @@ func (s *approvalStack) human(method, path string, body any) int {
 	return resp.StatusCode
 }
 
-// newTicket creates a ticket through the API and claims it as the shem would.
 func (s *approvalStack) newTicket(manual bool) *client.ClaimResponse {
 	s.t.Helper()
 	if code := s.human("POST", "/api/tickets", map[string]any{"repo_remote": "local://test",
@@ -108,7 +106,6 @@ func (s *approvalStack) approvals(id string) (n int64) {
 	return n
 }
 
-// waitOpen waits until the shem has an approval request open on ticket id.
 func (s *approvalStack) waitOpen(id string) {
 	s.t.Helper()
 	deadline := time.Now().Add(10 * time.Second)
@@ -175,7 +172,6 @@ func TestManualTicketsWaitForAHumanAndRerunOnRequestedChanges(t *testing.T) {
 		done <- result{out, err}
 	}()
 
-	// The shem stops and waits; nothing advances without a human.
 	s.waitOpen(id)
 	select {
 	case r := <-done:
@@ -183,7 +179,6 @@ func TestManualTicketsWaitForAHumanAndRerunOnRequestedChanges(t *testing.T) {
 	case <-time.After(100 * time.Millisecond):
 	}
 
-	// Request changes: the phase reruns with the feedback, then asks again.
 	if code := s.human("POST", "/api/tickets/"+id+"/actions",
 		map[string]string{"action": "request-changes", "feedback": "tighten the scope"}); code != http.StatusNoContent {
 		t.Fatalf("request-changes: %d", code)
@@ -194,7 +189,6 @@ func TestManualTicketsWaitForAHumanAndRerunOnRequestedChanges(t *testing.T) {
 	}
 	s.waitOpen(id)
 
-	// Approve: the gate opens and the dashboard's approve advances the phase.
 	if code := s.human("POST", "/api/tickets/"+id+"/actions", map[string]string{"action": "approve"}); code != http.StatusNoContent && code != http.StatusOK {
 		t.Fatalf("approve: %d", code)
 	}
@@ -221,7 +215,6 @@ func TestARestartedShemWaitsOnTheOpenRequestInsteadOfRerunning(t *testing.T) {
 	s := newApprovalStack(t)
 	id := s.newTicket(true).TicketID
 
-	// First shem: runs the phase, asks, then dies while waiting.
 	ctx, crash := context.WithCancel(context.Background())
 	var runs atomic.Int32
 	first := make(chan struct{})
@@ -233,7 +226,6 @@ func TestARestartedShemWaitsOnTheOpenRequestInsteadOfRerunning(t *testing.T) {
 	crash()
 	<-first
 
-	// Second shem: finds the open request and waits on it.
 	done := make(chan approvalOutcome, 1)
 	go func() {
 		out, _ := gatedPhase(context.Background(), s.shem, id, true, "p", noStatus, func() error { runs.Add(1); return nil })

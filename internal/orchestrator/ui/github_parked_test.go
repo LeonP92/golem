@@ -15,8 +15,6 @@ import (
 	"github.com/leonp92/golem/internal/orchestrator/ui"
 )
 
-// setupParkedTest returns a mux with the UI routes and a session cookie,
-// plus a repo, a linked ticket, and one parked outbox row.
 func setupParkedTest(t *testing.T) (*ui.Handlers, *http.ServeMux, *http.Cookie, db.GitHubOutbox) {
 	t.Helper()
 	gdb, err := db.Open(":memory:")
@@ -63,13 +61,10 @@ func setupParkedTest(t *testing.T) (*ui.Handlers, *http.ServeMux, *http.Cookie, 
 	return h, mux, cookie, row
 }
 
-// TestGitHubSettingsShowsParkedOutboxRows covers finding I6. publish.go
-// claimed a parked row was "surfaced in the dashboard" and "visible in the
-// dashboard through LastError"; it was not — GitHubOutbox.LastError appeared
-// in no template, handler or CLI. A parked comment or pull-request write was
-// lost permanently behind a single log line, and a parked row also makes
-// hasParkedOutboxRows true forever, so every later 304 poll pays a full
-// reconcile for the life of the deployment with no way to clear it.
+// Decision: publish.go claimed a parked row was surfaced in the dashboard but
+// LastError appeared in no template, handler or CLI, so a parked write was
+// lost behind one log line and made every later 304 poll pay a full
+// reconcile.
 func TestGitHubSettingsShowsParkedOutboxRows(t *testing.T) {
 	_, mux, cookie, row := setupParkedTest(t)
 
@@ -90,16 +85,13 @@ func TestGitHubSettingsShowsParkedOutboxRows(t *testing.T) {
 	if !strings.Contains(body, fmt.Sprintf("/settings/github/outbox/%d/retry", row.ID)) {
 		t.Error("settings page offers no way to retry a parked row")
 	}
-	// LastError is raw text from the GitHub API, so it must be escaped like
+	// Decision: LastError is raw text from the GitHub API, so it must be escaped like
 	// every other untrusted value on this page.
 	if strings.Contains(body, "<img src=x") {
 		t.Error("parked row LastError rendered unescaped")
 	}
 }
 
-// TestRetryParkedOutboxRow asserts the operator action actually un-parks the
-// row: attempts reset to 0 and next_attempt brought forward, so the next
-// drain pass picks it up.
 func TestRetryParkedOutboxRow(t *testing.T) {
 	h, mux, cookie, row := setupParkedTest(t)
 
@@ -127,14 +119,14 @@ func TestRetryParkedOutboxRow(t *testing.T) {
 	}
 }
 
-// TestRetryParkedOutboxRowRequiresCSRF keeps the new state-changing POST in
-// line with every other session-authenticated POST (round 1a, finding S1).
+// Decision: keeps the new state-changing POST in line with every other
+// session-authenticated POST.
 func TestRetryParkedOutboxRowRequiresCSRF(t *testing.T) {
 	h, mux, cookie, row := setupParkedTest(t)
 
 	req := httptest.NewRequest(http.MethodPost,
 		fmt.Sprintf("/settings/github/outbox/%d/retry", row.ID), nil)
-	req.AddCookie(cookie) // no CSRF token
+	req.AddCookie(cookie)
 	w := httptest.NewRecorder()
 	mux.ServeHTTP(w, req)
 	if w.Code != http.StatusForbidden {

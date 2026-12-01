@@ -10,7 +10,6 @@ import (
 	"github.com/leonp92/golem/internal/orchestrator/db"
 )
 
-// closeKids is the hook the API passes: it closes each child it is handed.
 func closeKids(seen *[]string) func(*gorm.DB, db.Ticket) error {
 	return func(tx *gorm.DB, child db.Ticket) error {
 		*seen = append(*seen, child.EpicNodeKey)
@@ -18,9 +17,6 @@ func closeKids(seen *[]string) func(*gorm.DB, db.Ticket) error {
 	}
 }
 
-// Cancelling a running run records who, why and when, hands every open child
-// to the close hook, skips children already integrated, and frees the merge
-// slot. Afterwards no lifecycle step accepts the run.
 func TestCancelRunningEpic(t *testing.T) {
 	e, gdb := runningEpic(t)
 	if err := RecordIntegration(gdb, e.ID, "T1", "sha1"); err != nil {
@@ -70,7 +66,7 @@ func TestCancelRunningEpic(t *testing.T) {
 	}
 }
 
-// A repeated cancel succeeds without touching anything: the first reason,
+// Decision: A repeated cancel succeeds without touching anything: the first reason,
 // actor and time stand, and no child is handed to the hook again.
 func TestCancelIsIdempotent(t *testing.T) {
 	e, gdb := runningEpic(t)
@@ -89,7 +85,6 @@ func TestCancelIsIdempotent(t *testing.T) {
 	}
 }
 
-// Completed runs are delivered and stay that way; unknown runs are 404s.
 func TestCancelRefusesCompletedAndMissing(t *testing.T) {
 	gdb, _ := db.Open(":memory:")
 	e := createEpic(t, gdb)
@@ -103,7 +98,6 @@ func TestCancelRefusesCompletedAndMissing(t *testing.T) {
 	}
 }
 
-// Every pre-completion state cancels.
 func TestCancelFromEveryOpenState(t *testing.T) {
 	for _, s := range []string{StateDraft, StateAwaitingApproval, StateRunning, StatePaused, StateAwaitingFinalReview} {
 		gdb, _ := db.Open(":memory:")
@@ -116,7 +110,7 @@ func TestCancelFromEveryOpenState(t *testing.T) {
 	}
 }
 
-// A plan job still queued or running is failed with the cancel, so no shem
+// Decision: A plan job still queued or running is failed with the cancel, so no shem
 // picks it up and a running one cannot land a draft afterwards.
 func TestCancelFailsActivePlanJob(t *testing.T) {
 	gdb, _ := db.Open(":memory:")
@@ -145,7 +139,7 @@ func TestCancelFailsActivePlanJob(t *testing.T) {
 	}
 }
 
-// A hook failure rolls the whole cancel back: the run is not left cancelled
+// Decision: A hook failure rolls the whole cancel back: the run is not left cancelled
 // with children still open.
 func TestCancelRollsBackOnHookError(t *testing.T) {
 	e, gdb := runningEpic(t)
@@ -161,7 +155,6 @@ func TestCancelRollsBackOnHookError(t *testing.T) {
 	}
 }
 
-// Only the call that moved the run reports changed; a repeat does not.
 func TestCancelReportsChanged(t *testing.T) {
 	e, gdb := runningEpic(t)
 	var seen []string
@@ -173,7 +166,7 @@ func TestCancelReportsChanged(t *testing.T) {
 	}
 }
 
-// Start and AddRevision read the state after taking the run's row lock, so
+// Decision: Start and AddRevision read the state after taking the run's row lock, so
 // anything that reaches them after a cancel's update, even inside the same
 // transaction, sees cancelled and creates or reopens nothing.
 func TestStartAndRevisionRefuseDuringCancel(t *testing.T) {
@@ -197,7 +190,7 @@ func TestStartAndRevisionRefuseDuringCancel(t *testing.T) {
 	}
 }
 
-// A shem finishing its plan session after the job was read but before its
+// Decision: A shem finishing its plan session after the job was read but before its
 // result is written cannot turn the cancel's failed job back into done.
 func TestCompletePlanJobCannotOverwriteCancel(t *testing.T) {
 	gdb, _ := db.Open(":memory:")

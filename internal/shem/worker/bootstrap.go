@@ -16,7 +16,6 @@ import (
 	"github.com/leonp92/golem/internal/ticket"
 )
 
-// runSetup runs the project bootstrap commands, separate from vendor setup.
 func runSetup(ctx context.Context, dir string, commands []string, timeout time.Duration) error {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
@@ -51,7 +50,7 @@ func (e *GolemExecutor) prepareWorktree(ctx context.Context, cfg *config.Config,
 	if len(commands) == 0 {
 		return nil
 	}
-	// A retry preserves edits; do not key on moving HEAD and re-install every
+	// Decision: A retry preserves edits; do not key on moving HEAD and re-install every
 	// time the implementer commits. Recreated worktrees lose their marker.
 	base := ""
 	if state, err := ticket.Load(ticketDir); err == nil {
@@ -59,7 +58,7 @@ func (e *GolemExecutor) prepareWorktree(ctx context.Context, cfg *config.Config,
 	}
 	sum := sha256.Sum256([]byte(strings.Join(commands, "\x00") + "\x00" + base))
 	key := hex.EncodeToString(sum[:])
-	// The worktree's own git dir keeps the marker out of the checkout and dies with the worktree.
+	// Decision: The worktree's own git dir keeps the marker out of the checkout and dies with the worktree.
 	gitDir := asAgent(exec.CommandContext(ctx, "git", "rev-parse", "--absolute-git-dir"))
 	gitDir.Dir = worktree
 	out, err := gitDir.Output()

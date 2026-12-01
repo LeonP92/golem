@@ -22,22 +22,12 @@ import (
 	ws "github.com/leonp92/golem/internal/orchestrator/ws"
 )
 
-// postgresDSNEnv names the environment variable that points these tests at a
-// throwaway PostgreSQL cluster. Every other test in this repository runs on
-// db.Open(":memory:"), which cannot see finding C1 at all: SQLite reports a
-// unique violation without aborting the surrounding transaction, so the
-// outbox's swallowed duplicate is harmless there and catastrophic on
-// PostgreSQL. These tests are skipped unless the DSN is set.
-//
-//	initdb -D /tmp/pg -U golem --auth=trust
-//	pg_ctl -D /tmp/pg -o "-p 55432 -k /tmp/pgsock" start
-//	createdb -h 127.0.0.1 -p 55432 -U golem golemtest
-//	GOLEM_TEST_POSTGRES_DSN="postgres://golem@127.0.0.1:55432/golemtest?sslmode=disable" \
-//	    go test ./internal/orchestrator/api/ -run TestPostgres
+// Decision: points these tests at a throwaway PostgreSQL cluster; every other
+// test uses SQLite, which reports a unique violation without aborting the
+// surrounding transaction, so the outbox's swallowed duplicate is harmless
+// there and catastrophic on PostgreSQL. Skipped unless the DSN is set.
 const postgresDSNEnv = "GOLEM_TEST_POSTGRES_DSN"
 
-// openPostgres opens the throwaway cluster and truncates every table, so each
-// test starts from an empty database regardless of what ran before it.
 func openPostgres(t *testing.T) *gorm.DB {
 	t.Helper()
 	dsn := os.Getenv(postgresDSNEnv)
@@ -61,19 +51,10 @@ func openPostgres(t *testing.T) *gorm.DB {
 	return gdb
 }
 
-// TestPostgresPhaseReEntryDoesNotPoisonTheTransaction covers finding C1 for
-// the revise cycle. A ticket that re-enters a phase it has already visited
-// re-derives an idempotency key the outbox already holds. On PostgreSQL the
-// server raises 23505 and puts the caller's transaction into the aborted
-// state, so swallowing the error lost the phase write: the handler answered
-// 500 and the ticket stayed where it was, forever, on every retry.
-//
-// Verified against HEAD ff2c226 on PostgreSQL 18.3:
-//
-//	implement        -> ready-for-review : 204
-//	ready-for-review -> implement        : 204
-//	implement        -> ready-for-review : 500
-//	final phase = "implement"
+// Decision: a ticket re-entering a visited phase re-derives an idempotency
+// key the outbox already holds; on PostgreSQL the 23505 aborts the caller's
+// transaction, so swallowing the error lost the phase write and the handler
+// answered 500 forever.
 func TestPostgresPhaseReEntryDoesNotPoisonTheTransaction(t *testing.T) {
 	gdb := openPostgres(t)
 	h := api.NewHandlers(gdb, ws.NewHub(), sse.NewBroker())
@@ -131,16 +112,9 @@ func TestPostgresPhaseReEntryDoesNotPoisonTheTransaction(t *testing.T) {
 	}
 }
 
-// TestPostgresReGatedTicketCanBeApprovedAgain covers finding C1 for the flow
-// the intake gate exists to support. An issue author who edits their own
-// issue after approval re-gates the ticket; approving it a second time
-// re-derives the same "<ticket>:label:unassigned" key the first approval
-// already wrote. On PostgreSQL that 500ed on every attempt, leaving the
-// ticket permanently unapprovable and unclaimable with no in-product
-// recovery — actionStart is the only writer of intake_approved.
-//
-// Verified against HEAD ff2c226 on PostgreSQL 18.3: second approve 500,
-// retry 500, phase still "pending-approval", intake_approved still false.
+// Decision: an issue author who edits after approval re-gates the ticket;
+// approving again re-derives the same <ticket>:label:unassigned key, which
+// 500ed on PostgreSQL and left the ticket permanently unapprovable.
 func TestPostgresReGatedTicketCanBeApprovedAgain(t *testing.T) {
 	gdb := openPostgres(t)
 	h := api.NewHandlers(gdb, ws.NewHub(), sse.NewBroker())
@@ -179,10 +153,9 @@ func TestPostgresReGatedTicketCanBeApprovedAgain(t *testing.T) {
 		t.Fatalf("ingested phase = %q, want pending-approval", ticket.Phase)
 	}
 
-	// Each call re-reads body_hash first, the way the operator's page does
-	// before rendering the approval control (fix round 1c). After the
-	// re-gate that value has moved, which is exactly the point: the operator
-	// reloads, reads the new text, and approves that.
+	// Decision: each call re-reads body_hash first, as the operator's page
+	// does before rendering the approval control; after the re-gate it has
+	// moved, so the operator reloads, reads the new text and approves that.
 	start := func() int {
 		var shown db.Ticket
 		if err := gdb.First(&shown, "id = ?", ticket.ID).Error; err != nil {
@@ -204,7 +177,6 @@ func TestPostgresReGatedTicketCanBeApprovedAgain(t *testing.T) {
 		t.Fatalf("first approve = %d, want 204", code)
 	}
 
-	// The issue author edits the body. The next poll must re-gate.
 	fake.AddIssue(github.Issue{
 		Number: 77, Title: "an issue", Body: "edited body", State: "open",
 		Labels: []string{"golem"}, UpdatedAt: time.Now(),
@@ -233,8 +205,8 @@ func TestPostgresReGatedTicketCanBeApprovedAgain(t *testing.T) {
 		t.Errorf("after second approve: phase=%q intake_approved=%v, want unassigned/true",
 			final.Phase, final.IntakeApproved)
 	}
-	// The approval must bind to the text the human just re-reviewed, not to
-	// the text that was on the ticket before the edit (finding I5).
+	// Decision: the approval must bind to the text the human just
+	// re-reviewed, not the text before the edit.
 	if final.ApprovedBodyHash != final.BodyHash {
 		t.Errorf("approved_body_hash=%q body_hash=%q — approval did not bind to the current text",
 			final.ApprovedBodyHash, final.BodyHash)

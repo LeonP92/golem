@@ -11,7 +11,7 @@ import (
 	"gorm.io/gorm"
 )
 
-// PhaseStopped is a ticket a human has interrupted. Nothing automatic moves
+// Decision: PhaseStopped is a ticket a human has interrupted. Nothing automatic moves
 // it: not the claim poll, not resume after a shem restart, not the
 // pull-request monitor. Only a person starting it again.
 const PhaseStopped = "stopped"
@@ -21,19 +21,12 @@ var (
 	errNotStopped   = errors.New("ticket is not stopped")
 )
 
-// actionStop interrupts whatever the shem is doing and parks the ticket.
-//
-// The phase is recorded before it is overwritten, because "put it back where
-// it was" is the only resume rule that does not require guessing: a ticket
-// stopped mid-implement should not come back at brainstorm, and a rule
-// derived from the checkpoint would do exactly that.
-//
-// The cancel reaches the shem as a websocket push, and that push is best
-// effort — but the STOP is not. The phase change is what holds: every
-// automatic path excludes stopped, so even a shem that never receives the
-// message finds the ticket un-claimable, un-resumable and un-revisable the
-// moment it next asks. A shem still mid-run finishes its current phase and
-// then cannot advance, which is the safe direction to fail.
+// Decision: the phase is recorded before overwriting because
+// put-it-back-where-it-was is the only resume rule that does not guess. The
+// cancel push is best effort but the STOP is not: every automatic path
+// excludes stopped, so a shem that never gets the message finds the ticket
+// unclaimable, unresumable and unrevisable; a shem mid-run finishes its phase
+// and cannot advance.
 func (h *Handlers) actionStop(w http.ResponseWriter, r *http.Request, id string) {
 	var ticket db.Ticket
 	if err := h.DB.First(&ticket, "id = ?", id).Error; err != nil {
@@ -44,14 +37,10 @@ func (h *Handlers) actionStop(w http.ResponseWriter, r *http.Request, id string)
 	txErr := h.DB.Transaction(func(tx *gorm.DB) error {
 		result := tx.Model(&db.Ticket{}).
 			Where("id = ? AND phase NOT IN ?", id,
-				// pending-approval is excluded for a different reason from
-				// the other two. There is nothing running to interrupt —
-				// no shem has it — and more importantly the intake gate's
-				// invariant is that approval is the ONLY way out of that
-				// phase. A stop would be a second exit, and one that hides
-				// the ticket from the approval queue while it waits. The
-				// controls for a ticket nobody has started are approve and
-				// close.
+				// Decision: pending-approval is excluded: nothing is running,
+				// and approval is the ONLY way out of that phase; a stop
+				// would be a second exit that hides the ticket from the
+				// approval queue.
 				[]string{PhaseStopped, "closed", "pending-approval"}).
 			Updates(map[string]any{
 				"phase":                 PhaseStopped,
@@ -87,7 +76,7 @@ func (h *Handlers) actionStop(w http.ResponseWriter, r *http.Request, id string)
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// actionResume puts a stopped ticket back into the phase it was interrupted
+// Decision: actionResume puts a stopped ticket back into the phase it was interrupted
 // in. Only valid from stopped: anywhere else this would be a way to rewrite
 // a running ticket's phase from the UI.
 func (h *Handlers) actionResume(w http.ResponseWriter, r *http.Request, id string) {
@@ -98,7 +87,7 @@ func (h *Handlers) actionResume(w http.ResponseWriter, r *http.Request, id strin
 	}
 	back := ticket.StoppedFromPhase
 	if back == "" {
-		// Stopped before this column existed, or written by something that
+		// Decision: Stopped before this column existed, or written by something that
 		// did not record it. Unassigned is the one phase that is always
 		// safe to re-enter: it is where a ticket waits to be claimed.
 		back = "unassigned"
@@ -128,7 +117,7 @@ func (h *Handlers) actionResume(w http.ResponseWriter, r *http.Request, id strin
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// appendLogTx writes a log entry inside an existing transaction. The
+// Decision: appendLogTx writes a log entry inside an existing transaction. The
 // Handlers.appendLog method cannot be used here: it writes through h.DB, so
 // the entry would land outside the transaction and survive a rollback,
 // leaving the ticket claiming something that did not happen.

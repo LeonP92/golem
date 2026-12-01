@@ -15,9 +15,8 @@ import (
 	"github.com/leonp92/golem/internal/orchestrator/ui"
 )
 
-// setupEpicUITest wires the full template set the way production does —
-// these tests render real pages, because a handler that crashes template
-// execution only fails the user, not the build.
+// Decision: these tests render real pages, because a handler that crashes
+// template execution only fails the user, not the build.
 func setupEpicUITest(t *testing.T) (*gorm.DB, *http.ServeMux, *http.Cookie) {
 	t.Helper()
 	gdb, err := db.Open(":memory:")
@@ -66,7 +65,7 @@ const epicUITestPlan = `{"requirements":[{"id":"R1","text":"model"}],
 "nodes":[{"key":"T1","title":"schema","acceptance_commands":["go test ./..."],
 "requirement_ids":["R1"]}],"edges":[]}`
 
-// The full human loop the design asks for: create the epic, save a plan
+// Decision: The full human loop the design asks for: create the epic, save a plan
 // revision, approve it — with the approve form carrying the exact hash the
 // page rendered, so approval can never drift onto content nobody saw.
 func TestEpicPages_CreateReviseApprove(t *testing.T) {
@@ -113,7 +112,6 @@ func TestEpicPages_CreateReviseApprove(t *testing.T) {
 		t.Fatalf("detail after approve missing approval badge")
 	}
 
-	// A new revision clears the approval — the page must stop showing it.
 	w = epicFormPost(t, mux, cookie, detail+"/revisions", url.Values{"plan_json": {epicUITestPlan}})
 	if strings.Contains(w.Header().Get("Location"), "error=") {
 		t.Fatalf("second revision rejected: %q", w.Header().Get("Location"))
@@ -137,7 +135,7 @@ func TestEpicRevisionRejectsInvalidPlan(t *testing.T) {
 	if loc := w.Header().Get("Location"); !strings.Contains(loc, "error=") {
 		t.Fatalf("unparseable plan did not surface an error: %q", loc)
 	}
-	// A structurally invalid plan fails closed too, with the validator's
+	// Decision: A structurally invalid plan fails closed too, with the validator's
 	// reasons on the page.
 	w = epicFormPost(t, mux, cookie, detail+"/revisions", url.Values{"plan_json": {`{"requirements":[],"nodes":[],"edges":[]}`}})
 	if loc := w.Header().Get("Location"); !strings.Contains(loc, "error=") {
@@ -168,9 +166,6 @@ func TestEpicApproveRejectsWrongHash(t *testing.T) {
 	}
 }
 
-// The run half of the detail page: approve, start, watch the children
-// appear as ordinary linked tickets with readiness, and receipts move the
-// integrated count.
 func TestEpicDetail_StartAndProgress(t *testing.T) {
 	gdb, mux, cookie := setupEpicUITest(t)
 
@@ -193,7 +188,6 @@ func TestEpicDetail_StartAndProgress(t *testing.T) {
 	if strings.Contains(w.Header().Get("Location"), "error=") {
 		t.Fatalf("approve failed: %q", w.Header().Get("Location"))
 	}
-	// Approved and still awaiting start: the page offers Start.
 	if body := epicGet(t, mux, cookie, detail).Body.String(); !strings.Contains(body, "Start run") {
 		t.Fatal("no Start button after approval")
 	}
@@ -206,7 +200,6 @@ func TestEpicDetail_StartAndProgress(t *testing.T) {
 	if !strings.Contains(body, "0 / 1</strong> integrated") {
 		t.Fatal("no progress line after start")
 	}
-	// The child is a real ticket, linked from its row.
 	var child db.Ticket
 	if err := gdb.First(&child, "epic_id = ?", rev.EpicID).Error; err != nil {
 		t.Fatalf("child: %v", err)
@@ -214,7 +207,6 @@ func TestEpicDetail_StartAndProgress(t *testing.T) {
 	if !strings.Contains(body, "/tickets/"+child.ID) {
 		t.Fatal("child ticket not linked")
 	}
-	// Starting again is a no-op (the button stays gone anyway).
 	w = epicFormPost(t, mux, cookie, detail+"/start", url.Values{})
 	if loc := w.Header().Get("Location"); strings.Contains(loc, "error=") {
 		t.Fatalf("repeat start failed: %q", loc)
@@ -226,7 +218,7 @@ func TestEpicDetail_StartAndProgress(t *testing.T) {
 	}
 }
 
-// The plan-job block renders in every job state, including none: an
+// Decision: The plan-job block renders in every job state, including none: an
 // unguarded .PlanJob field access on a jobless epic breaks the whole page.
 func TestEpicDetailRendersPlanJobStates(t *testing.T) {
 	_, mux, cookie := setupEpicUITest(t)

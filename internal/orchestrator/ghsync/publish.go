@@ -14,29 +14,26 @@ import (
 	"gorm.io/gorm"
 )
 
-// MaxAttempts is the number of failed deliveries after which an outbox row
-// is parked: left undone and retried no further until an operator asks for
-// it again from the GitHub settings page (see ParkedRows and
-// RetryParkedRow). Nothing else in the product resets Attempts, so a parked
-// row stays parked; before fix round 1b nothing surfaced or reset it at all,
-// which made a parked row a permanent, invisible loss.
+// Decision: after this many failed deliveries a row is parked: left undone
+// and not retried until an operator asks again from the GitHub settings page
+// (ParkedRows, RetryParkedRow); nothing else resets Attempts.
 const MaxAttempts = 8
 
-// PhaseLabelPrefix is the namespace Golem owns on GitHub issues. Labels
+// Decision: PhaseLabelPrefix is the namespace Golem owns on GitHub issues. Labels
 // outside it are never added, removed, or overwritten.
 const PhaseLabelPrefix = "golem:"
 
-// drainBatch is the maximum number of rows handled in one pass, so a large
+// Decision: drainBatch is the maximum number of rows handled in one pass, so a large
 // backlog cannot monopolise the ticker.
 const drainBatch = 50
 
-// maxBackoffShift bounds the left-shift in Backoff. 2^20 minutes is already
+// Decision: maxBackoffShift bounds the left-shift in Backoff. 2^20 minutes is already
 // many orders of magnitude past the 30-minute cap, so clamping the shift here
 // keeps the arithmetic (and any future MaxAttempts increase) far from
 // int64/time.Duration overflow while leaving every capped value unchanged.
 const maxBackoffShift = 20
 
-// Backoff returns the delay before retry number attempts: 1m, 2m, 4m, 8m …
+// Decision: Backoff returns the delay before retry number attempts: 1m, 2m, 4m, 8m …
 // capped at 30 minutes. attempts is clamped to 1 (an attempts value below 1
 // is not meaningful — the first attempt is attempts==1).
 func Backoff(attempts int) time.Duration {
@@ -54,39 +51,13 @@ func Backoff(attempts int) time.Duration {
 	return d
 }
 
-// Drain delivers every outbox row that is due. A row that fails is retried
-// later with exponential backoff; after MaxAttempts it is parked. Delivery
-// errors never abort the pass — one stuck row must not block the queue.
-//
-// SINGLE DRAINER ONLY. The select below takes no lock and writes no claim:
-// no FOR UPDATE, no SKIP LOCKED, no claim column, no lease. Two processes
-// running this concurrently both select the same rows and both deliver them
-// — verified on PostgreSQL with a barrier: three concurrent passes posted
-// three identical comments to one issue and all three marked the row done,
-// with no error recorded. Today exactly one drainLoop goroutine exists and
-// cmd/orchestrator/main.go wires exactly one worker, so this is latent, not
-// live. But the branch adds PostgreSQL support, which is what you add when
-// you intend to run more than one process, so: running a second orchestrator
-// against the same database requires this to be fixed first. The fix is
-// either FOR UPDATE SKIP LOCKED on the select, or a claim column updated
-// with a RowsAffected == 1 check before delivery. Note also that the test
-// suite structurally cannot see this — db.Open(":memory:") pins the pool to
-// one connection, so every test serialises at the driver.
-//
-// A row's post-delivery local write (if any — see deliver's postWrite) and
-// the done_at commit that finalises it happen in one transaction, via
-// commitSuccess. This matters because the GitHub call has already
-// irreversibly happened by the time either of those local writes runs: if
-// the process crashed (or, more mundanely, one write failed) between the
-// GitHub call returning and done_at landing, a row left with done_at still
-// NULL is redelivered on the next pass — reposting the same comment, or
-// re-invoking any other non-idempotent call. Making the local writes atomic
-// doesn't close that gap (the GitHub call itself can never be inside the
-// same transaction as a local commit), but it does guarantee that a failure
-// on the local side never leaves a *half*-applied result (e.g. a pull
-// request linked onto the ticket while the row still looks undelivered) —
-// either both local writes land, or neither does and the row is retried like
-// any other failure.
+// Decision: delivers every due outbox row; a failing row retries later with
+// exponential backoff and parks after MaxAttempts; delivery errors never
+// abort the pass. A row's post-delivery local write and its done_at commit
+// happen in one transaction (commitSuccess): the GitHub call has already
+// irreversibly happened, so a failure on the local side must never leave a
+// half-applied result such as a pull request linked onto the ticket while the
+// row looks undelivered.
 func (s *Syncer) Drain(ctx context.Context) error {
 	var rows []db.GitHubOutbox
 	if err := s.DB.
@@ -102,7 +73,7 @@ func (s *Syncer) Drain(ctx context.Context) error {
 			continue
 		}
 		if err := s.commitSuccess(row, postWrite); err != nil {
-			// GitHub already accepted the call; only the local commit
+			// Decision: GitHub already accepted the call; only the local commit
 			// failed. That must not be silently dropped (it would leave
 			// the row eligible for redelivery with no record of the
 			// failure) and must not mark the row done — route it through
@@ -113,7 +84,7 @@ func (s *Syncer) Drain(ctx context.Context) error {
 	return nil
 }
 
-// commitSuccess finalises a successful delivery: it runs the kind-specific
+// Decision: commitSuccess finalises a successful delivery: it runs the kind-specific
 // local write returned by deliver (postWrite, nil for kinds with none) and
 // the done_at update in a single transaction, so a failure of either leaves
 // neither applied.
@@ -133,7 +104,7 @@ func (s *Syncer) commitSuccess(row db.GitHubOutbox, postWrite func(tx *gorm.DB) 
 	})
 }
 
-// deliver performs the GitHub call for one row. When the delivery has a
+// Decision: deliver performs the GitHub call for one row. When the delivery has a
 // local write of its own to make (currently only KindPR, recording the
 // created pull request's number/URL onto the ticket), deliver does not
 // perform that write itself — it returns a closure that Drain runs inside
@@ -188,23 +159,13 @@ func (s *Syncer) deliver(ctx context.Context, row db.GitHubOutbox) (func(tx *gor
 		pr, err := s.GH.CreatePullRequest(ctx, repo.Owner, repo.Name,
 			p.Head, p.Base, p.Title, p.Body, ticket.EpicID == nil)
 		if err != nil {
-			// Delivery is at-least-once: the GitHub call cannot be inside
-			// the transaction that records it, so a local failure between
-			// the two redelivers this row. label and close_issue survive
-			// that on their own; a second CreatePullRequest does not — real
-			// GitHub answers "422 A pull request already exists for
-			// <owner>:<branch>", which never succeeds, so the row burned
-			// MaxAttempts and parked while the pull request it had already
-			// opened stayed unrecorded forever (finding I2; reconcile
-			// deliberately never creates pull requests, and nothing
-			// un-parks a row). Converge on the pull request that exists
-			// instead.
-			//
-			// Only a 422 is treated this way, and only when the lookup
-			// actually finds a pull request for this head: any other
-			// failure, and a 422 with no matching pull request (a base
-			// branch that does not exist, say), still takes the ordinary
-			// retry-and-park path with the original error.
+			// Decision: delivery is at-least-once: a local failure after
+			// GitHub accepted CreatePullRequest redelivers the row, and real
+			// GitHub answers 422 already exists, which never succeeds.
+			// Converge on the existing pull request instead, but only for a
+			// 422 where the lookup finds a pull request for this head; any
+			// other failure takes the ordinary retry-and-park path with the
+			// original error.
 			existing, found, lookupErr := s.recoverExistingPR(ctx, repo, p.Head, err)
 			if lookupErr != nil {
 				return nil, lookupErr
@@ -228,7 +189,7 @@ func (s *Syncer) deliver(ctx context.Context, row db.GitHubOutbox) (func(tx *gor
 	}
 }
 
-// deliverEpicPR handles a run-level outbox row. KindPR is the only kind a
+// Decision: deliverEpicPR handles a run-level outbox row. KindPR is the only kind a
 // run enqueues: the integration branch's final pull request, opened when
 // the run reached awaiting-final-review. Its local write records the pull
 // request on the epic, not a ticket.
@@ -250,7 +211,6 @@ func (s *Syncer) deliverEpicPR(ctx context.Context, row db.GitHubOutbox) (func(t
 	}
 	pr, err := s.GH.CreatePullRequest(ctx, repo.Owner, repo.Name, p.Head, p.Base, p.Title, p.Body, false)
 	if err != nil {
-		// Same at-least-once convergence as the ticket path above.
 		existing, found, lookupErr := s.recoverExistingPR(ctx, repo, p.Head, err)
 		if lookupErr != nil {
 			return nil, lookupErr
@@ -270,15 +230,10 @@ func (s *Syncer) deliverEpicPR(ctx context.Context, row db.GitHubOutbox) (func(t
 	}, nil
 }
 
-// recoverExistingPR resolves a failed CreatePullRequest into the pull request
-// that already exists for head, when that is what the failure meant. It
-// returns found=false for any failure that is not a 422, and for a 422 whose
-// head has no pull request; the caller then treats createErr as an ordinary
-// delivery failure.
-//
-// A failure of the lookup itself is returned as an error rather than folded
-// into found=false: the row must be retried, not declared undeliverable on
-// the strength of a call that never answered.
+// Decision: returns found=false for non-422 failures and for a 422 with no
+// pull request for the head, so the caller treats createErr as an ordinary
+// failure. A failure of the lookup itself is returned as an error: the row
+// must be retried, not declared undeliverable on a call that never answered.
 func (s *Syncer) recoverExistingPR(ctx context.Context, repo db.GitHubRepo, head string, createErr error) (github.PullRequest, bool, error) {
 	if !errors.Is(createErr, github.ErrPullRequestUnprocessable) {
 		return github.PullRequest{}, false, nil
@@ -296,16 +251,10 @@ func (s *Syncer) recoverExistingPR(ctx context.Context, repo db.GitHubRepo, head
 	return existing, true, nil
 }
 
-// applyPhaseLabel removes any other golem:* label from the issue and applies
-// golem:<phase>. Labels outside the golem:* namespace — including the
-// no-colon opt-in trigger label "golem" itself and any human labels — are
-// left completely untouched.
-//
-// issue is the caller's own, already-fetched read of the issue — this never
-// re-fetches it. Both call sites (deliver's KindLabel case, and reconcile)
-// already need a current Issue for other reasons before they decide to call
-// this, and fetching it here too would double the GetIssue cost of every
-// reconcile pass over a non-closed linked ticket for no benefit.
+// Decision: labels outside the golem:* namespace, including the opt-in
+// trigger label golem and human labels, are untouched. issue is the caller's
+// already-fetched read; fetching again would double the GetIssue cost of
+// every reconcile pass.
 func (s *Syncer) applyPhaseLabel(ctx context.Context, repo db.GitHubRepo, issue github.Issue, phase string) error {
 	want := PhaseLabelPrefix + phase
 	number := issue.Number
@@ -327,7 +276,7 @@ func (s *Syncer) applyPhaseLabel(ctx context.Context, repo db.GitHubRepo, issue 
 	return nil
 }
 
-// linkedIssue loads the ticket and its repo settings, verifying the ticket is
+// Decision: linkedIssue loads the ticket and its repo settings, verifying the ticket is
 // actually linked to an issue. epicPR admits an unlinked epic child: its
 // pull request is the one write it needs (the lane merges it; no draft).
 func (s *Syncer) linkedIssue(ticketID string, epicPR bool) (db.Ticket, db.GitHubRepo, error) {
@@ -345,14 +294,11 @@ func (s *Syncer) linkedIssue(ticketID string, epicPR bool) (db.Ticket, db.GitHub
 	return ticket, repo, nil
 }
 
-// recordFailure increments the attempt counter and schedules the retry. At
-// MaxAttempts the row is left undone and stops being selected by Drain's
-// query — parked. LastError is what the GitHub settings page shows for a
-// parked row, and its Retry button is the only thing that resets Attempts,
-// so a parked row that nobody retries never reaches GitHub. The update
-// itself is best-effort: a failure to persist it is logged rather than
-// swallowed, since silently dropping it would leave the row retrying with a
-// stale NextAttempt and no backoff.
+// Decision: at MaxAttempts the row is left undone and stops being selected:
+// parked. LastError is what the settings page shows, and its Retry button is
+// the only thing that resets Attempts. A failure to persist the update is
+// logged, not swallowed, since dropping it would leave the row retrying with
+// no backoff.
 func (s *Syncer) recordFailure(row db.GitHubOutbox, cause error) {
 	attempts := row.Attempts + 1
 	updates := map[string]any{
@@ -370,20 +316,14 @@ func (s *Syncer) recordFailure(row db.GitHubOutbox, cause error) {
 	}
 }
 
-// DefaultTriggerLabel is the opt-in label Golem looks for when no other is
-// configured. Issues carrying it are ingested; everything else is ignored.
 const DefaultTriggerLabel = "golem"
 
-// ValidateTriggerLabel rejects a trigger label inside the golem:* namespace.
-//
-// Lives here rather than in the UI because two callers need the same answer:
-// the per-repo settings form, and the startup check on the configured default.
-// A label inside the namespace is self-defeating — applyPhaseLabel removes
-// every golem:* label it does not currently want, so the trigger would be
-// stripped from the issue on its first phase change, un-enrolling it from the
-// very label that enrolled it. Only that exact prefix is rejected: "golem",
-// "golem-adjacent", "golemite", "Golem" and "team:golem" are all outside it
-// and work correctly.
+// Decision: lives here rather than in the UI because two callers need the
+// same answer (the per-repo settings form and the startup check). A label
+// inside the namespace is self-defeating: applyPhaseLabel removes every
+// golem:* label it does not want, so the trigger would be stripped on the
+// first phase change. Only that exact prefix is rejected: golem,
+// golem-adjacent, Golem and team:golem work.
 func ValidateTriggerLabel(label string) error {
 	if strings.HasPrefix(label, PhaseLabelPrefix) {
 		return fmt.Errorf("trigger label %q is inside the %s namespace Golem uses for phase labels, "+

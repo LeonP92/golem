@@ -7,7 +7,7 @@ import (
 	"github.com/leonp92/golem/internal/evidence"
 )
 
-// Failure preserves command identity and an exit status without treating test
+// Decision: Failure preserves command identity and an exit status without treating test
 // prose containing words such as quota or unauthorized as an environment fault.
 type Failure struct {
 	Kind     string
@@ -19,7 +19,7 @@ func (f *Failure) String() string {
 	return fmt.Sprintf("%s command=%q exit=%d", f.Kind, f.Command, f.ExitCode)
 }
 
-// EnvironmentOutput accepts the marker only at the start of the text or on the line after a "review gate could not run" wrapper,
+// Decision: EnvironmentOutput accepts the marker only at the start of the text or on the line after a "review gate could not run" wrapper,
 // never inside test output, which an agent controls.
 func EnvironmentOutput(text string) bool {
 	text = strings.TrimSpace(text)

@@ -12,15 +12,10 @@ import (
 	"github.com/leonp92/golem/internal/orchestrator/ui"
 )
 
-// A repository whose remote is not on github.com must not be storable as an
-// enabled, syncable repo.
-//
-// Owner and Name go straight into GitHub API paths. Before the host check,
-// saving a remote on a look-alike host stored a perfectly ordinary-looking
-// row — owner "acme", name "widgets" — and the sync loop then read issues
-// from and posted comments to github.com/acme/widgets, a repository the
-// operator never named. Nothing on the page showed the substitution, because
-// as far as the row was concerned nothing was wrong.
+// Decision: owner and name go straight into GitHub API paths; before the host
+// check, saving a look-alike host stored an ordinary-looking row and the sync
+// loop read from and posted to a repository the operator never named, with
+// nothing on the page showing the substitution.
 func TestGitHubSettings_RejectsNonGitHubRemote(t *testing.T) {
 	for _, remote := range []string{
 		"https://github.com.evil.example/acme/widgets",
@@ -72,7 +67,7 @@ func TestGitHubSettings_RejectsNonGitHubRemote(t *testing.T) {
 	}
 }
 
-// The canonical case must still work, or the check has simply broken the
+// Decision: The canonical case must still work, or the check has simply broken the
 // feature.
 func TestGitHubSettings_AcceptsGitHubRemote(t *testing.T) {
 	gdb, err := db.Open(":memory:")

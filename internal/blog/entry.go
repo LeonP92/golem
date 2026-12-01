@@ -16,7 +16,6 @@ const (
 	TypeDecision        EntryType = "DECISION"
 )
 
-// Entry is one line of a ticket's append-only blackboard log.
 type Entry struct {
 	Timestamp time.Time `json:"timestamp"`
 	Role      string    `json:"role"`

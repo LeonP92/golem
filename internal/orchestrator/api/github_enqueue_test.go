@@ -11,10 +11,6 @@ import (
 	"github.com/leonp92/golem/internal/orchestrator/ghsync"
 )
 
-// TestPhaseChangeEnqueuesGitHubWrites asserts that a shem advancing a
-// ticket's phase queues label and milestone-comment outbox rows only when
-// the ticket is linked to a GitHub issue, and that repeating the same phase
-// transition never grows the outbox further.
 func TestPhaseChangeEnqueuesGitHubWrites(t *testing.T) {
 	cases := []struct {
 		name        string
@@ -75,8 +71,6 @@ func TestPhaseChangeEnqueuesGitHubWrites(t *testing.T) {
 				t.Errorf("comment rows = %d, want %d", kinds[ghsync.KindComment], tc.wantComment)
 			}
 
-			// Re-sending the same phase must not queue a second pair (or,
-			// for the unlinked case, must continue to queue nothing).
 			if code := doPhaseUpdate(); code != http.StatusNoContent {
 				t.Fatalf("second status = %d, want 204", code)
 			}
@@ -89,10 +83,6 @@ func TestPhaseChangeEnqueuesGitHubWrites(t *testing.T) {
 	}
 }
 
-// TestActionCloseEnqueuesGitHubCloseWrite asserts that a human closing a
-// ticket queues a close_issue outbox row only when the ticket is linked to a
-// GitHub issue, and that a second close attempt is rejected as a conflict
-// without growing the outbox.
 func TestActionCloseEnqueuesGitHubCloseWrite(t *testing.T) {
 	cases := []struct {
 		name      string
@@ -146,8 +136,6 @@ func TestActionCloseEnqueuesGitHubCloseWrite(t *testing.T) {
 				t.Errorf("expected phase=closed, got %q", got.Phase)
 			}
 
-			// A ticket that is already closed must be rejected as a
-			// conflict, and must not grow the outbox further.
 			if code := doClose(); code != http.StatusConflict {
 				t.Errorf("second close status = %d, want 409", code)
 			}

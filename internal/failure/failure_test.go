@@ -46,7 +46,7 @@ func TestClassifyFailure(t *testing.T) {
 
 func TestParseLimitReset(t *testing.T) {
 	ny, _ := time.LoadLocation("America/New_York")
-	now := time.Date(2026, 10, 29, 15, 0, 0, 0, ny) // 19:00 UTC
+	now := time.Date(2026, 10, 29, 15, 0, 0, 0, ny)
 	at := func(loc *time.Location, d, h, m int) time.Time { return time.Date(2026, 10, d, h, m, 0, 0, loc) }
 	for _, c := range []struct {
 		name, msg string

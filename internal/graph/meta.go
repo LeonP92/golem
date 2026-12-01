@@ -16,7 +16,7 @@ type ModuleMeta struct {
 	FileHashes map[string]string `json:"file_hashes"`
 }
 
-// MetaVersion is bumped whenever the on-disk index layout changes in a way
+// Decision: MetaVersion is bumped whenever the on-disk index layout changes in a way
 // an incremental update can't reconcile; older indexes need a full build.
 const MetaVersion = 2
 
@@ -117,7 +117,7 @@ func FileHash(path string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	defer func() { _ = f.Close() }() // read-only: a close error cannot affect what was read
+	defer func() { _ = f.Close() }() // Decision: read-only: a close error cannot affect what was read
 	h := sha256.New()
 	if _, err := io.Copy(h, f); err != nil {
 		return "", err
@@ -137,8 +137,6 @@ func ModuleHashes(repoRoot string, files []string) (map[string]string, error) {
 	return hashes, nil
 }
 
-// DeleteModuleGraph removes the stored JSON and wiki markdown for a module.
-// No-op if files do not exist.
 func DeleteModuleGraph(indexDir, wikiDir, modulePath string) error {
 	jsonPath := filepath.Join(indexDir, "graph-modules", Slug(modulePath)+".json")
 	if err := os.Remove(jsonPath); err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -151,7 +149,7 @@ func DeleteModuleGraph(indexDir, wikiDir, modulePath string) error {
 	return nil
 }
 
-// ResetModuleGraphs removes every stored module JSON and module page so a
+// Decision: ResetModuleGraphs removes every stored module JSON and module page so a
 // full build doesn't leave records for directories that no longer exist.
 func ResetModuleGraphs(indexDir, wikiDir string) error {
 	if err := os.RemoveAll(filepath.Join(indexDir, "graph-modules")); err != nil {

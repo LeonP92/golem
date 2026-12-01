@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-// A config opencode accepts but encoding/json does not (comments) must not
+// Decision: A config opencode accepts but encoding/json does not (comments) must not
 // be replaced: that would delete the operator's providers.
 func TestOpenCodeConfigLeavesUnparseableFileAlone(t *testing.T) {
 	dir := t.TempDir()
@@ -26,7 +26,7 @@ func TestOpenCodeConfigLeavesUnparseableFileAlone(t *testing.T) {
 	}
 }
 
-// The operator's own permission rules survive; golem's denies still come
+// Decision: The operator's own permission rules survive; golem's denies still come
 // last so they win under opencode's last-match rule.
 func TestOpenCodeConfigMergesOperatorPermissions(t *testing.T) {
 	dir := t.TempDir()
@@ -65,7 +65,6 @@ func TestOpenCodeConfigMergesOperatorPermissions(t *testing.T) {
 		t.Errorf("top-level key order changed:\n%s", data)
 	}
 
-	// A second run changes nothing.
 	if err := writeOpenCodeConfig(dir); err != nil {
 		t.Fatal(err)
 	}
@@ -74,7 +73,7 @@ func TestOpenCodeConfigMergesOperatorPermissions(t *testing.T) {
 	}
 }
 
-// A bare string for bash is opencode's catch-all; it replaces golem's.
+// Decision: A bare string for bash is opencode's catch-all; it replaces golem's.
 func TestOpenCodeConfigBashString(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "opencode.json")
@@ -98,7 +97,7 @@ func TestOpenCodeConfigBashString(t *testing.T) {
 	}
 }
 
-// Golem's rewrite of a tracked opencode.json must not reach `git add -A`.
+// Decision: Golem's rewrite of a tracked opencode.json must not reach `git add -A`.
 func TestOpenCodeWorktreeSetupSkipsWorktreeForTrackedConfig(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "opencode.json"), []byte("{}\n"), 0o644); err != nil {
@@ -118,7 +117,7 @@ func TestOpenCodeWorktreeSetupSkipsWorktreeForTrackedConfig(t *testing.T) {
 	}
 }
 
-// `opencode run` auto-rejects an "ask" and ends the run, so golem's block
+// Decision: `opencode run` auto-rejects an "ask" and ends the run, so golem's block
 // must never produce one.
 func TestOpenCodePermissionHasNoAsk(t *testing.T) {
 	if s := string(opencodePermissionJSON()); strings.Contains(s, `"ask"`) {
@@ -126,7 +125,7 @@ func TestOpenCodePermissionHasNoAsk(t *testing.T) {
 	}
 }
 
-// opencode writes $schema into a config that lacks it, so golem's file
+// Decision: opencode writes $schema into a config that lacks it, so golem's file
 // carries it already.
 func TestOpenCodeConfigHasSchema(t *testing.T) {
 	dir := t.TempDir()

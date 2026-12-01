@@ -1,7 +1,5 @@
-// Package failure classifies why a ticket stopped (a usage limit, a transient
-// fault, or something to diagnose) and reads the reset time out of a usage-limit
-// message, by wording alone so it works for any agent. The shem and the
-// orchestrator share it.
+// Decision: classifies by wording alone so it works for any agent; the shem
+// and the orchestrator share it.
 package failure
 
 import (
@@ -13,34 +11,33 @@ import (
 	"github.com/leonp92/golem/internal/gate"
 )
 
-// Failure kinds a supervisor waits out instead of diagnosing.
 const (
 	UsageLimit = "usage_limit"
 	Transient  = "transient"
 )
 
-// failureTail bounds what Classify reads. The backend's own error comes
+// Decision: failureTail bounds what Classify reads. The backend's own error comes
 // last; a reviewer's diff or a gate's output earlier in the same reason may
 // mention limits or status codes as plain text.
 const failureTail = 4 << 10
 
 var (
-	// Quota exhaustion that clears by itself, in any agent's wording. Plain
+	// Decision: Quota exhaustion that clears by itself, in any agent's wording. Plain
 	// "quota exhausted" or billing text is not matched: no wait fixes those.
 	limitRE = regexp.MustCompile(`(?i)\b(?:usage|session|weekly|daily|monthly|hourly|plan)[ _]limit\b|\bhit your limit\b|\b\d+[- ]?(?:hours?|hrs?|days?|weeks?)[- ]limit\b`)
-	// Faults that pass by themselves. A bare "timeout" or number is not enough
+	// Decision: Faults that pass by themselves. A bare "timeout" or number is not enough
 	// (TestTimeout, file.go:429): a status code must read as one.
 	transientRE = regexp.MustCompile(`(?i)\brate[ _]limit(?:ed|ing|s|_error)?\b|too many requests|overloaded|bad gateway|service unavailable|gateway time-?out|temporarily unavailable|connection (?:reset|refused)|econnreset|socket hang up|network error|(?:connection|request|read|dial|tls|i/o) time(?:d )?-?out|\b(?:http|status|error|code)\b[ :=]*(?:429|502|503|504|529)\b`)
 )
 
-// Classify returns "usage_limit", "transient" or "" (diagnose as usual).
-// Environment-marker evidence is structured host output, never a model fault.
+// Decision: environment-marker evidence is structured host output, never a
+// model fault.
 func Classify(reason string) string {
 	if gate.EnvironmentOutput(reason) {
 		return ""
 	}
 	if strings.Contains(reason, "review gate did not pass") {
-		reason, _, _ = strings.Cut(reason, "\n") // a verdict's prose, not an agent error
+		reason, _, _ = strings.Cut(reason, "\n") // Decision: a verdict's prose, not an agent error
 	}
 	if len(reason) > failureTail {
 		reason = reason[len(reason)-failureTail:]
@@ -54,8 +51,7 @@ func Classify(reason string) string {
 	return ""
 }
 
-// The ways an agent says when it is usable again, tried in this order. They
-// are shaped by the wording of the time, never by the agent's name.
+// Decision: shaped by the wording of the time, never by the agent's name.
 var (
 	clockPat  = `(\d{1,2})(?::(\d{2}))?\s*([ap]\.?m\b\.?)?`
 	zonePat   = `(?:\s*\(([^)]+)\))?`
@@ -68,15 +64,12 @@ var (
 	delayMult = map[byte]time.Duration{'d': 24 * time.Hour, 'h': time.Hour, 'm': time.Minute, 's': time.Second}
 )
 
-// ParseReset extracts the instant a usage limit lifts from an agent's
-// message: a delay ("in 3 hours 20 minutes"), an ISO timestamp, a dated clock
-// time ("Nov 4th, 2026 12:39 PM") or a bare clock time (its next occurrence).
-// A parenthesised zone name applies to the time before it; without one the
-// shem's own zone does. It reports false for anything it cannot place, so the
-// caller backs off instead.
+// Decision: reports false for anything it cannot place so the caller backs
+// off; a parenthesised zone applies to the time before it, otherwise the
+// shem's own zone.
 func ParseReset(msg string, now time.Time) (time.Time, bool) {
 	if at := limitRE.FindAllStringIndex(msg, -1); len(at) > 0 {
-		msg = msg[at[len(at)-1][0]:] // the last limit message; earlier text may be quoted output
+		msg = msg[at[len(at)-1][0]:] // Decision: the last limit message; earlier text may be quoted output
 	}
 	if len(msg) > 300 {
 		msg = msg[:300]
@@ -135,7 +128,6 @@ func resetTime(msg string, now time.Time) (time.Time, bool) {
 	return time.Time{}, false
 }
 
-// zoneOf resolves a zone name; empty means def.
 func zoneOf(name string, def *time.Location) (*time.Location, bool) {
 	if strings.TrimSpace(name) == "" {
 		return def, true
@@ -144,7 +136,6 @@ func zoneOf(name string, def *time.Location) (*time.Location, bool) {
 	return loc, err == nil
 }
 
-// clockOf reads a 12-hour time with am/pm or a 24-hour HH:MM.
 func clockOf(h, m, ampm string) (hour, min int, ok bool) {
 	hour, _ = strconv.Atoi(h)
 	if m != "" {

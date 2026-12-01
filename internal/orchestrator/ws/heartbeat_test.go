@@ -14,7 +14,7 @@ func TestHeartbeatMonitor_RequeuesDeadShem(t *testing.T) {
 	if err != nil {
 		t.Fatalf("db.Open: %v", err)
 	}
-	// SQLite :memory: databases are per-connection. Limit the pool to one
+	// Decision: SQLite :memory: databases are per-connection. Limit the pool to one
 	// connection so all operations share the same in-memory database.
 	sqlDB, err := gdb.DB()
 	if err != nil {

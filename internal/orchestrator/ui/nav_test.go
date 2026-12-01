@@ -12,20 +12,11 @@ import (
 	"github.com/leonp92/golem/internal/orchestrator/ui"
 )
 
-// TestNavIsCompleteOnEveryNavPage catches a whole class of bug rather than one
-// instance of it.
-//
-// The nav gates each control on data the page supplies: Users on
-// CanManageUsers, New Ticket on CanCreateTicket, the account link on
-// CurrentUser. h.base() provides all three, so a page that builds its render
-// map from scratch silently loses nav items — not with an error, just with
-// controls quietly missing. /settings/github did exactly that: it predated
-// base() and was written with a literal four-key map, so an admin looking at
-// the GitHub page could not see the Users link, the New Ticket button, or
-// their own account menu.
-//
-// Asserting on the rendered page, for every nav-bearing route, is what makes
-// this catch the next page somebody adds the same way.
+// Decision: the nav gates each control on data the page supplies
+// (CanManageUsers, CanCreateTicket, CurrentUser) which h.base() provides; a
+// page building its render map from scratch silently loses nav items.
+// /settings/github did exactly that. Asserting on the rendered page for every
+// nav-bearing route catches the next page that does.
 func TestNavIsCompleteOnEveryNavPage(t *testing.T) {
 	gdb, err := db.Open(":memory:")
 	if err != nil {
@@ -48,11 +39,11 @@ func TestNavIsCompleteOnEveryNavPage(t *testing.T) {
 	mux := http.NewServeMux()
 	ui.NewHandlersWithMap(gdb, tmpls, false).RegisterRoutes(mux)
 
-	// Every page that renders the nav. The ticket detail page is deliberately
+	// Decision: Every page that renders the nav. The ticket detail page is deliberately
 	// nav-less (it renders with an empty Nav), so it is not listed.
 	pages := []string{"/dashboard", "/epics", "/epics/new", "/shems", "/settings/github", "/tickets/new", "/users", "/settings/security"}
 
-	// One marker per permission-gated nav control, with the render-map key
+	// Decision: One marker per permission-gated nav control, with the render-map key
 	// that supplies it, so a failure says which key the page forgot.
 	controls := []struct{ marker, key string }{
 		{`href="/users"`, "CanManageUsers"},

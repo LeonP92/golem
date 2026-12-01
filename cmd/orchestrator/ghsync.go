@@ -2,38 +2,15 @@ package main
 
 import "fmt"
 
-// syncPlan is what startup decided to do about the GitHub sync worker, and
-// the one line it will tell the operator about that decision.
 type syncPlan struct {
 	start bool
 	log   string
 }
 
-// githubSyncPlan decides whether to construct and start ghsync.Worker.
-//
-// The only thing that gates starting is the token, NOT the number of enabled
-// repositories. That is deliberate and is the fix for a cold-start defect:
-// this decision is made once, at startup, and nothing re-runs it, so keying
-// it on a repo count meant a fresh install — which by definition has zero
-// enabled repositories — never built a worker, and enabling the first
-// repository through /settings/github did nothing at all until someone
-// restarted the process. Nothing said so: the settings page advertises a
-// 15-minute poll, Sync now answered 503, and last_polled_at stayed NULL
-// forever.
-//
-// Starting with zero repositories is close to free and entirely safe.
-// Worker.ingestAll re-queries `enabled = true` on every pass, so an empty
-// result is one indexed SELECT per poll interval; Worker.ingestOne resolves
-// the repo by ID when a manual trigger fires, so a repository enabled after
-// startup is a first-class case rather than a race. The drain loop likewise
-// walks an empty outbox.
-//
-// An install with no token still constructs no worker, so main's Sync field
-// stays a nil interface and manualSync answers 503 rather than panicking —
-// see the typed-nil note at that assignment. That is the "no GitHub at all"
-// deployment, and it must keep starting clean and staying off.
-//
-// tokenEnv is the variable's NAME; token is its value, and is never logged.
+// Decision: the token alone gates starting the worker, not the repo count:
+// the decision is made once at startup and ingestAll re-reads enabled repos
+// every pass, so a repo enabled later is picked up. With no token no worker
+// is built and Sync stays a nil interface (manualSync answers 503).
 func githubSyncPlan(tokenEnv, token string, enabledRepos int64) syncPlan {
 	if token == "" {
 		if enabledRepos == 0 {

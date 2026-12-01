@@ -9,14 +9,10 @@ import (
 	ws "github.com/leonp92/golem/internal/orchestrator/ws"
 )
 
-// A reaped ticket must remember which shem held it and what phase it was in.
-//
-// The reaper decides a shem is dead from a stale heartbeat alone, and a live
-// shem can miss heartbeats — seen live when the orchestrator's own database
-// stalled for 7–35 seconds per write. The shem kept its agents running, but
-// every ticket in flight went back to unassigned with nothing recording
-// where it came from, so the shem could not take it back: each run finished
-// into "ticket not owned by this shem" and started implementation over.
+// Decision: the reaper decides a shem is dead from a stale heartbeat alone,
+// and a live shem can miss heartbeats (seen when the orchestrator's own
+// database stalled for 7-35 seconds per write); without a record of where a
+// ticket came from the shem could not take it back and redid implementation.
 func TestHeartbeatMonitor_RecordsWhereAReapedTicketCameFrom(t *testing.T) {
 	gdb, err := db.Open(":memory:")
 	if err != nil {

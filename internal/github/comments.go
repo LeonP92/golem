@@ -7,7 +7,6 @@ import (
 	gh "github.com/google/go-github/v69/github"
 )
 
-// CreateComment posts a comment on an issue.
 func (c *client) CreateComment(ctx context.Context, owner, repo string, number int, body string) error {
 	_, _, err := c.api.Issues.CreateComment(ctx, owner, repo, number,
 		&gh.IssueComment{Body: gh.Ptr(body)})

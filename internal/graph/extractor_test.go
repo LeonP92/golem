@@ -217,7 +217,7 @@ const (
 	if containsStr(d.Consts, "unexportedB") {
 		t.Errorf("unexportedB should not appear in consts")
 	}
-	// Backward-compat name slices must still be populated.
+	// Decision: Backward-compat name slices must still be populated.
 	if !containsStr(d.ExportFns, "Bar") {
 		t.Errorf("ExportFns missing Bar: %v", d.ExportFns)
 	}

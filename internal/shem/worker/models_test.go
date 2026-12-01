@@ -19,14 +19,12 @@ import (
 	"github.com/leonp92/golem/internal/shem/config"
 )
 
-// recordedPhase is one RunPhase call the recording adapter saw.
 type recordedPhase struct {
 	dir    string
 	prompt string
 	model  string
 }
 
-// recordingAdapter answers every phase and records what it was asked for.
 type recordingAdapter struct {
 	agentrunner.Adapter
 	phases *[]recordedPhase
@@ -46,7 +44,7 @@ func (recordingAdapter) WorktreeSetup(string) error                        { ret
 func (recordingAdapter) PrepareHost(string) error                          { return nil }
 func (recordingAdapter) GenerateArtifacts(string, map[string]string) error { return nil }
 
-// recordedPhases is filled by the adapter registered below. Tests in this
+// Decision: recordedPhases is filled by the adapter registered below. Tests in this
 // package run sequentially and each clears it.
 var recordedPhases []recordedPhase
 
@@ -56,7 +54,6 @@ func init() {
 	})
 }
 
-// testCatalog is a three-tier selectable catalog with one model per tier.
 func testCatalog() models.Catalog {
 	return models.Catalog{
 		SupportsSelection: true,
@@ -76,7 +73,6 @@ func testCatalog() models.Catalog {
 	}
 }
 
-// testAgent builds an Agent over the recording adapter and the test catalog.
 func testAgent(t *testing.T) *Agent {
 	t.Helper()
 	recordedPhases = nil
@@ -90,7 +86,6 @@ func testAgent(t *testing.T) *Agent {
 	return agent
 }
 
-// testExecutor is a GolemExecutor wired to the recording adapter.
 func testExecutor(t *testing.T) *GolemExecutor {
 	t.Helper()
 	return &GolemExecutor{Agent: testAgent(t)}
@@ -107,14 +102,14 @@ func TestNewAgentWritesAReadableBackendDocument(t *testing.T) {
 	if err != nil {
 		t.Fatalf("stat the backend document: %v", err)
 	}
-	if runtime.GOOS != "windows" && info.Mode().Perm() != 0o644 { // no Unix modes on Windows
+	if runtime.GOOS != "windows" && info.Mode().Perm() != 0o644 {
 		t.Errorf("backend.yaml mode = %v, want 0644", info.Mode().Perm())
 	}
 	dirInfo, err := os.Stat(filepath.Dir(agent.ConfigPath))
 	if err != nil {
 		t.Fatal(err)
 	}
-	// The agent account runs the nested subcommands and has to enter this.
+	// Decision: The agent account runs the nested subcommands and has to enter this.
 	if runtime.GOOS != "windows" && dirInfo.Mode().Perm() != 0o755 {
 		t.Errorf("run directory mode = %v, want 0755", dirInfo.Mode().Perm())
 	}
@@ -182,7 +177,6 @@ func TestRunPhaseUsesTheAdapterAndNamesTheLogAfterThePhase(t *testing.T) {
 	if got.dir != "/repo" || got.prompt != "a prompt" || got.model != "big-model" {
 		t.Errorf("the adapter saw %+v", got)
 	}
-	// Phase logs are named agent-<phase>.log.
 	data, err := os.ReadFile(filepath.Join(dir, "agent-brainstorm.log"))
 	if err != nil {
 		t.Fatalf("read the phase log: %v", err)
@@ -192,7 +186,6 @@ func TestRunPhaseUsesTheAdapterAndNamesTheLogAfterThePhase(t *testing.T) {
 	}
 }
 
-// logCapture is an orchestrator stub collecting posted log entries.
 func logCapture(t *testing.T) (*client.Client, *[]client.LogPayload) {
 	t.Helper()
 	var posted []client.LogPayload
@@ -218,7 +211,7 @@ func TestSanitizeModelPassesWhatTheAdapterCanUse(t *testing.T) {
 	}
 }
 
-// A model the adapter cannot use is reported, and the stage runs on the vendor
+// Decision: A model the adapter cannot use is reported, and the stage runs on the vendor
 // default.
 func TestARejectedModelWarnsAndFallsBack(t *testing.T) {
 	for _, model := range []string{"--model", "a b", "-p"} {
@@ -265,7 +258,7 @@ func TestPhaseStartLogsTheBackendAndModel(t *testing.T) {
 	}
 }
 
-// The shem hands golem init its own adapter, not whatever the repository's
+// Decision: The shem hands golem init its own adapter, not whatever the repository's
 // config.yaml happens to name.
 func TestGolemInitUsesTheShemsOwnAdapter(t *testing.T) {
 	e := testExecutor(t)
@@ -282,7 +275,7 @@ func TestGolemInitUsesTheShemsOwnAdapter(t *testing.T) {
 	}
 }
 
-// Every agent-invoking subcommand carries the backend document, and
+// Decision: Every agent-invoking subcommand carries the backend document, and
 // `ticket advance` — which invokes none — does not.
 func TestSubcommandsCarryTheBackendDocument(t *testing.T) {
 	e := testExecutor(t)
@@ -344,7 +337,7 @@ func TestSubcommandsCarryTheBackendDocument(t *testing.T) {
 	}
 }
 
-// The graph subcommands take both flags on every path, including the rebuild
+// Decision: The graph subcommands take both flags on every path, including the rebuild
 // fallback.
 func TestGraphSubcommandsCarryTheBackendDocument(t *testing.T) {
 	e := testExecutor(t)
@@ -356,8 +349,6 @@ func TestGraphSubcommandsCarryTheBackendDocument(t *testing.T) {
 		[]byte("backend: claude-code\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	// A golem that records its argv and then fails, so the rebuild fallback
-	// runs too.
 	dir := t.TempDir()
 	calls := filepath.Join(dir, "calls.txt")
 	writeFakeGolem(t, dir, "#!/bin/sh\necho \"$@\" >> "+calls+"\nexit 1\n")
@@ -370,7 +361,6 @@ func TestGraphSubcommandsCarryTheBackendDocument(t *testing.T) {
 			graphCalls = append(graphCalls, l)
 		}
 	}
-	// update, then the rebuild fallback.
 	if len(graphCalls) != 2 {
 		t.Fatalf("graph calls = %v, want update then build", graphCalls)
 	}
@@ -384,7 +374,7 @@ func TestGraphSubcommandsCarryTheBackendDocument(t *testing.T) {
 	}
 }
 
-// Subcommand stages run on the model the claim resolved for the ticket, not
+// Decision: Subcommand stages run on the model the claim resolved for the ticket, not
 // on this shem's own defaults; a claim with no models falls back to them.
 func TestClaimModelPrefersTheClaim(t *testing.T) {
 	e := testExecutor(t)

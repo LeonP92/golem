@@ -40,9 +40,6 @@ func TestCodexRejectsInvalidModel(t *testing.T) {
 	}
 }
 
-// The rules file is the translation of the claude adapter's allow/deny
-// list: every denied command appears as a forbidden prefix rule, and the
-// broad allows are present so ordinary build commands run.
 func TestCodexRules(t *testing.T) {
 	rules := codexRules()
 	for _, want := range []string{
@@ -71,8 +68,6 @@ func TestCodexWorktreeSetupWritesRules(t *testing.T) {
 	}
 }
 
-// Trust is appended as a TOML table, once, and existing files keep their
-// content.
 func TestTrustCodexProject(t *testing.T) {
 	home := t.TempDir()
 	configPath := filepath.Join(home, ".codex", "config.toml")
@@ -94,7 +89,6 @@ func TestTrustCodexProject(t *testing.T) {
 		t.Errorf("trust entry written %d times, want 1: %s", n, data)
 	}
 
-	// A config with existing content keeps it.
 	if err := trustCodexProject(configPath, "/repos/other"); err != nil {
 		t.Fatalf("trustCodexProject (second repo): %v", err)
 	}

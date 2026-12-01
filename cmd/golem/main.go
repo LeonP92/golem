@@ -9,7 +9,7 @@ import (
 	"github.com/leonp92/golem/internal/cli"
 )
 
-var version = "dev" // set by -ldflags="-X main.version=<tag>" at release build time
+var version = "dev" // Decision: set by -ldflags="-X main.version=<tag>" at release build time
 
 type commandEntry struct {
 	fn   func(args []string, stdout, stderr io.Writer) int
@@ -18,7 +18,6 @@ type commandEntry struct {
 
 var commandTable = map[string]commandEntry{}
 
-// commandGroups controls the order and grouping for `golem help`.
 var commandGroups = []struct {
 	label    string
 	commands []string
@@ -68,7 +67,6 @@ func helpCommand(args []string, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprintln(stdout)
 		return 0
 	}
-	// help <command>: invoke with --help to trigger FlagSet usage output.
 	e, ok := commandTable[args[0]]
 	if !ok {
 		fmt.Fprintf(stderr, "unknown command %q\n", args[0])
@@ -162,7 +160,7 @@ func graphDispatch(args []string, stdout, stderr io.Writer) int {
 	}
 	switch args[0] {
 	case "help", "-h", "--help":
-		// Asked for by hand far more often than the bare `golem graph`, and
+		// Decision: Asked for by hand far more often than the bare `golem graph`, and
 		// answering with "unknown graph subcommand" for it is needlessly rude.
 		fmt.Fprintln(stdout, "usage: golem graph <build|update|status|who-imports|check-boundary|deps> [flags]")
 		fmt.Fprintln(stdout, "run any subcommand with --help for its own flags")

@@ -11,29 +11,19 @@ import (
 	"github.com/leonp92/golem/internal/orchestrator/ghsync"
 )
 
-// TestDrainPRRedeliveryConvergesOnTheExistingPullRequest covers finding I2.
-// Outbox delivery is at-least-once: the GitHub call can never be inside the
-// local transaction, so a failure between GitHub accepting CreatePullRequest
-// and done_at landing redelivers the row. label and close_issue survive that
-// (both are no-ops when already applied); KindPR did not.
-//
-// Against real GitHub the redelivered call answers
-// "422 A pull request already exists for org:branch", which never succeeds:
-// the PR exists, ticket.PRNumber stays nil forever, the row burns eight
-// attempts and parks, and reconcile deliberately never creates pull
-// requests, so nothing recovers it. One transient local write failure
-// permanently orphaned a real pull request.
-//
-// Verified before the fix: PRs after retry = 2 against the old fake (which
-// never refused), and against a fake that models the 422 the row simply
-// failed again, ticket.PRNumber=<nil>.
+// Decision: outbox delivery is at-least-once: a failure between GitHub
+// accepting CreatePullRequest and done_at landing redelivers the row; against
+// real GitHub the redelivery answers 422 already exists, which never
+// succeeds, so the row parks and a real pull request is orphaned. label and
+// close_issue survive redelivery; KindPR must converge on the existing pull
+// request.
 func TestDrainPRRedeliveryConvergesOnTheExistingPullRequest(t *testing.T) {
 	gdb, _ := db.Open(":memory:")
 	seedLinkedTicket(t, gdb, "ready-for-review")
 	f := github.NewFake()
 	f.AddIssue(github.Issue{Number: 7, State: "open", Labels: []string{"golem"}})
 
-	// Fail the done_at write so the first delivery's local commit rolls
+	// Decision: Fail the done_at write so the first delivery's local commit rolls
 	// back after GitHub has already created the pull request.
 	if err := gdb.Exec(`
 		CREATE TRIGGER outbox_done_write_fails
@@ -63,11 +53,9 @@ func TestDrainPRRedeliveryConvergesOnTheExistingPullRequest(t *testing.T) {
 		t.Fatalf("PRs after first drain = %d, want 1", len(prs))
 	}
 
-	// The local failure is over; the row is redelivered.
 	if err := gdb.Exec(`DROP TRIGGER outbox_done_write_fails`).Error; err != nil {
 		t.Fatalf("drop trigger: %v", err)
 	}
-	// Make next_attempt due so Drain selects the row again.
 	if err := gdb.Model(&db.GitHubOutbox{}).Where("ticket_id = ?", "t1").
 		Update("next_attempt", "1970-01-01 00:00:00").Error; err != nil {
 		t.Fatalf("reset next_attempt: %v", err)
@@ -103,7 +91,7 @@ func TestDrainPRRedeliveryConvergesOnTheExistingPullRequest(t *testing.T) {
 	}
 }
 
-// unprocessableGH answers every CreatePullRequest with a 422 and reports no
+// Decision: unprocessableGH answers every CreatePullRequest with a 422 and reports no
 // existing pull request for any head — a 422 that does NOT mean "one already
 // exists" (an invalid base branch, for instance).
 type unprocessableGH struct {
@@ -121,12 +109,9 @@ func (g *unprocessableGH) FindPullRequest(_ context.Context, _, _, _ string) (gi
 	return github.PullRequest{}, false, nil
 }
 
-// TestDrainPRUnprocessableWithNoExistingPRStillFails is the negative control
-// for the convergence above: a 422 must only be absorbed when the lookup
-// actually finds the pull request it claims already exists. Any other 422
-// has to keep taking the ordinary retry-and-park path, so the operator still
-// learns the base branch was wrong instead of the row being marked done
-// against a pull request that was never opened.
+// Decision: a 422 may only be absorbed when the lookup actually finds the
+// pull request it claims exists; any other 422 keeps the retry-and-park path
+// so the operator learns the base branch was wrong.
 func TestDrainPRUnprocessableWithNoExistingPRStillFails(t *testing.T) {
 	gdb, _ := db.Open(":memory:")
 	seedLinkedTicket(t, gdb, "ready-for-review")

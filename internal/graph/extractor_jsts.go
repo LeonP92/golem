@@ -10,13 +10,11 @@ var jsDoc = docStyle{line: func(kind, text string) (string, bool) {
 	return stripJSDoc(text), kind == "comment"
 }}
 
-// extractJSTS handles the JavaScript, TypeScript and TSX grammars — the node
-// kinds relevant to us share the same names between the grammar families.
-// Declarations are exported via `export <decl>` or a local `export { a, b }`.
+// Decision: the grammars share node kind names; exports come via `export
+// <decl>` or `export { a, b }`.
 func extractJSTS(source []byte, root *sitter.Node) *StructuralData {
 	d := &StructuralData{PackageDoc: jsModuleDoc(source, root)}
 
-	// Names exported via `export { a, b as c }` without a `from` clause.
 	clauseExported := map[string]bool{}
 	for i := uint(0); i < root.NamedChildCount(); i++ {
 		c := root.NamedChild(i)
@@ -56,9 +54,8 @@ func extractJSTS(source []byte, root *sitter.Node) *StructuralData {
 	return d
 }
 
-// jsModuleDoc returns the first leading `/** */` block, skipping license,
-// eslint and `//` comments. A block that directly documents the first
-// non-import statement belongs to that declaration instead.
+// Decision: a block directly documenting the first non-import statement
+// belongs to that declaration instead.
 func jsModuleDoc(source []byte, root *sitter.Node) string {
 	for i := uint(0); i < root.NamedChildCount(); i++ {
 		c := root.NamedChild(i)
@@ -81,10 +78,6 @@ func jsModuleDoc(source []byte, root *sitter.Node) string {
 	return ""
 }
 
-// extractJSDecl records decl if exported. anchor is the top-level node
-// used for doc lookup. When only is non-nil, just declarations whose name
-// is in it are recorded (non-exported top-level statements); a nil only
-// means decl is already exported.
 func extractJSDecl(source []byte, decl, anchor *sitter.Node, d *StructuralData, only map[string]bool) {
 	if decl.Kind() == "lexical_declaration" || decl.Kind() == "variable_declaration" {
 		extractJSLexical(source, decl, anchor, d, only)
@@ -114,7 +107,6 @@ func extractJSDecl(source []byte, decl, anchor *sitter.Node, d *StructuralData, 
 	}
 }
 
-// jsMembers returns the collapsed text of body's children of the given kinds.
 func jsMembers(source []byte, body *sitter.Node, kinds ...string) []string {
 	if body == nil {
 		return nil
@@ -131,7 +123,7 @@ func jsMembers(source []byte, body *sitter.Node, kinds ...string) []string {
 	return out
 }
 
-// extractJSLexical handles top-level const/let/var. `x = require('y')` is
+// Decision: extractJSLexical handles top-level const/let/var. `x = require('y')` is
 // an import for any binding; exported bindings to function/arrow values
 // are funcs and exported ALL_CAPS bindings are consts. Destructuring
 // patterns are ignored.
@@ -170,8 +162,6 @@ func extractJSLexical(source []byte, decl, anchor *sitter.Node, d *StructuralDat
 	}
 }
 
-// stripJSDoc strips leading "/**", trailing "*/", per-line " * " markers,
-// and "//" from a JS/TS/Java comment.
 func stripJSDoc(s string) string {
 	s = strings.TrimSpace(s)
 	if strings.HasPrefix(s, "/**") && strings.HasSuffix(s, "*/") {

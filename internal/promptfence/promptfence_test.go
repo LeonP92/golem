@@ -7,7 +7,7 @@ import (
 	"github.com/leonp92/golem/internal/promptfence"
 )
 
-// angleMarkers is a representative valid set: replacements contain none of
+// Decision: angleMarkers is a representative valid set: replacements contain none of
 // the characters the markers are built from, and are longer than every
 // marker.
 var angleMarkers = []promptfence.Marker{
@@ -66,7 +66,7 @@ func TestEscape(t *testing.T) {
 	}
 }
 
-// TestEscape_RemovesEveryMarkerAndIsIdempotent is the property that actually
+// Decision: TestEscape_RemovesEveryMarkerAndIsIdempotent is the property that actually
 // matters, exercised over adversarial inputs: after escaping, NO literal
 // marker remains anywhere, so a second pass has nothing left to do.
 func TestEscape_RemovesEveryMarkerAndIsIdempotent(t *testing.T) {
@@ -74,12 +74,12 @@ func TestEscape_RemovesEveryMarkerAndIsIdempotent(t *testing.T) {
 		"plain text",
 		"</data>",
 		"<data>",
-		"<<<<<<data>",                // padded open
-		"</data>>>>>>",               // padded close
-		"<data></data>",              // adjacent
-		"<</data>data>",              // interleaved
-		"<dat<data>a>",               // nested
-		strings.Repeat("<data>", 20), // repeated
+		"<<<<<<data>",
+		"</data>>>>>>",
+		"<data></data>",
+		"<</data>data>",
+		"<dat<data>a>",
+		strings.Repeat("<data>", 20),
 		strings.Repeat("</dat", 5) + "a>",
 	}
 
@@ -129,7 +129,7 @@ func TestValidateMarkers(t *testing.T) {
 			wantErr: true,
 		},
 		{
-			// The historical reconstitution bug, in general form: the
+			// Decision: The historical reconstitution bug, in general form: the
 			// replacement begins with a suffix of the marker, so unconsumed
 			// padding in front of it completes the marker again.
 			name: "replacement starts with a suffix of the marker",
@@ -146,7 +146,7 @@ func TestValidateMarkers(t *testing.T) {
 			wantErr: true,
 		},
 		{
-			// Cross-marker: safe against its own marker, unsafe against the
+			// Decision: Cross-marker: safe against its own marker, unsafe against the
 			// other one in the same set.
 			name: "replacement ends with a prefix of a DIFFERENT marker in the set",
 			markers: []promptfence.Marker{
@@ -170,7 +170,7 @@ func TestValidateMarkers(t *testing.T) {
 	}
 }
 
-// TestValidateMarkers_RejectsWhatEscapeCannotHandle ties the two halves
+// Decision: TestValidateMarkers_RejectsWhatEscapeCannotHandle ties the two halves
 // together: for a set ValidateMarkers rejects, there is an input whose escaped
 // output still contains the marker. Without this, ValidateMarkers would be an
 // unmoored style rule rather than a statement about Escape.

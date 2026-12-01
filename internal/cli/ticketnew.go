@@ -92,7 +92,7 @@ func TicketNew(args []string, stdout, stderr io.Writer) int {
 		s.IssueNumber = issueNumber
 		s.IssueURL = issueURL
 	}
-	// --base pins the worktree to the exact commit the ref names now, so a
+	// Decision: --base pins the worktree to the exact commit the ref names now, so a
 	// moving ref cannot shift the start under the ticket.
 	baseRef, pinnedSHA := "HEAD", ""
 	if *base != "" {
@@ -138,7 +138,6 @@ func TicketNew(args []string, stdout, stderr io.Writer) int {
 	return 0
 }
 
-// stringList is a repeatable string flag.
 type stringList []string
 
 func (l *stringList) String() string     { return strings.Join(*l, ", ") }

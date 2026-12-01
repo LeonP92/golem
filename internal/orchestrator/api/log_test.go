@@ -48,7 +48,6 @@ func TestPostLog_AssignsSequenceNum(t *testing.T) {
 		t.Errorf("expected sequence_num=1, got %d", resp["sequence_num"])
 	}
 
-	// Second entry gets seq 2
 	req2 := httptest.NewRequest("POST", fmt.Sprintf("/api/tickets/%s/log", ticket.ID), bytes.NewReader(body))
 	req2.Header.Set("Authorization", "Bearer k")
 	req2.Header.Set("X-Shem-Name", "s")

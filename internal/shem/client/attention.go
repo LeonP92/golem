@@ -16,16 +16,14 @@ type AttentionTicket struct {
 }
 
 type AttentionClaim struct {
-	Claim   *ClaimResponse `json:"claim"`
-	Token   string         `json:"token"`
-	Reason  string         `json:"reason"`
-	Attempt int            `json:"attempt"`
-	// WaitResume marks a claim whose supervisor wait just elapsed: resume the
-	// failed step directly instead of diagnosing a stale failure.
-	WaitResume bool `json:"wait_resume,omitempty"`
+	Claim      *ClaimResponse `json:"claim"`
+	Token      string         `json:"token"`
+	Reason     string         `json:"reason"`
+	Attempt    int            `json:"attempt"`
+	WaitResume bool           `json:"wait_resume,omitempty"`
 }
 
-// AttentionDecision is the decided route's record. It rides the resolve so
+// Decision: AttentionDecision is the decided route's record. It rides the resolve so
 // the decision and the resume it authorizes commit together.
 type AttentionDecision struct {
 	Question string `json:"question"`
@@ -34,15 +32,13 @@ type AttentionDecision struct {
 	Basis    string `json:"basis"`
 }
 
-// AttentionResult is one recovery outcome: a retry (with optional decision),
-// a supervisor wait, or a human park (the zero outcome). The server owns every
-// budget and rejects an exhausted one.
+// Decision: the server owns every budget and rejects an exhausted one.
 type AttentionResult struct {
 	Token    string `json:"token"`
 	Retry    bool   `json:"retry"`
 	Feedback string `json:"feedback"`
 	Reason   string `json:"reason"`
-	// Wait asks the server to park the ticket on the supervisor's clock:
+	// Decision: Wait asks the server to park the ticket on the supervisor's clock:
 	// "transient" or "usage_limit". The server sets the delay; for a usage
 	// limit ResetAt is the reset time the shem parsed, if any.
 	Wait     string             `json:"wait,omitempty"`
@@ -108,7 +104,7 @@ func (c *Client) ResolveAttention(id string, result AttentionResult) (*ClaimResp
 	return &out, nil
 }
 
-// PostFailure opts only worker-originated failures into bounded diagnosis.
+// Decision: PostFailure opts only worker-originated failures into bounded diagnosis.
 // Legacy PostPhase("needs-attention") and human parks remain untouched.
 func (c *Client) PostFailure(id, reason string) error {
 	reason = evidence.Clean(reason)
@@ -126,8 +122,6 @@ func (c *Client) PostFailure(id, reason string) error {
 	return nil
 }
 
-// BackendLimit returns when this shem's backend is usable again; the zero time
-// means it is not limited. The server stores it on the shem row.
 func (c *Client) BackendLimit() (time.Time, error) {
 	resp, err := c.do(http.MethodGet, "/api/shems/me", nil)
 	if err != nil {
@@ -144,7 +138,7 @@ func (c *Client) BackendLimit() (time.Time, error) {
 	return out.LimitedUntil, err
 }
 
-// ReportBackendLimit records on the server that this shem hit a usage limit
+// Decision: ReportBackendLimit records on the server that this shem hit a usage limit
 // lifting at until, so a restart still holds.
 func (c *Client) ReportBackendLimit(until time.Time) error {
 	resp, err := c.do(http.MethodPost, "/api/backend-limit", map[string]any{"limited_until": until})
@@ -158,7 +152,6 @@ func (c *Client) ReportBackendLimit(until time.Time) error {
 	return nil
 }
 
-// MigratableTicket is a limit-waiting ticket the server allows this shem to move.
 type MigratableTicket struct {
 	TicketID      string `json:"id"`
 	RepoRemote    string `json:"repo_remote"`
@@ -166,7 +159,6 @@ type MigratableTicket struct {
 	CheckpointSHA string `json:"checkpoint_sha"`
 }
 
-// Migratable lists the tickets this shem may move off itself.
 func (c *Client) Migratable() ([]MigratableTicket, error) {
 	resp, err := c.do(http.MethodGet, "/api/tickets?migratable=true", nil)
 	if err != nil {
@@ -181,9 +173,6 @@ func (c *Client) Migratable() ([]MigratableTicket, error) {
 	return out, err
 }
 
-// MigrateTicket moves a limit-waiting ticket to the pool, naming the
-// checkpoint the caller verified and, when it captured unfinished work, the
-// pushed commit to resume from.
 func (c *Client) MigrateTicket(id, sha, captured string) error {
 	resp, err := c.do(http.MethodPost, fmt.Sprintf("/api/tickets/%s/migrate", id), map[string]string{"checkpoint_sha": sha, "captured_sha": captured})
 	if err != nil {
@@ -196,7 +185,6 @@ func (c *Client) MigrateTicket(id, sha, captured string) error {
 	return nil
 }
 
-// ReleaseTicket hands a claimed, unstarted ticket back to the pool.
 func (c *Client) ReleaseTicket(id string) error {
 	resp, err := c.do(http.MethodPost, fmt.Sprintf("/api/tickets/%s/release", id), nil)
 	if err != nil {

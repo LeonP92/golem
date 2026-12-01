@@ -13,17 +13,10 @@ import (
 	"github.com/leonp92/golem/internal/orchestrator/ghsync"
 )
 
-// TestAppendLogSurfacesItsSequenceQueryFailure covers minor m8. ghsync's
-// appendLog discarded the error from its MAX(sequence_num) scan. On a
-// failure nextSeq silently fell back to 1 and the Create that followed
-// violated idx_ticket_seq for any ticket that already had a log entry — so
-// it failed closed, but the operator was shown a unique-constraint violation
-// instead of the real cause, and because appendLog's caller is applyIssue
-// the whole page was marked a partial failure and the ingest cursor froze on
-// that misleading error.
-//
-// Verified before the fix: repo.LastError was
-// "UNIQUE constraint failed: log_entries.ticket_id, log_entries.sequence_num".
+// Decision: ghsync's appendLog discarded the error from its MAX(sequence_num)
+// scan: nextSeq silently fell back to 1 and the Create violated
+// idx_ticket_seq, so the operator saw a unique-constraint violation instead
+// of the real cause and the ingest cursor froze on that misleading error.
 func TestAppendLogSurfacesItsSequenceQueryFailure(t *testing.T) {
 	gdb, err := db.Open(":memory:")
 	if err != nil {
@@ -31,7 +24,7 @@ func TestAppendLogSurfacesItsSequenceQueryFailure(t *testing.T) {
 	}
 	repo := newRepo(t, gdb)
 
-	// A ticket that is approved and already has a log entry, so the fallback
+	// Decision: A ticket that is approved and already has a log entry, so the fallback
 	// sequence number of 1 collides.
 	tk := db.Ticket{
 		ID: "t1", RepoRemote: repo.RepoRemote, Title: "t", Branch: "b",
@@ -50,11 +43,10 @@ func TestAppendLogSurfacesItsSequenceQueryFailure(t *testing.T) {
 		t.Fatalf("seed log entry: %v", err)
 	}
 
-	// Fail only the MAX(sequence_num) lookup, leaving the insert that
+	// Decision: Fail only the MAX(sequence_num) lookup, leaving the insert that
 	// follows it working — the interleaving that made the old code fall
 	// back to sequence 1.
 	name := "test:fail_max_sequence_query"
-	// Scan runs through the Row callback chain, not the Query one.
 	if err := gdb.Callback().Row().Before("gorm:row").Register(name, func(tx *gorm.DB) {
 		if tx.Statement == nil {
 			return
@@ -77,7 +69,6 @@ func TestAppendLogSurfacesItsSequenceQueryFailure(t *testing.T) {
 	f := github.NewFake()
 	f.AddIssue(github.Issue{Number: 7, Title: "t", Body: "edited body", State: "open",
 		Labels: []string{"golem"}, UpdatedAt: time.Now()})
-	// The re-gate path is the one that appends a log entry.
 	if err := ghsync.NewSyncer(gdb, f).IngestRepo(context.Background(), repo); err != nil {
 		t.Fatalf("IngestRepo: %v", err)
 	}

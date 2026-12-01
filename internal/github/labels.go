@@ -9,7 +9,6 @@ import (
 	gh "github.com/google/go-github/v69/github"
 )
 
-// AddLabel adds a single label to an issue, leaving existing labels intact.
 func (c *client) AddLabel(ctx context.Context, owner, repo string, number int, label string) error {
 	_, _, err := c.api.Issues.AddLabelsToIssue(ctx, owner, repo, number, []string{label})
 	if err != nil {
@@ -18,8 +17,6 @@ func (c *client) AddLabel(ctx context.Context, owner, repo string, number int, l
 	return nil
 }
 
-// RemoveLabel removes a single label from an issue. Removing a label that is
-// not present is not an error.
 func (c *client) RemoveLabel(ctx context.Context, owner, repo string, number int, label string) error {
 	_, err := c.api.Issues.RemoveLabelForIssue(ctx, owner, repo, number, label)
 	if err != nil {

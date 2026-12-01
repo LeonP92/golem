@@ -92,18 +92,13 @@ func TestIssueSyncPullsTitleAndBodyPreservingOtherFields(t *testing.T) {
 	if got.IssueURL != "https://github.test/org/repo/issues/7" {
 		t.Errorf("IssueURL = %q, want the issue's HTML URL", got.IssueURL)
 	}
-	// Fields unrelated to the issue sync must survive untouched.
 	if got.Branch != "ticket/t1" || got.WorktreePath != "/some/worktree" || got.IssueNumber != 7 {
 		t.Errorf("unrelated fields not preserved: %+v", got)
 	}
 }
 
-// TestFromIssueThenSyncLeavesDescriptionUnchanged pins the property that was
-// broken before one shared composition existed: creating a ticket from an
-// issue, then immediately syncing it against that same, unchanged issue,
-// must be a no-op on the description. Previously --from-issue set the
-// description to the title alone while IssueSync overwrote it with the body
-// alone, so the very first sync silently swapped one for the other.
+// Decision: creating a ticket from an issue then syncing against the
+// unchanged issue must be a no-op on the description.
 func TestFromIssueThenSyncLeavesDescriptionUnchanged(t *testing.T) {
 	f := github.NewFake()
 	f.AddIssue(github.Issue{Number: 21, Title: "Fix the flaky test", Body: "Steps to reproduce...",
@@ -149,10 +144,6 @@ func TestIssueSyncRequiresLinkedIssue(t *testing.T) {
 	}
 }
 
-// TestResolveFromIssueReturnsTitleAndLink covers the empty-body case: with
-// no body, the description is the title alone (see TestCombineIssueDescription
-// for the title+body case, and TestFromIssueThenSyncLeavesDescriptionUnchanged
-// for why both paths must agree).
 func TestResolveFromIssueReturnsTitleAndLink(t *testing.T) {
 	f := github.NewFake()
 	f.AddIssue(github.Issue{Number: 12, Title: "Fix the flaky test",
@@ -252,8 +243,6 @@ func TestGolemInitConfigDefaultsGitHubWriteTrue(t *testing.T) {
 	}
 }
 
-// Ensure state.json round-trips through os.ReadFile cleanly (sanity check that
-// omitempty doesn't break unlinked tickets).
 func TestTicketStateWithoutIssueLinkOmitsFields(t *testing.T) {
 	dir := t.TempDir()
 	s := ticket.New("t1", "no issue", false)

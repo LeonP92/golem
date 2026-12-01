@@ -1,5 +1,4 @@
-// Package evidence keeps secrets out of persisted and model-facing evidence.
-// It is defense in depth, not a filesystem or network sandbox.
+// Decision: defense in depth, not a filesystem or network sandbox.
 package evidence
 
 import (
@@ -12,12 +11,11 @@ import (
 	"strings"
 )
 
-// A credential assignment whose value looks like a secret: one unbroken token of at least 8 characters. Prose and code after the name
-// ("missing API token: CI lacks it", `token := os.Getenv(...)`, `const maxTokens = 4096`) must survive: diagnoser JSON and diffs are model input.
+// Decision: prose and code after the name must survive (diagnoser JSON and
+// diffs are model input), so only one unbroken token of 8+ characters counts.
 var assignment = regexp.MustCompile(`(?im)((?:[a-z0-9_]*(?:secret|token|password|passwd|api_key|private_key|credential)s?(?:_[a-z0-9_]+|(?-i:[A-Z][a-z0-9]*))?|authorization)[ \t]*["']?[ \t]*[:=][ \t]*["']?)(?:(?:bearer|basic)\s+)?([^\s"'(),;{}\[\]]{8,})`)
 var privateKey = regexp.MustCompile(`(?s)-----BEGIN [^-]*PRIVATE KEY-----.*?-----END [^-]*PRIVATE KEY-----`)
 
-// SensitivePath excludes live configuration and key material, not templates.
 func SensitivePath(path string) bool {
 	name := strings.ToLower(filepath.Base(path))
 	if name == ".env.example" || name == ".env.sample" || name == ".env.template" {
@@ -40,14 +38,12 @@ func secretName(name string) bool {
 	return false
 }
 
-// Clean redacts known process secrets, credential assignments and private keys,
-// and omits entire sensitive-file diff sections before they reach another model.
 func Clean(text string) string {
 	omit := false
 	return cleanWithDiff(text, processSecrets(), &omit)
 }
 
-// processSecrets lists secret environment values, longest first so an overlapping shorter one cannot leave a tail.
+// Decision: longest first so an overlapping shorter one cannot leave a tail.
 func processSecrets() []string {
 	var secrets []string
 	for _, pair := range os.Environ() {
@@ -60,7 +56,6 @@ func processSecrets() []string {
 	return secrets
 }
 
-// cleanWithDiff shares diff-section state between buffered and streaming evidence.
 func cleanWithDiff(text string, secrets []string, omit *bool) string {
 	var b strings.Builder
 	for _, line := range strings.SplitAfter(text, "\n") {
@@ -87,7 +82,7 @@ func cleanWithDiff(text string, secrets []string, omit *bool) string {
 	return redactAssignments(text)
 }
 
-// redactAssignments replaces only the value, preserving quotes and structured output.
+// Decision: redactAssignments replaces only the value, preserving quotes and structured output.
 // A value followed by a call (`password = os.Getenv(...)`) is code, not a secret.
 func redactAssignments(text string) string {
 	var b strings.Builder
@@ -106,7 +101,7 @@ func redactAssignments(text string) string {
 
 const maxKeyLines = 200
 
-// Writer buffers lines so a credential split across writes is never emitted in
+// Decision: Writer buffers lines so a credential split across writes is never emitted in
 // pieces. An oversized line is discarded, not flushed unsanitized.
 type Writer struct {
 	dst      io.Writer
@@ -150,13 +145,13 @@ func (w *Writer) Flush() error {
 		text = "[oversized evidence line omitted]\n"
 	} else {
 		line := string(w.pending)
-		// Only a line that starts with the marker opens a key; source code that quotes it does not.
+		// Decision: Only a line that starts with the marker opens a key; source code that quotes it does not.
 		if strings.HasPrefix(strings.TrimSpace(line), "-----BEGIN ") && strings.Contains(line, "PRIVATE KEY-----") {
 			w.private = true
 			w.keyLines = 0
 		}
 		if w.private && w.keyLines >= maxKeyLines {
-			// The END line may never come; stop hiding the log.
+			// Decision: The END line may never come; stop hiding the log.
 			w.private = false
 			text = "[PRIVATE KEY REDACTION LIMIT REACHED]\n"
 		}
@@ -179,6 +174,6 @@ func (w *Writer) Flush() error {
 	return err
 }
 
-// EnvironmentMarker starts the first line of every environment failure, so a
-// caller can stop automatic repair for a fault no code change can fix.
+// Decision: starts the first line of every environment failure so a caller
+// can stop automatic repair for a fault no code change can fix.
 const EnvironmentMarker = "GOLEM_ENVIRONMENT_FAILURE:"

@@ -11,21 +11,15 @@ import (
 	"github.com/leonp92/golem/internal/shem/config"
 )
 
-// IntegrateAssigned re-runs the integration lane for one assigned epic
-// child. It is the Worker-facing entry to integrateEpicChild, for the
-// startup sweep, periodic reconciliation and the resume push.
 func (e *GolemExecutor) IntegrateAssigned(ctx context.Context, cfg *config.Config,
 	c *client.Client, claim *client.ClaimResponse, repoPath, branch string) {
 	e.integrateEpicChild(ctx, cfg, c, claim, repoPath, branch)
 }
 
-// integrationRemote is what the lane reads the child head from and pushes
-// the merged target ref to. Normally that is the claim's remote. With
-// pushes disabled, or for a local:// repository that has no remote at all,
-// it is the local repository itself — the same place no_push routes the
-// agent's own pushes (the executor points remote.origin.pushurl at the
-// repo), so the merged epic branch shows up next to the ticket branches in
-// git log --all and no network or credential is involved.
+// Decision: with pushes disabled or for a local:// repository with no remote,
+// the lane reads and pushes the local repository itself (where no_push routes
+// the agent's own pushes), so the merged epic branch sits beside the ticket
+// branches and no network or credential is involved.
 func integrationRemote(cfg *config.Config, claim *client.ClaimResponse, repoPath string) string {
 	if cfg.NoPush || strings.HasPrefix(claim.RepoRemote, "local://") {
 		return repoPath
@@ -33,12 +27,9 @@ func integrationRemote(cfg *config.Config, claim *client.ClaimResponse, repoPath
 	return claim.RepoRemote
 }
 
-// integrateEpicChild runs the merge lane for a finished epic child: pin
-// the remote head, pass the orchestrator's gate (which grants the per-run
-// slot), merge into the run's target ref in the push mirror, and post the
-// result. The receipt is idempotent end to end, so any interruption is
-// recovered by simply running the lane again from the
-// periodic assigned sweep, including after a shem restart.
+// Decision: the receipt is idempotent end to end, so any interruption is
+// recovered by running the lane again from the periodic assigned sweep,
+// including after a shem restart.
 func (e *GolemExecutor) integrateEpicChild(ctx context.Context, cfg *config.Config,
 	c *client.Client, claim *client.ClaimResponse, repoPath, branch string) {
 	if _, busy := e.integrating.LoadOrStore(claim.TicketID, struct{}{}); busy {
@@ -56,7 +47,7 @@ func (e *GolemExecutor) integrateEpicChild(ctx context.Context, cfg *config.Conf
 	mirror := pushMirrorPath(repoPath)
 	remote := integrationRemote(cfg, claim, repoPath)
 
-	// The lane remote is authoritative for the pin: the gate binds the
+	// Decision: The lane remote is authoritative for the pin: the gate binds the
 	// slot to the head the tester passed, which is what the remote (or, in
 	// no_push mode, the shared local repository) holds, not what the
 	// worktree happens to say now.
@@ -68,12 +59,12 @@ func (e *GolemExecutor) integrateEpicChild(ctx context.Context, cfg *config.Conf
 	}
 	if head == "" {
 		postStatus(c, ticketID, "Integration is waiting for branch "+branch+" at the merge source")
-		return // publication may have failed; periodic reconciliation retries.
+		return
 	}
 
 	g, err := c.CheckIntegrationGate(ep.EpicID, ep.NodeKey, head)
 	if err != nil {
-		// Transient (the orchestrator is restarting, the ticket moved):
+		// Decision: Transient (the orchestrator is restarting, the ticket moved):
 		// report nothing; the periodic assigned sweep re-runs the lane.
 		postStatus(c, ticketID, "Integration gate check failed: "+firstLineOf(err.Error()))
 		log.Printf("executor: integrate %s: gate: %v", ticketID, err)
@@ -81,7 +72,7 @@ func (e *GolemExecutor) integrateEpicChild(ctx context.Context, cfg *config.Conf
 	}
 	switch g.Outcome {
 	case "done", "wait":
-		return // normal polling reconciles paused or busy runs, without timers.
+		return
 	case "granted":
 	default:
 		postStatus(c, ticketID, "Integration gate returned an unknown outcome")
@@ -104,7 +95,7 @@ func (e *GolemExecutor) integrateEpicChild(ctx context.Context, cfg *config.Conf
 		Message:   "Merge " + branch + " into " + g.TargetRef + " (" + ep.NodeKey + ")",
 	})
 	if err != nil {
-		// Operational (the network, the git binary): nothing is reported,
+		// Decision: Operational (the network, the git binary): nothing is reported,
 		// the slot lapses on its own, and the periodic assigned sweep re-runs.
 		postStatus(c, ticketID, "Integration merge failed: "+firstLineOf(err.Error()))
 		log.Printf("executor: integrate %s: merge: %v", ticketID, err)
@@ -127,7 +118,7 @@ func (e *GolemExecutor) integrateEpicChild(ctx context.Context, cfg *config.Conf
 	e.reportIntegration(c, ep, ticketID, result)
 }
 
-// reportIntegration posts the merge outcome. A failure to post leaves the
+// Decision: reportIntegration posts the merge outcome. A failure to post leaves the
 // merge on the remote and the receipt owed: the periodic assigned sweep re-runs the
 // lane, the forge reports the head contained, and the receipt lands then.
 func (e *GolemExecutor) reportIntegration(c *client.Client, ep *client.EpicClaim, ticketID string, r client.IntegrationResult) {

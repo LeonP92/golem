@@ -49,14 +49,9 @@ func TestInitCreatesGolemLayout(t *testing.T) {
 	}
 }
 
-// TestInitEmitsTheGitHubFieldsThatAreRequired pins what the generated
-// github: block contains.
-//
-// It used to contain `write: true` and nothing else — the one key no code
-// path reads, while omitting the two that are required. Running
-// `golem issue list` straight after `golem init` therefore failed with
-// "github.repo must be set", and the generated config gave no hint that the
-// key even existed.
+// Decision: pins the github block: generated config used to contain only
+// write (read by nothing) and omit the two required keys, so `golem issue
+// list` failed with no hint.
 func TestInitEmitsTheGitHubFieldsThatAreRequired(t *testing.T) {
 	dir := t.TempDir()
 	var stdout, stderr bytes.Buffer
@@ -86,7 +81,7 @@ func TestInitEmitsTheGitHubFieldsThatAreRequired(t *testing.T) {
 		})
 	}
 
-	// The block must also explain what `write` is, since nothing enforces it.
+	// Decision: The block must also explain what `write` is, since nothing enforces it.
 	if !strings.Contains(got, "no CLI command writes to GitHub") {
 		t.Errorf("generated config does not say that github.write is not enforced:\n%s", got)
 	}

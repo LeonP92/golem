@@ -7,15 +7,8 @@ import (
 	"testing"
 )
 
-// The container entrypoint trusts every directory under /repos that exists
-// when it starts. Golem now clones a repository the first time it works a
-// ticket for it, so that path does not exist yet at container start and the
-// entrypoint never sees it — the agent then reports
-//
-//	Ignoring 34 permissions.allow entries from .claude/settings.json:
-//	this workspace has not been trusted.
-//
-// and runs without the repository's own allow-list.
+// Decision: the entrypoint only trusts directories existing at start; an
+// on-demand clone would otherwise run without the repository's allow-list.
 func TestSetWorkspaceTrusted(t *testing.T) {
 	const repo = "/repos/omnicore-platform"
 
@@ -52,9 +45,8 @@ func TestSetWorkspaceTrusted(t *testing.T) {
 	})
 
 	t.Run("preserves every key it does not understand", func(t *testing.T) {
-		// This file holds auth state. Losing a field of it would be a far
-		// worse outcome than an untrusted workspace, so the round trip has
-		// to be lossless.
+		// Decision: the file holds auth state, so the round trip must be
+		// lossless.
 		cfgPath := filepath.Join(t.TempDir(), ".claude.json")
 		seed := `{"oauthAccount":{"emailAddress":"a@b.c"},"numStartups":7,` +
 			`"projects":{"/repos/test":{"hasTrustDialogAccepted":true,"history":["x"]}}}`
@@ -85,9 +77,8 @@ func TestSetWorkspaceTrusted(t *testing.T) {
 	})
 
 	t.Run("leaves an absent config absent", func(t *testing.T) {
-		// The entrypoint bootstraps this file only when it does not exist,
-		// and that bootstrap is what sets up headless auth. Creating a stub
-		// here would make it skip on the next start and break login.
+		// Decision: an absent file must stay absent: creating a stub would
+		// make the entrypoint bootstrap skip and break login.
 		cfgPath := filepath.Join(t.TempDir(), ".claude.json")
 		if err := setWorkspaceTrusted(cfgPath, repo); err != nil {
 			t.Fatalf("setWorkspaceTrusted: %v", err)

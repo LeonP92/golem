@@ -11,16 +11,10 @@ import (
 	"github.com/leonp92/golem/internal/orchestrator/ghsync"
 )
 
-// TestPhaseReEntryQueuesAFreshLabelWrite covers finding I4: the phase graph
-// has cycles, so the intended side effect of a phase write is per (ticket,
-// phase TRANSITION), not per (ticket, phase). Before the fix the second
-// arrival at a phase reused the first arrival's idempotency key, the insert
-// was suppressed, and the issue kept advertising a phase the ticket had
-// already left — permanently, on a repo quiet enough that the poll keeps
-// answering 304 and reconcile never runs.
-//
-// Verified against HEAD ff2c226 before the fix: re-entry produced 0 extra
-// label rows.
+// Decision: the phase graph has cycles, so the side effect of a phase write
+// is per (ticket, phase transition): reusing the first arrival's idempotency
+// key suppressed the insert and left the issue advertising a phase the ticket
+// had left.
 func TestPhaseReEntryQueuesAFreshLabelWrite(t *testing.T) {
 	h, mux := setupTicketTest(t)
 	shem := seedShem(t, h, "cycle-shem", "cyclekey")
@@ -50,8 +44,6 @@ func TestPhaseReEntryQueuesAFreshLabelWrite(t *testing.T) {
 		return w.Code
 	}
 
-	// A revise cycle: the reviewer requests changes, the shem re-implements,
-	// and the ticket arrives at ready-for-review a second time.
 	steps := []string{"ready-for-review", "implement", "ready-for-review"}
 	for i, phase := range steps {
 		if code := patch(phase); code != http.StatusNoContent {
@@ -75,7 +67,7 @@ func TestPhaseReEntryQueuesAFreshLabelWrite(t *testing.T) {
 		}
 	}
 
-	// The milestone comment is deliberately NOT per-transition: re-entering
+	// Decision: The milestone comment is deliberately NOT per-transition: re-entering
 	// implement must not repost "Plan approved; implementation starting."
 	var comments int64
 	h.DB.Model(&db.GitHubOutbox{}).
@@ -85,12 +77,9 @@ func TestPhaseReEntryQueuesAFreshLabelWrite(t *testing.T) {
 	}
 }
 
-// TestBarePhaseActionsQueueTheirLabel covers the second route to I4's drift:
-// requeue and needs-attention changed a linked ticket's phase with a bare
-// Update and never queued the matching label, so the issue kept whatever
-// golem:* label it had until a reconcile happened to run.
-//
-// Verified against HEAD ff2c226 before the fix: 0 label rows for both.
+// Decision: requeue and needs-attention changed a linked ticket's phase with
+// a bare Update and never queued the matching label, so the issue kept a
+// stale golem:* label until reconcile ran.
 func TestBarePhaseActionsQueueTheirLabel(t *testing.T) {
 	cases := []struct {
 		name      string
@@ -149,7 +138,6 @@ func TestBarePhaseActionsQueueTheirLabel(t *testing.T) {
 	}
 }
 
-// payloadPhase decodes a KindLabel payload and returns its phase.
 func payloadPhase(t *testing.T, payload string) string {
 	t.Helper()
 	var p ghsync.LabelPayload
@@ -159,16 +147,10 @@ func payloadPhase(t *testing.T, payload string) string {
 	return p.Phase
 }
 
-// TestApproveAndRequestChangesQueueTheirLabel finishes what
-// TestBarePhaseActionsQueueTheirLabel started (finding I4, round 1c). Two
-// phase writers were still bare Updates that queued nothing: actionApprove,
-// which advances brainstorm -> plan -> implement, and the ready-for-review
-// branch of request-changes, which moves a ticket to revising. Their labels
-// came only from reconcile — and reconcile is skipped on a 304, which is what
-// a quiet repo answers, so the public issue could advertise a phase the
-// ticket had left for as long as nothing else happened in the repository.
-//
-// Verified against HEAD 62cee0f before the fix: 0 label rows for all three.
+// Decision: actionApprove and the ready-for-review branch of request-changes
+// were bare Updates queuing nothing; labels came only from reconcile, which
+// is skipped on a 304, so the issue could advertise a phase the ticket had
+// left.
 func TestApproveAndRequestChangesQueueTheirLabel(t *testing.T) {
 	someShem := uint(1)
 	cases := []struct {

@@ -13,22 +13,19 @@ import (
 type Match struct {
 	Path  string
 	Score float64
-	Via   string // non-empty when this result was reached by link expansion, not direct TF-IDF
+	Via   string
 }
 
-// Index is a TF-IDF vector search index over wiki documents. This is a
-// deliberate v1 simplification of the spec's "embeddings index": the
-// spec named semantic search as the goal but did not specify an
-// embedding provider, and adding one would mean either an external API
-// dependency (contradicting "Golem stores no credentials") or an
-// arbitrary vendor choice. TF-IDF cosine similarity gets meaningfully
-// better-than-grep retrieval with zero network calls and zero
-// credentials — pure Go, no cgo.
+// Decision: TF-IDF instead of an embeddings index: an embedding provider
+// would mean an external API dependency (contradicting Golem stores no
+// credentials) or an arbitrary vendor choice; TF-IDF cosine similarity gives
+// better-than-grep retrieval with zero network calls and credentials, pure
+// Go, no cgo.
 type Index struct {
 	Docs    []Doc
-	Vocab   map[string]int      // term -> index into each vector
-	Vectors [][]float64         // one vector per Doc, same order as Docs
-	Links   map[string][]string // extracted co-mention edges: path -> paths mentioned by that doc
+	Vocab   map[string]int
+	Vectors [][]float64
+	Links   map[string][]string
 }
 
 var tokenRe = regexp.MustCompile(`[a-zA-Z0-9]+`)
@@ -50,7 +47,7 @@ func Build(docs []Doc) *Index {
 		}
 	}
 
-	df := make([]int, len(vocab)) // document frequency per term
+	df := make([]int, len(vocab))
 	for _, tokens := range docTokens {
 		seen := make(map[string]bool)
 		for _, tok := range tokens {
@@ -80,12 +77,9 @@ func Build(docs []Doc) *Index {
 	return &Index{Docs: docs, Vocab: vocab, Vectors: vectors, Links: buildLinks(docs)}
 }
 
-// buildLinks scans each doc's content for mentions of other docs by
-// their single-token file stem (e.g. "auth" from "auth.md"). Multi-token
-// stems (e.g. "validate_us_phone") are skipped — they're too ambiguous
-// to match reliably against prose. Only single-word stems are extracted
-// so the matching is the same deterministic token scan the TF-IDF index
-// uses, with no false positives from substring matching.
+// Decision: multi-token stems are skipped as too ambiguous to match against
+// prose; only single-word stems are used so the matching is the same
+// deterministic token scan the index uses, with no substring false positives.
 func buildLinks(docs []Doc) map[string][]string {
 	stems := make(map[string]string, len(docs))
 	for _, d := range docs {
@@ -143,8 +137,6 @@ func cosine(a, b []float64) float64 {
 	return dot
 }
 
-// Search returns the topK documents most similar to query, ranked
-// highest score first.
 func (idx *Index) Search(query string, topK int) []Match {
 	if len(idx.Docs) == 0 {
 		return nil
@@ -161,7 +153,7 @@ func (idx *Index) Search(query string, topK int) []Match {
 	return matches
 }
 
-// SearchExpanded returns the topK TF-IDF matches, then appends any docs
+// Decision: SearchExpanded returns the topK TF-IDF matches, then appends any docs
 // that those matches link to (one hop only) and are not already in the
 // direct results. Linked results score at half the referring doc's score
 // so they always sort after direct matches. The Via field on each linked
@@ -195,7 +187,7 @@ func SaveToFile(idx *Index, path string) error {
 	if err != nil {
 		return err
 	}
-	// Checked, not deferred: this writes the index, so a close that fails
+	// Decision: Checked, not deferred: this writes the index, so a close that fails
 	// after a successful Encode still means the file on disk is incomplete.
 	if err := gob.NewEncoder(f).Encode(idx); err != nil {
 		_ = f.Close()
@@ -209,7 +201,7 @@ func LoadFromFile(path string) (*Index, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer func() { _ = f.Close() }() // read-only: a close error cannot affect what was read
+	defer func() { _ = f.Close() }()
 	var idx Index
 	if err := gob.NewDecoder(f).Decode(&idx); err != nil {
 		return nil, err
@@ -217,10 +209,6 @@ func LoadFromFile(path string) (*Index, error) {
 	return &idx, nil
 }
 
-// EnsureIndex is the one place staleness, rebuild, and search come
-// together: it loads the on-disk index if it's still fresh, or rebuilds
-// it from current wiki content if it's missing or any document's hash
-// has changed since the index was last saved (spec: Error Handling).
 func EnsureIndex(wikiDir, indexPath string) (*Index, error) {
 	docs, err := LoadAll(wikiDir)
 	if err != nil {

@@ -15,8 +15,6 @@ import (
 	ws "github.com/leonp92/golem/internal/orchestrator/ws"
 )
 
-// Epics list, New Epic and epic detail pages.
-
 func (h *Handlers) epicsList(w http.ResponseWriter, r *http.Request) {
 	repo, state := r.URL.Query().Get("repo"), r.URL.Query().Get("state")
 	list, err := epics.List(h.DB, repo, state)
@@ -24,7 +22,7 @@ func (h *Handlers) epicsList(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
-	// Cancelled runs are kept, never deleted, but stay out of the default
+	// Decision: Cancelled runs are kept, never deleted, but stay out of the default
 	// view; the state filter shows them.
 	hidden := 0
 	if state == "" {
@@ -117,7 +115,6 @@ func (h *Handlers) epicNewSubmit(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, fmt.Sprintf("/epics/%s", e.ID), http.StatusFound)
 }
 
-// dependencyRow is one plan node with its predecessors and child status.
 type dependencyRow struct {
 	Key          string
 	Title        string
@@ -185,8 +182,6 @@ func (h *Handlers) epicDetail(w http.ResponseWriter, r *http.Request) {
 	h.render(w, r, "epic_detail", data)
 }
 
-// epicAction runs one epic form action and redirects back to the run,
-// carrying any refusal in ?error=.
 func (h *Handlers) epicAction(fn func(r *http.Request, id string) error) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		id := r.PathValue("id")
@@ -211,7 +206,6 @@ func (h *Handlers) epicRevisionSubmit(r *http.Request, id string) error {
 	return err
 }
 
-// epicApproveSubmit approves the revision and hash the page rendered.
 func (h *Handlers) epicApproveSubmit(r *http.Request, id string) error {
 	revision, _ := strconv.Atoi(r.FormValue("revision"))
 	actor := ""
@@ -226,7 +220,6 @@ func (h *Handlers) epicStartSubmit(r *http.Request, id string) error {
 	return err
 }
 
-// epicPlanGenerateSubmit queues a plan-generation job; a shem picks it up.
 func (h *Handlers) epicPlanGenerateSubmit(r *http.Request, id string) error {
 	e, job, err := epics.RequestPlanJob(h.DB, id)
 	if err != nil {
@@ -238,7 +231,7 @@ func (h *Handlers) epicPlanGenerateSubmit(r *http.Request, id string) error {
 	return nil
 }
 
-// epicMergeFinalSubmit records the human final merge: the operator attests
+// Decision: epicMergeFinalSubmit records the human final merge: the operator attests
 // the integration branch is on base and names the resulting head SHA.
 func (h *Handlers) epicMergeFinalSubmit(r *http.Request, id string) error {
 	return epics.CompleteFinal(h.DB, id, r.FormValue("sha"))

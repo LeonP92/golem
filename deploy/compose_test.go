@@ -10,9 +10,8 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// composeFile is the subset of docker-compose.yml this test reasons about.
-// Only the service environment blocks matter here; everything else is
-// deliberately ignored so an unrelated compose change cannot break this test.
+// Decision: only the service environment blocks are parsed, so unrelated
+// compose changes cannot break this test.
 type composeFile struct {
 	Services map[string]struct {
 		Environment []string `yaml:"environment"`
@@ -20,8 +19,6 @@ type composeFile struct {
 	} `yaml:"services"`
 }
 
-// repoFile reads a file from the repository root (one level above this
-// package).
 func repoFile(t *testing.T, name string) string {
 	t.Helper()
 	b, err := os.ReadFile(filepath.Join("..", name))
@@ -31,8 +28,6 @@ func repoFile(t *testing.T, name string) string {
 	return string(b)
 }
 
-// envValue returns the right-hand side of the first `NAME=...` entry in a
-// service's environment block, and whether it was there at all.
 func envValue(env []string, name string) (string, bool) {
 	for _, entry := range env {
 		if k, v, ok := strings.Cut(entry, "="); ok && k == name {
@@ -42,9 +37,8 @@ func envValue(env []string, name string) (string, bool) {
 	return "", false
 }
 
-// service looks a service up and refuses to reason about one that has grown an
-// env_file, which would deliver every secret in .env into the container and
-// would satisfy any check here for the wrong reason.
+// Decision: refuses a service with an env_file, which would deliver every
+// .env secret and satisfy checks for the wrong reason.
 func service(t *testing.T, compose composeFile, name string) []string {
 	t.Helper()
 	svc, ok := compose.Services[name]
@@ -66,23 +60,10 @@ func parseCompose(t *testing.T) composeFile {
 	return compose
 }
 
-// TestComposeDeliversEachGitHubCredentialOnlyWhereItIsUsED pins the two halves
-// of the credential contract, which are not the same variable.
-//
-// This is a regression test for a shipped-but-unreachable feature and, since
-// re-review finding F2, for its overcorrection. .env.example documented
-// GOLEM_GITHUB_TOKEN and docker-compose.yml never referenced it, so the whole
-// GitHub integration was dead for anyone following the README. The fix then
-// delivered that same repo-write PAT to BOTH services — including the shem,
-// whose shipped configuration (no_push: true) cannot use it, and whose agent
-// subprocess used to inherit the entire environment. A prompt injection in an
-// approved issue therefore reached a credential rather than only a shell.
-//
-// So: the orchestrator gets GOLEM_GITHUB_TOKEN, because it always needs it.
-// The shem gets its push credential only if the operator sets a SECOND,
-// deliberately separate variable, which is the same moment they turn no_push
-// off. The container-side name stays GOLEM_GITHUB_TOKEN so
-// deploy/shem-entrypoint.sh's credential helper is unchanged.
+// Decision: the orchestrator gets GOLEM_GITHUB_TOKEN; the shem gets a push
+// credential only through a second, separate variable, set when no_push is
+// turned off. The container-side name stays GOLEM_GITHUB_TOKEN so the
+// entrypoint's credential helper is unchanged.
 func TestComposeDeliversEachGitHubCredentialOnlyWhereItIsUsed(t *testing.T) {
 	compose := parseCompose(t)
 
@@ -123,9 +104,6 @@ func TestComposeDeliversEachGitHubCredentialOnlyWhereItIsUsed(t *testing.T) {
 	})
 }
 
-// TestEnvExampleDocumentsBothGitHubTokens keeps the variables the compose file
-// interpolates and the variables .env.example tells operators to fill in from
-// drifting apart — the pair is the whole contract.
 func TestEnvExampleDocumentsBothGitHubTokens(t *testing.T) {
 	env := repoFile(t, ".env.example")
 	for _, name := range []string{"GOLEM_GITHUB_TOKEN", "GOLEM_SHEM_GITHUB_TOKEN"} {
@@ -142,8 +120,6 @@ func TestEnvExampleDocumentsBothGitHubTokens(t *testing.T) {
 	}
 }
 
-// shemRepoPaths is the subset needed to check that every repository the shem
-// is configured to work in has somewhere durable to live.
 type shemRepoPaths struct {
 	Services map[string]struct {
 		Volumes []string `yaml:"volumes"`
@@ -158,14 +134,9 @@ type shemConfig struct {
 	} `yaml:"repos"`
 }
 
-// Every repository in the shem's config must resolve to a mount, or its
-// checkout lives in the container's own writable layer.
-//
-// deploy/shem.yaml named /repos/omnicore-platform while docker-compose.yml
-// mounted only /repos/test and /repos/golem, so the clone, the .golem ticket
-// state and the worktrees were all discarded on the next container recreate
-// and the entire repository was cloned again. Nothing failed visibly — the
-// work simply disappeared — which is why this is a test and not a comment.
+// Decision: every shem repo must resolve to a mount, otherwise its checkout,
+// .golem state and worktrees vanish on container recreate with no visible
+// failure.
 func TestEveryShemRepoHasAMount(t *testing.T) {
 	var compose shemRepoPaths
 	if err := yaml.Unmarshal([]byte(repoFile(t, "docker-compose.yml")), &compose); err != nil {
@@ -179,7 +150,6 @@ func TestEveryShemRepoHasAMount(t *testing.T) {
 		t.Fatal("deploy/shem.yaml declares no repos; this test would pass vacuously")
 	}
 
-	// Container-side mount targets the shem has, e.g. "/repos", "/repos/test".
 	var targets []string
 	for _, v := range compose.Services["shem"].Volumes {
 		parts := strings.Split(v, ":")
@@ -187,7 +157,7 @@ func TestEveryShemRepoHasAMount(t *testing.T) {
 			continue
 		}
 		targets = append(targets, parts[1])
-		// A named volume must also be declared, or compose refuses to start.
+		// Decision: A named volume must also be declared, or compose refuses to start.
 		if !strings.HasPrefix(parts[0], ".") && !strings.HasPrefix(parts[0], "/") &&
 			!strings.HasPrefix(parts[0], "$") {
 			if _, ok := compose.Volumes[parts[0]]; !ok {
@@ -213,10 +183,8 @@ func TestEveryShemRepoHasAMount(t *testing.T) {
 	}
 }
 
-// shemInit is the subset needed to check PID-1 reaping. `init` is a compose
-// tri-state: absent means "inherit the daemon default", which is off unless
-// the operator changed it, so a *pointer* is needed to tell "not set" from
-// "set false".
+// Decision: init is a compose tri-state (absent inherits the daemon default),
+// so a pointer tells not-set from false.
 type shemInit struct {
 	Services map[string]struct {
 		Build struct {
@@ -226,18 +194,9 @@ type shemInit struct {
 	} `yaml:"services"`
 }
 
-// Every service running the shem image must run under an init process.
-//
-// golem-shem is PID 1 there, and the agent's process tree — claude, git, npm,
-// hooks — reparents its orphans onto PID 1. os/exec reaps only the children Go
-// itself started, so everything else piles up as a zombie: 77 of them in about
-// two hours of ticket work on the first real deployment. That ends in PID
-// exhaustion, at which point the container cannot fork and every phase fails.
-//
-// Checked by build target rather than by service name so that the second and
-// third shem an operator adds for concurrency are covered too — the failure is
-// invisible until the container is wedged, which is the worst time to find out
-// the new service was missing a line the first one had.
+// Decision: every shem-image service needs an init process: golem-shem is PID
+// 1 and orphaned agent children pile up as zombies until PID exhaustion.
+// Checked by build target so extra shems are covered.
 func TestShemServicesRunUnderAnInit(t *testing.T) {
 	var compose shemInit
 	if err := yaml.Unmarshal([]byte(repoFile(t, "docker-compose.yml")), &compose); err != nil {
@@ -249,8 +208,7 @@ func TestShemServicesRunUnderAnInit(t *testing.T) {
 		if svc.Build.Target != "shem" {
 			continue
 		}
-		// repo-init builds the shem image only to borrow git; it runs one
-		// shell command and exits, and spawns no agent tree.
+		// Decision: repo-init only borrows git and spawns no agent tree.
 		if name == "repo-init" {
 			continue
 		}
@@ -266,8 +224,6 @@ func TestShemServicesRunUnderAnInit(t *testing.T) {
 	}
 }
 
-// portsFile is the subset needed to reason about which port the orchestrator
-// is published on and which one the stack talks to internally.
 type portsFile struct {
 	Services map[string]struct {
 		Ports       []string `yaml:"ports"`
@@ -278,18 +234,9 @@ type portsFile struct {
 	} `yaml:"services"`
 }
 
-// The published host port must be settable from .env, and the internal port
-// must not move with it.
-//
-// Only the host side can clash: an operator with something else on 8080
-// cannot start the stack at all. Inside the container network nothing
-// competes for the port, so there is no reason to move it there — and three
-// things would have to move together if it did (the container side of this
-// mapping, the healthcheck, and the orchestrator URL in shem.yaml). Passing
-// GOLEM_PORT into the orchestrator's own environment is the specific mistake
-// this pins: the server would then listen on the new port while the
-// healthcheck kept probing 8080, so the container would be restarted forever
-// as unhealthy and the shem could never reach it.
+// Decision: only the published host port is settable; the internal port,
+// healthcheck and shem URL stay fixed. Passing GOLEM_PORT into the
+// orchestrator would move its listener away from the healthcheck port.
 func TestOrchestratorPortIsConfigurableWithoutMovingTheInternalPort(t *testing.T) {
 	var compose portsFile
 	if err := yaml.Unmarshal([]byte(repoFile(t, "docker-compose.yml")), &compose); err != nil {
@@ -303,7 +250,7 @@ func TestOrchestratorPortIsConfigurableWithoutMovingTheInternalPort(t *testing.T
 		t.Fatalf("orchestrator publishes %d port mappings, want exactly 1: %v", len(orch.Ports), orch.Ports)
 	}
 
-	// Split on the LAST colon: the host side is "${GOLEM_PORT:-8080}", which
+	// Decision: Split on the LAST colon: the host side is "${GOLEM_PORT:-8080}", which
 	// contains a colon of its own inside the shell default syntax.
 	idx := strings.LastIndex(orch.Ports[0], ":")
 	if idx < 0 {
@@ -322,13 +269,12 @@ func TestOrchestratorPortIsConfigurableWithoutMovingTheInternalPort(t *testing.T
 		t.Errorf("container side of the mapping is %q, want 8080", container)
 	}
 
-	// GOLEM_PORT must not reach the orchestrator process.
 	if v, ok := envValue(orch.Environment, "GOLEM_PORT"); ok {
 		t.Errorf("GOLEM_PORT=%q is passed into the orchestrator container; it would listen "+
 			"on that port while the healthcheck and the shem still use %s", v, container)
 	}
 
-	// The healthcheck probes from inside the container, so it must use the
+	// Decision: The healthcheck probes from inside the container, so it must use the
 	// internal port, not the published one.
 	probe := strings.Join(orch.Healthcheck.Test, " ")
 	if probe == "" {
@@ -339,7 +285,7 @@ func TestOrchestratorPortIsConfigurableWithoutMovingTheInternalPort(t *testing.T
 			"unhealthy forever and compose will never start the shem", probe, container)
 	}
 
-	// And the shem reaches the orchestrator over the container network, so
+	// Decision: And the shem reaches the orchestrator over the container network, so
 	// it must agree on the same internal port.
 	shemYAML := repoFile(t, "deploy/shem.yaml")
 	if !strings.Contains(shemYAML, "http://orchestrator:"+container) {
@@ -348,20 +294,9 @@ func TestOrchestratorPortIsConfigurableWithoutMovingTheInternalPort(t *testing.T
 	}
 }
 
-// Every operator setting the orchestrator reads from its environment must
-// actually be passed into its container.
-//
-// GOLEM_PR_FIX_ATTEMPTS was added to the config code and documented in
-// .env.example, and never wired into docker-compose.yml. Inside the
-// container it was simply unset, so the code fell back to its default and
-// the setting did nothing at all in the only deployment anyone uses —
-// including the 0 that is supposed to disable automatic fixing entirely.
-// Nothing failed; the value in .env was read by compose, matched no
-// variable, and was dropped.
-//
-// The list is derived from the config package's own constants rather than
-// written out here, so the next setting added is covered without anyone
-// remembering to extend this test.
+// Decision: the list is derived from the config package's constants so a
+// newly added setting is covered; a setting not wired into compose is
+// silently dropped.
 func TestOrchestratorReceivesEveryEnvSettingItReads(t *testing.T) {
 	src := repoFile(t, "internal/orchestrator/config/config.go")
 	names := regexp.MustCompile(`"(GOLEM_[A-Z_]+)"`).FindAllStringSubmatch(src, -1)
@@ -375,7 +310,7 @@ func TestOrchestratorReceivesEveryEnvSettingItReads(t *testing.T) {
 	}
 	env := compose.Services["orchestrator"].Environment
 
-	// GOLEM_PORT is the one deliberate omission: it moves the PUBLISHED
+	// Decision: GOLEM_PORT is the one deliberate omission: it moves the PUBLISHED
 	// port only, and passing it in would move the container's listener away
 	// from the port the healthcheck and the shem both use. That exception
 	// is pinned by its own test.

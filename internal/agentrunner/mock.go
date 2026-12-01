@@ -8,9 +8,6 @@ import (
 	"github.com/leonp92/golem/internal/models"
 )
 
-// Mock is a scripted Runner used in tests so the ticket lifecycle can be
-// exercised end-to-end without a real model call or token cost
-// (spec: Testing Strategy).
 type Mock struct {
 	queued map[string][]Result
 }

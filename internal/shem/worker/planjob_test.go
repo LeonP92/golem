@@ -8,7 +8,7 @@ import (
 	"github.com/leonp92/golem/internal/promptfence"
 )
 
-// The fence markers must satisfy the same structural property as the
+// Decision: The fence markers must satisfy the same structural property as the
 // ticket-description fence (see prompts.go and promptfence).
 func TestSpecFenceMarkersAreValid(t *testing.T) {
 	if err := promptfence.ValidateMarkers(specFenceMarkers...); err != nil {
@@ -53,7 +53,7 @@ func TestBuildEpicPlanPromptFencesSpecMarkers(t *testing.T) {
 	if err != nil {
 		t.Fatalf("buildEpicPlanPrompt: %v", err)
 	}
-	// The literal close marker inside the spec must be neutralized; the
+	// Decision: The literal close marker inside the spec must be neutralized; the
 	// only real close marker is the one terminating the fenced region.
 	if got := strings.Count(prompt, specFenceClose); got != 1 {
 		t.Errorf("close marker appears %d times, want exactly 1", got)

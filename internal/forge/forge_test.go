@@ -11,10 +11,9 @@ import (
 	"testing"
 )
 
-// lab is a scratch remote + mirror pair on the local filesystem.
 type lab struct {
 	t      *testing.T
-	remote string // bare repo standing in for "any git remote"
+	remote string
 	mirror string
 }
 
@@ -42,13 +41,11 @@ func (l *lab) git(dir string, args ...string) string {
 	return strings.TrimSpace(string(out))
 }
 
-// seed creates a repo with a base commit on main plus one commit per given
-// branch (each touching its own file), and pushes everything to the remote.
 func (l *lab) seed(branches ...string) map[string]string {
 	l.t.Helper()
 	work := filepath.Join(l.t.TempDir(), "work")
 	l.git("", "init", work)
-	// Reusing the lab must reuse its base, not recreate a commit whose
+	// Decision: Reusing the lab must reuse its base, not recreate a commit whose
 	// timestamp may differ when a test crosses a wall-clock second.
 	if l.git(work, "ls-remote", l.remote, "refs/heads/main") != "" {
 		l.git(work, "fetch", "-q", l.remote, "refs/heads/main")
@@ -88,8 +85,6 @@ func TestMergeIntoTarget(t *testing.T) {
 	if err != nil || head != heads["feat"] {
 		t.Fatalf("HeadSHA = %q, %v; want %q", head, err, heads["feat"])
 	}
-	// A missing target is created at the pinned head: the run's first
-	// child merges before the target ref exists anywhere.
 	res, err := g.MergeIntoTarget(ctx, Merge{Mirror: l.mirror, Remote: l.remote,
 		Branch: "feat", HeadSHA: heads["feat"], TargetRef: "epic/abc"})
 	if err != nil || res.Status != Merged || res.SHA != heads["feat"] {
@@ -98,8 +93,6 @@ func TestMergeIntoTarget(t *testing.T) {
 	if l.remoteSHA("epic/abc") != heads["feat"] {
 		t.Fatalf("created target = %q, want the child head %q", l.remoteSHA("epic/abc"), heads["feat"])
 	}
-	// A second child on top merges with both parents. Rewind the target
-	// to main first so the merge has something to do.
 	l.git("", "-C", l.remote, "update-ref", "refs/heads/epic/abc", "main")
 
 	res, err = g.MergeIntoTarget(ctx, Merge{Mirror: l.mirror, Remote: l.remote,
@@ -110,20 +103,17 @@ func TestMergeIntoTarget(t *testing.T) {
 	if res.SHA == "" || l.remoteSHA("epic/abc") != res.SHA {
 		t.Fatalf("remote target = %q, merge sha = %q", l.remoteSHA("epic/abc"), res.SHA)
 	}
-	// The merge commit has both parents: the old target and the child head.
 	parents := l.git("", "-C", l.remote, "rev-list", "--parents", "-n", "1", res.SHA)
 	if !strings.Contains(parents, heads["feat"]) {
 		t.Fatalf("merge commit parents %q do not include the child head", parents)
 	}
 
-	// A retry sees the head already contained and only owes the receipt.
 	res, err = g.MergeIntoTarget(ctx, Merge{Mirror: l.mirror, Remote: l.remote,
 		Branch: "feat", HeadSHA: heads["feat"], TargetRef: "epic/abc"})
 	if err != nil || res.Status != Contained || res.SHA == "" {
 		t.Fatalf("contained retry: got %v %v", res, err)
 	}
 
-	// A stale pin is reported, never merged.
 	res, err = g.MergeIntoTarget(ctx, Merge{Mirror: l.mirror, Remote: l.remote,
 		Branch: "feat", HeadSHA: strings.Repeat("0", 40), TargetRef: "epic/abc"})
 	if err != nil || res.Status != Moved {
@@ -137,7 +127,6 @@ func TestMergeConflict(t *testing.T) {
 	heads := l.seed("feat")
 	l.git("", "-C", l.remote, "branch", "epic/abc", "main")
 
-	// Advance the target so it conflicts with the child.
 	work := filepath.Join(t.TempDir(), "w")
 	l.git("", "clone", "-q", l.remote, work)
 	l.git(work, "checkout", "-q", "epic/abc")
@@ -145,7 +134,6 @@ func TestMergeConflict(t *testing.T) {
 	l.git(work, "add", ".")
 	l.git(work, "commit", "-qm", "conflicting")
 	l.git(work, "push", "-q", l.remote, "epic/abc")
-	// The child must touch the same file: rewrite it on the branch.
 	l.git(work, "checkout", "-q", "feat")
 	os.WriteFile(filepath.Join(work, "feat.txt"), []byte("child side\n"), 0o644)
 	l.git(work, "add", ".")
@@ -162,7 +150,6 @@ func TestMergeConflict(t *testing.T) {
 	if !strings.Contains(res.Detail, "feat.txt") {
 		t.Fatalf("conflict detail %q names no file", res.Detail)
 	}
-	// The target is untouched.
 	if got := l.remoteSHA("epic/abc"); got == res.SHA {
 		t.Fatalf("target moved on a conflicted merge")
 	}
@@ -183,7 +170,7 @@ func testConcurrentMerges(t *testing.T, sharedMirror bool) {
 	heads := l.seed(branches...)
 	l.git("", "-C", l.remote, "branch", "epic/abc", "main")
 
-	// No slot here: all four hit the same target at once. The mirror mutex
+	// Decision: No slot here: all four hit the same target at once. The mirror mutex
 	// and the push compare-and-swap must still land every one of them.
 	g := Git{}
 	var wg sync.WaitGroup
@@ -212,7 +199,6 @@ func testConcurrentMerges(t *testing.T, sharedMirror bool) {
 	for err := range errs {
 		t.Error(err)
 	}
-	// Every branch head is an ancestor of the final target.
 	final := l.remoteSHA("epic/abc")
 	for _, b := range branches {
 		if err := exec.Command("git", "-C", l.remote, "merge-base", "--is-ancestor", heads[b], final).Run(); err != nil {
@@ -221,7 +207,7 @@ func testConcurrentMerges(t *testing.T, sharedMirror bool) {
 	}
 }
 
-// The head the gate pinned is not the head the remote holds anymore: the
+// Decision: The head the gate pinned is not the head the remote holds anymore: the
 // merge must refuse rather than integrate unreviewed commits. The caller
 // re-pins and re-runs the lane.
 func TestMergeMovedPin(t *testing.T) {
@@ -230,7 +216,6 @@ func TestMergeMovedPin(t *testing.T) {
 	heads := l.seed("feat")
 	l.git("", "-C", l.remote, "branch", "epic/abc", "main")
 
-	// Advance the branch after the pin.
 	work := filepath.Join(l.t.TempDir(), "work")
 	l.git("", "clone", "-q", l.remote, work)
 	l.git(work, "checkout", "-q", "feat")
@@ -245,13 +230,11 @@ func TestMergeMovedPin(t *testing.T) {
 	if err != nil || res.Status != Moved {
 		t.Fatalf("moved pin: got %v %v", res, err)
 	}
-	// Nothing was merged.
 	if l.remoteSHA("epic/abc") != l.remoteSHA("main") {
 		t.Fatalf("target moved despite the pin mismatch")
 	}
 }
 
-// A remote that refuses a checked-out target yields a diagnostic rejection.
 func TestMergePushRejected(t *testing.T) {
 	l := newLab(t)
 	heads := l.seed("feat")
@@ -263,7 +246,7 @@ func TestMergePushRejected(t *testing.T) {
 	}
 }
 
-// A crash can leave the mirror's worktree and scratch refs behind; the next
+// Decision: A crash can leave the mirror's worktree and scratch refs behind; the next
 // merge cleans them up and proceeds.
 func TestMergeCrashDebris(t *testing.T) {
 	ctx := context.Background()
@@ -272,14 +255,11 @@ func TestMergeCrashDebris(t *testing.T) {
 	l.git("", "-C", l.remote, "branch", "epic/abc", "main")
 
 	g := Git{}
-	// First a normal merge so the mirror exists...
 	res, err := g.MergeIntoTarget(ctx, Merge{Mirror: l.mirror, Remote: l.remote,
 		Branch: "feat", HeadSHA: heads["feat"], TargetRef: "epic/abc"})
 	if err != nil || res.Status != Merged {
 		t.Fatalf("seed merge: %v %v", res, err)
 	}
-	// ...then simulate the debris of a killed pass: a registered worktree
-	// left behind (the scratch refs from the merge above are still there).
 	wt := l.mirror + ".worktree"
 	l.git("", "-C", l.mirror, "worktree", "add", "--detach", wt, "refs/golem/forge/target")
 
@@ -295,7 +275,7 @@ func TestMergeCrashDebris(t *testing.T) {
 	}
 }
 
-// Local repositories belong to the agent. Neither upload-pack hooks nor
+// Decision: Local repositories belong to the agent. Neither upload-pack hooks nor
 // receive hooks may run in the credential-holding shem process.
 func TestLocalTransportDoesNotRunAgentHooks(t *testing.T) {
 	for _, scheme := range []string{"", "file://"} {
@@ -325,7 +305,7 @@ func TestLocalTransportDoesNotRunAgentHooks(t *testing.T) {
 	}
 }
 
-// ls-remote must not discover configuration in the daemon's cwd. Otherwise
+// Decision: ls-remote must not discover configuration in the daemon's cwd. Otherwise
 // an agent-authored URL rewrite could execute a transport with credentials.
 func TestHeadDoesNotReadWorkingDirectoryConfig(t *testing.T) {
 	l := newLab(t)
@@ -362,7 +342,7 @@ func TestLocalAlternateRefsDoesNotExecuteAgentConfig(t *testing.T) {
 	}
 }
 
-// The deployed shem integrates repositories owned by the unprivileged agent.
+// Decision: The deployed shem integrates repositories owned by the unprivileged agent.
 // Same-UID fixtures miss Git's ownership checks.
 func TestLocalTransportAgentOwnedRepository(t *testing.T) {
 	if os.Geteuid() != 0 {

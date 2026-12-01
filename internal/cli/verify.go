@@ -12,9 +12,9 @@ import (
 	"github.com/leonp92/golem/internal/ticket"
 )
 
-// TicketVerify runs the gate (plus the ticket's acceptance commands) as
-// the worker's self-verification and logs the result. It never replaces
-// the review gate. Exit codes: 0 passed, 1 could not run, 2 a check failed.
+// Decision: runs the gate plus acceptance commands as the worker's
+// self-verification; it never replaces the review gate. Exit codes: 0 passed,
+// 1 could not run, 2 a check failed.
 func TicketVerify(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("ticket verify", flag.ContinueOnError)
 	fs.SetOutput(stderr)
@@ -54,8 +54,6 @@ func TicketVerify(args []string, stdout, stderr io.Writer) int {
 	return 0
 }
 
-// runTicketGate runs the repo's gate commands plus the ticket's acceptance
-// commands and logs the result as evidence bound to the head it ran on.
 func runTicketGate(cfg *config.Config, s *ticket.State, ticketDir, role, label string) (gate.Result, error) {
 	g := cfg.Gate
 	g.Commands = append(append([]string{}, cfg.Gate.Commands...), s.AcceptanceCommands...)

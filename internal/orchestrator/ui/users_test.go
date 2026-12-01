@@ -17,7 +17,7 @@ import (
 	"github.com/leonp92/golem/internal/orchestrator/ui"
 )
 
-// newUIMux builds a fully templated ui.Handlers and its mux. The /users page
+// Decision: newUIMux builds a fully templated ui.Handlers and its mux. The /users page
 // renders, so these tests cannot use ui.NewHandlers(gdb, nil).
 func newUIMux(t *testing.T) (*ui.Handlers, *http.ServeMux, *gorm.DB) {
 	t.Helper()
@@ -35,7 +35,7 @@ func newUIMux(t *testing.T) (*ui.Handlers, *http.ServeMux, *gorm.DB) {
 	return h, mux, gdb
 }
 
-// seedUISession creates a user with the given role and returns it plus a
+// Decision: seedUISession creates a user with the given role and returns it plus a
 // session cookie. The role is always set explicitly, so no test depends on
 // db.Open's admin bootstrap.
 func seedUISession(t *testing.T, gdb *gorm.DB, username string, role rbac.Role) (db.User, *http.Cookie) {
@@ -56,7 +56,7 @@ func do(mux *http.ServeMux, method, path string, cookie *http.Cookie, form strin
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	if cookie != nil {
 		req.AddCookie(cookie)
-		// The user-management POSTs create accounts, change roles and delete
+		// Decision: The user-management POSTs create accounts, change roles and delete
 		// users, so they are behind RequireCSRF like every other
 		// state-changing session route — an injected same-origin form in a
 		// markdown sink would otherwise be a privilege escalation. A browser
@@ -143,8 +143,6 @@ func TestAdminCreatesUser_EitherRole(t *testing.T) {
 		if created.Role != string(role) {
 			t.Errorf("%s: got role %q, want %q", name, created.Role, role)
 		}
-		// The stored hash must verify the submitted password, i.e. the new user
-		// can log in.
 		if err := bcrypt.CompareHashAndPassword([]byte(created.PasswordHash), []byte("password123")); err != nil {
 			t.Errorf("%s: stored hash does not verify the submitted password: %v", name, err)
 		}
@@ -209,11 +207,10 @@ func TestUsersDelete_RefusesSelf(t *testing.T) {
 	}
 }
 
-// TestUsersDelete_RefusesLastAdmin deletes the only admin account. Only an
-// admin may call this route, so the only session that can target the last admin
-// is the last admin's own — which is exactly why the request is refused and the
-// account survives. admin.UsersRemove's ErrLastAdmin guard (the CLI path, where
-// a third party can target it) is covered in internal/orchestrator/admin.
+// Decision: only an admin may call this route, so the only session that can
+// target the last admin is the last admin's own, which is why the request is
+// refused; admin.UsersRemove's ErrLastAdmin guard (the CLI path) is covered
+// in internal/orchestrator/admin.
 func TestUsersDelete_RefusesLastAdmin(t *testing.T) {
 	_, mux, gdb := newUIMux(t)
 	root, cookie := seedUISession(t, gdb, "root", rbac.RoleAdmin)
@@ -283,7 +280,6 @@ func TestRolePromotionTakesEffectImmediately(t *testing.T) {
 	if w := do(mux, "POST", fmt.Sprintf("/users/%d/role", dev.ID), adminCookie, "role=admin"); w.Code != http.StatusFound {
 		t.Fatalf("promote: got %d, want 302: %s", w.Code, w.Body.String())
 	}
-	// Same cookie, no re-login.
 	if w := do(mux, "GET", "/users", devCookie, ""); w.Code != http.StatusOK {
 		t.Errorf("after promotion: got %d, want 200", w.Code)
 	}

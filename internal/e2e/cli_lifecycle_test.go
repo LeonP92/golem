@@ -85,7 +85,6 @@ func main() { fmt.Println("FINDING: missing doc comment") }
 		t.Fatalf("golem ticket new failed: %s", stderr)
 	}
 
-	// Read worktree path from state.json
 	stateData, err := os.ReadFile(filepath.Join(repo, ".golem", "tickets", "cli1", "state.json"))
 	if err != nil {
 		t.Fatalf("reading state.json: %v", err)

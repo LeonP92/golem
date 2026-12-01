@@ -93,10 +93,9 @@ func TicketClose(args []string, stdout, stderr io.Writer) int {
 	}
 
 	if err := updateGraphAfterClose(*repo, golemDir, s.Branch, logPath); err != nil {
-		// non-fatal: log warning and continue
 		w, _ := blog.NewWriter(logPath)
 		if w != nil {
-			// Best effort: this is already the failure path for the graph
+			// Decision: Best effort: this is already the failure path for the graph
 			// update, and there is nowhere better to report a logging failure.
 			_ = w.Append(blog.NewEntry("system", blog.TypeStatus, "WARNING: graph update failed: "+err.Error()))
 			_ = w.Close()
@@ -118,7 +117,7 @@ func TicketClose(args []string, stdout, stderr io.Writer) int {
 func updateGraphAfterClose(repoRoot, golemDir, branch, logPath string) error {
 	meta, err := graph.LoadMeta(filepath.Join(golemDir, "index"))
 	if err != nil || meta.BaseCommit == "" {
-		return nil // no graph built yet; skip silently
+		return nil
 	}
 	changed, err := changedFiles(repoRoot, meta.BaseCommit)
 	if err != nil || len(changed) == 0 {
@@ -130,7 +129,7 @@ func updateGraphAfterClose(repoRoot, golemDir, branch, logPath string) error {
 	return nil
 }
 
-// The close is reported through the named return rather than dropped: this
+// Decision: The close is reported through the named return rather than dropped: this
 // writer is appending log entries, so a failed close means entries this
 // function reported as written are not on disk.
 func promoteReviewerSoulEntries(entries []blog.Entry, soulDir, logPath string) (err error) {

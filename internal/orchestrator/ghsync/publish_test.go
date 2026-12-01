@@ -13,7 +13,6 @@ import (
 	"gorm.io/gorm"
 )
 
-// seedLinkedTicket creates a repo plus a ticket linked to issue #7.
 func seedLinkedTicket(t *testing.T, gdb *gorm.DB, phase string) {
 	t.Helper()
 	newRepo(t, gdb)
@@ -53,7 +52,6 @@ func TestDrainComment(t *testing.T) {
 		t.Error("DoneAt nil after successful drain")
 	}
 
-	// A second drain must not repost.
 	if err := s.Drain(context.Background()); err != nil {
 		t.Fatalf("second Drain: %v", err)
 	}
@@ -131,7 +129,6 @@ func TestDrainRetriesWithBackoffThenParks(t *testing.T) {
 	}
 	s := ghsync.NewSyncer(gdb, f)
 
-	// First failure: row stays undone, attempts=1, NextAttempt pushed out.
 	f.SetFailNext(errors.New("503 from GitHub"))
 	if err := s.Drain(context.Background()); err != nil {
 		t.Fatalf("Drain: %v", err)
@@ -151,7 +148,6 @@ func TestDrainRetriesWithBackoffThenParks(t *testing.T) {
 		t.Error("LastError empty after failure")
 	}
 
-	// A drain before NextAttempt must skip the row entirely.
 	if err := s.Drain(context.Background()); err != nil {
 		t.Fatalf("Drain: %v", err)
 	}
@@ -160,7 +156,6 @@ func TestDrainRetriesWithBackoffThenParks(t *testing.T) {
 		t.Errorf("Attempts = %d after early drain, want 1 — backoff not honoured", row.Attempts)
 	}
 
-	// Drive it to the parking limit.
 	gdb.Model(&db.GitHubOutbox{}).Where("ticket_id = ?", "t1").
 		Updates(map[string]any{"attempts": ghsync.MaxAttempts, "next_attempt": time.Now().Add(-time.Hour)})
 	if err := s.Drain(context.Background()); err != nil {
@@ -192,7 +187,7 @@ func TestBackoffGrowsAndCaps(t *testing.T) {
 	}
 }
 
-// TestBackoffClampsExtremeAttempts exercises the edges Backoff guards against:
+// Decision: TestBackoffClampsExtremeAttempts exercises the edges Backoff guards against:
 // an attempts value below 1 (not meaningful — the first attempt is 1), and an
 // attempts value far larger than MaxAttempts could ever reach, which must
 // still land on the 30m cap rather than overflowing.
@@ -215,10 +210,6 @@ func TestBackoffClampsExtremeAttempts(t *testing.T) {
 	}
 }
 
-// TestDrainPullRequest exercises the KindPR happy path: the reference brief's
-// test file (Task 6) never exercises pull-request delivery, so this fills
-// that gap — CreatePullRequest is called and the resulting number/URL are
-// persisted back onto the ticket.
 func TestDrainPullRequest(t *testing.T) {
 	gdb, _ := db.Open(":memory:")
 	seedLinkedTicket(t, gdb, "plan")
@@ -260,7 +251,7 @@ func TestDrainPullRequest(t *testing.T) {
 	}
 }
 
-// TestDrainRecordsLinkageFailuresWithoutAbortingBatch covers the three ways a
+// Decision: TestDrainRecordsLinkageFailuresWithoutAbortingBatch covers the three ways a
 // row can fail before ever reaching GitHub: a ticket with no linked issue, a
 // ticket whose repo was never registered, and an outbox row pointing at a
 // ticket that no longer exists. In every case Drain itself must still return
@@ -338,7 +329,7 @@ func TestDrainRecordsLinkageFailuresWithoutAbortingBatch(t *testing.T) {
 	}
 }
 
-// TestDrainSurfacesPayloadAndKindErrors covers a malformed JSON payload for
+// Decision: TestDrainSurfacesPayloadAndKindErrors covers a malformed JSON payload for
 // each outbox kind that decodes one, plus a row carrying a kind the drain
 // loop does not recognise. All are decode/dispatch errors that never reach
 // GitHub, and Drain must record them as an ordinary retryable failure rather
@@ -386,7 +377,7 @@ func TestDrainSurfacesPayloadAndKindErrors(t *testing.T) {
 	}
 }
 
-// TestDrainRetriesOnGitHubFailureAcrossKinds drives a GitHub-side failure
+// Decision: TestDrainRetriesOnGitHubFailureAcrossKinds drives a GitHub-side failure
 // (via the fake's FailNext lever) through the three kinds where the first
 // GitHub call in deliver can fail: close, label (GetIssue is the first call
 // applyPhaseLabel makes), and pull-request creation. Each must leave the row
@@ -439,7 +430,7 @@ func TestDrainRetriesOnGitHubFailureAcrossKinds(t *testing.T) {
 	}
 }
 
-// TestDrainWrapsQueryError confirms Drain's own row-selection query failure
+// Decision: TestDrainWrapsQueryError confirms Drain's own row-selection query failure
 // is wrapped and returned (rather than swallowed), by dropping the outbox
 // table out from under it.
 func TestDrainWrapsQueryError(t *testing.T) {
@@ -457,27 +448,18 @@ func TestDrainWrapsQueryError(t *testing.T) {
 	}
 }
 
-// TestDrainCommitsPostWriteAndDoneAtAtomically forces the done_at write that
-// finalises a successful KindPR delivery to fail, via a SQLite trigger that
-// aborts any UPDATE setting done_at to non-null (mirroring the trigger
-// technique already used in ingest_test.go's partial-failure coverage). This
-// simulates a crash — or any other local-write failure — landing between
-// GitHub accepting the CreatePullRequest call and Golem committing that fact
-// locally.
-//
-// It asserts the two things the fix round asked for: the ticket's
-// pr_number/pr_url — written in the same transaction as done_at — were
-// rolled back with it rather than left half-applied, and the row is left
-// retryable (attempts incremented, LastError set, done_at still nil) rather
-// than either silently "done" (which would permanently lose the PR link) or
-// silently stuck with no record of the failure.
+// Decision: forces the done_at write that finalises a successful KindPR
+// delivery to fail via a SQLite trigger, simulating a crash between GitHub
+// accepting the call and the local commit: the ticket's pr_number and pr_url
+// written in the same transaction must roll back with it, and the row stays
+// retryable (attempts incremented, LastError set, done_at nil).
 func TestDrainCommitsPostWriteAndDoneAtAtomically(t *testing.T) {
 	gdb, _ := db.Open(":memory:")
 	seedLinkedTicket(t, gdb, "plan")
 	f := github.NewFake()
 	f.AddIssue(github.Issue{Number: 7, State: "open", Labels: []string{"golem"}})
 
-	// Fires only for an UPDATE that sets done_at to a non-null value, so
+	// Decision: Fires only for an UPDATE that sets done_at to a non-null value, so
 	// recordFailure's own update (attempts/last_error/next_attempt, never
 	// done_at) is untouched by this trigger and continues to work normally.
 	if err := gdb.Exec(`
@@ -504,7 +486,7 @@ func TestDrainCommitsPostWriteAndDoneAtAtomically(t *testing.T) {
 		t.Fatalf("Drain: %v", err)
 	}
 
-	// GitHub's side already happened — the fake recorded the PR — but the
+	// Decision: GitHub's side already happened — the fake recorded the PR — but the
 	// local write recording it on the ticket must have rolled back along
 	// with the done_at write it shares a transaction with.
 	if prs := f.PRsSnapshot(); len(prs) != 1 {
@@ -534,7 +516,7 @@ func TestDrainCommitsPostWriteAndDoneAtAtomically(t *testing.T) {
 	}
 }
 
-// An epic child has no issue but still needs its pull request — the lane
+// Decision: An epic child has no issue but still needs its pull request — the lane
 // merges it — and a draft would be unmergeable, so it opens ready.
 func TestDrainPullRequestForEpicChild(t *testing.T) {
 	gdb, _ := db.Open(":memory:")

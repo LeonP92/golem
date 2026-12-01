@@ -10,10 +10,8 @@ import (
 	"github.com/leonp92/golem/internal/epic"
 )
 
-// EpicPlanValidate checks a plan file the way the orchestrator checks any
-// plan entering the system — branch targets against the run's ref, then
-// the full structural rules — so the planning agent can iterate against
-// the same gate its draft will be re-checked by. No model is involved.
+// Decision: checks a plan the way the orchestrator checks any plan, so the
+// planning agent iterates against the same gate; no model is involved.
 func EpicPlanValidate(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("epic-plan validate", flag.ContinueOnError)
 	fs.SetOutput(stderr)

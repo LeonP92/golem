@@ -12,7 +12,6 @@ import (
 	"github.com/leonp92/golem/internal/orchestrator/sse"
 )
 
-// RegisterLogRoutes adds log-ingestion and live-streaming routes to mux.
 func (h *Handlers) RegisterLogRoutes(mux *http.ServeMux) {
 	mux.Handle("POST /api/tickets/{id}/log",
 		auth.RequireAPIKey(h.DB)(http.HandlerFunc(h.postLog)))
@@ -22,8 +21,6 @@ func (h *Handlers) RegisterLogRoutes(mux *http.ServeMux) {
 		auth.RequireSession(h.DB)(rbac.Require(rbac.PermTicketView)(http.HandlerFunc(h.wsLog))))
 }
 
-// postLog inserts a LogEntry with a server-assigned sequence_num, for the
-// calling shem's own ticket only.
 func (h *Handlers) postLog(w http.ResponseWriter, r *http.Request) {
 	id, err := parseIDFromPath(r)
 	if err != nil {
@@ -46,7 +43,6 @@ func (h *Handlers) postLog(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Determine next sequence_num.
 	var maxSeq struct{ Max *uint }
 	h.DB.Model(&db.LogEntry{}).
 		Select("MAX(sequence_num) as max").
@@ -69,7 +65,7 @@ func (h *Handlers) postLog(w http.ResponseWriter, r *http.Request) {
 		CreatedAt:   time.Now(),
 	}
 	if err := h.DB.Create(&entry).Error; err != nil {
-		// Retry once on unique constraint (race with another appender).
+		// Decision: Retry once on unique constraint (race with another appender).
 		nextSeq++
 		entry.SequenceNum = nextSeq
 		if err2 := h.DB.Create(&entry).Error; err2 != nil {
@@ -78,7 +74,6 @@ func (h *Handlers) postLog(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	// Create a human_input row when the entry is directed at a human.
 	if body.ToRole == "human" {
 		kind := "question_answer"
 		if body.EntryType == "BLOCKER" {
@@ -96,7 +91,6 @@ func (h *Handlers) postLog(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	// Publish to SSE broker.
 	if h.Broker != nil {
 		h.Broker.Publish(id, sse.LogEntryEvent{
 			SequenceNum: entry.SequenceNum,
@@ -111,14 +105,9 @@ func (h *Handlers) postLog(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(map[string]uint{"sequence_num": entry.SequenceNum}) //nolint:errcheck
 }
 
-// postLogDocument accepts a streaming upload of a document (e.g. spec or plan).
-// Metadata is passed via headers:
-//
-//	X-Entry-Type: SPEC | PLAN
-//	X-From-Role:  developer (or other role)
-//
-// The raw request body is read as the document content — no JSON wrapping.
-// The ticket must be assigned to the calling shem.
+// Decision: streaming upload of a document (spec or plan); metadata comes in
+// the X-Entry-Type (SPEC|PLAN) and X-From-Role headers and the raw body is
+// the content. The ticket must be assigned to the calling shem.
 func (h *Handlers) postLogDocument(w http.ResponseWriter, r *http.Request) {
 	id, err := parseIDFromPath(r)
 	if err != nil {
@@ -146,14 +135,13 @@ func (h *Handlers) postLogDocument(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// SPEC and PLAN are singletons per ticket — upsert so re-submissions
+	// Decision: SPEC and PLAN are singletons per ticket — upsert so re-submissions
 	// replace the existing entry rather than accumulating duplicates.
 	var entry db.LogEntry
 	upsert := h.DB.
 		Where("ticket_id = ? AND entry_type = ?", id, entryType).
 		First(&entry)
 	if upsert.Error == nil {
-		// Row exists: update message and timestamp in place.
 		if err := h.DB.Model(&entry).Updates(map[string]any{
 			"message":    string(content),
 			"from_role":  fromRole,
@@ -163,7 +151,6 @@ func (h *Handlers) postLogDocument(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	} else {
-		// New row: assign the next sequence_num and insert.
 		var maxSeq struct{ Max *uint }
 		h.DB.Model(&db.LogEntry{}).
 			Select("MAX(sequence_num) as max").

@@ -65,7 +65,7 @@ func TestSaveAndLoadRoundTrip(t *testing.T) {
 	}
 }
 
-// Backwards compatibility: state files written before branch_base_sha
+// Decision: Backwards compatibility: state files written before branch_base_sha
 // existed must still load, with the field empty (unpinned).
 func TestLoadStateWithoutBranchBaseSHA(t *testing.T) {
 	dir := t.TempDir()

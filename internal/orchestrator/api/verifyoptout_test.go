@@ -10,7 +10,7 @@ import (
 	"github.com/leonp92/golem/internal/orchestrator/db"
 )
 
-// Self-verification is the default for every ticket: an ordinary ticket
+// Decision: Self-verification is the default for every ticket: an ordinary ticket
 // claims with verify_disabled unset, and a ticket that opted out at
 // creation keeps its opt-out in the claim — including an epic child,
 // whose run never sets the flag.

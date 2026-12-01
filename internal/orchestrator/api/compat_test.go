@@ -17,9 +17,9 @@ import (
 	ws "github.com/leonp92/golem/internal/orchestrator/ws"
 )
 
-// A database written by the pre-epic orchestrator (testdata/pre_epic.sql,
-// dumped from origin/main's db.Open) migrates forward, and its tickets
-// list, claim, resume and revise exactly as before.
+// Decision: a database written by the pre-epic orchestrator
+// (testdata/pre_epic.sql) migrates forward and its tickets behave exactly as
+// before.
 func TestPreEpicDatabaseKeepsWorking(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "old.db")
 	dump, err := os.ReadFile("testdata/pre_epic.sql")
@@ -65,12 +65,12 @@ func TestPreEpicDatabaseKeepsWorking(t *testing.T) {
 	if w.Code != http.StatusOK || strings.Contains(w.Body.String(), `"epic"`) {
 		t.Fatalf("claim: %d %s", w.Code, w.Body.String())
 	}
-	// The tester gate is opt-in: a ticket written before the flag existed
+	// Decision: The tester gate is opt-in: a ticket written before the flag existed
 	// migrates forward with it off and claims exactly as before.
 	if !strings.Contains(w.Body.String(), `"tester_required":false`) {
 		t.Fatalf("legacy ticket gained the tester gate: %s", w.Body.String())
 	}
-	// Self-verification became the default for every ticket: a ticket
+	// Decision: Self-verification became the default for every ticket: a ticket
 	// written before the opt-out existed migrates forward with it on.
 	if !strings.Contains(w.Body.String(), `"verify_disabled":false`) {
 		t.Fatalf("legacy ticket lost self-verification: %s", w.Body.String())

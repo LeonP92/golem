@@ -14,13 +14,13 @@ import (
 	"github.com/leonp92/golem/internal/blog"
 )
 
-// ticketLogPath is the ticket's log in the primary checkout. Run inside a
+// Decision: ticketLogPath is the ticket's log in the primary checkout. Run inside a
 // ticket worktree, a relative path would write a private copy the reviewer
 // never reads, so a linked worktree resolves to the repository it belongs to.
 func ticketLogPath(repo, id string) string {
 	out, err := exec.Command("git", "-C", repo, "rev-parse", "--path-format=absolute", "--git-common-dir", "--absolute-git-dir").Output()
 	if err == nil {
-		if lines := strings.Split(strings.TrimSpace(string(out)), "\n"); len(lines) == 2 && lines[0] != lines[1] { // not Fields: a path may hold spaces
+		if lines := strings.Split(strings.TrimSpace(string(out)), "\n"); len(lines) == 2 && lines[0] != lines[1] { // Decision: not Fields: a path may hold spaces
 			repo = filepath.Dir(lines[0])
 		}
 	}
@@ -137,7 +137,7 @@ func Ask(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	if !found {
-		// Best effort on an already-failing path, but reported rather than
+		// Decision: Best effort on an already-failing path, but reported rather than
 		// dropped: if the timeout entry does not reach the log, the ticket's
 		// history will show a question with no outcome at all.
 		w, werr := blog.NewWriter(logPath)

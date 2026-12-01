@@ -14,8 +14,6 @@ import (
 	"github.com/leonp92/golem/internal/models"
 )
 
-// observerFixtureRepo is a repo with a ticket, one committed change, the
-// convention-enforcer role file, and the given .golem/config.yaml.
 func observerFixtureRepo(t *testing.T, config string) (repo, ticketID, sha string) {
 	t.Helper()
 	repo, worktree, ticketID := setUpTicketForStepTest(t)
@@ -78,7 +76,7 @@ func TestModelFlagsResolvePrecedence(t *testing.T) {
 			want: "",
 		},
 		{
-			// .golem/config.yaml is agent-writable, so role_models is ignored here.
+			// Decision: .golem/config.yaml is agent-writable, so role_models is ignored here.
 			name: "backend-config ignores role_models",
 			args: []string{"--backend-config", "/tmp/backend.yaml"},
 			cfg:  &config.Config{RoleModels: map[string]string{"reviewer": "haiku"}},
@@ -116,8 +114,6 @@ func TestModelFlagsResolvePrecedence(t *testing.T) {
 	}
 }
 
-// fakeClaudeRecordingArgv puts a `claude` on PATH that appends its own argv to
-// a file and prints output, and returns that file's path.
 func fakeClaudeRecordingArgv(t *testing.T, output string) string {
 	t.Helper()
 	dir := t.TempDir()
@@ -246,12 +242,10 @@ func TestBackendConfigKeepsTheRepoConfigOutOfTheShemPath(t *testing.T) {
 	}
 }
 
-// A backend document's command and env reach the agent process.
 func TestBackendDocumentCommandAndEnvReachTheAgent(t *testing.T) {
 	skipWithoutShell(t)
 	repo, ticketID, sha := observerFixtureRepo(t, "backend: claude-code\n")
 
-	// A recording script standing in for the vendor CLI, named by `command`.
 	dir := t.TempDir()
 	envDump := filepath.Join(dir, "env.txt")
 	script := filepath.Join(dir, "my-agent")
@@ -259,7 +253,7 @@ func TestBackendDocumentCommandAndEnvReachTheAgent(t *testing.T) {
 	if err := os.WriteFile(script, []byte(body), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	// A name outside agentenv's allow-list: the operator declared it, so it
+	// Decision: A name outside agentenv's allow-list: the operator declared it, so it
 	// passes. GOLEM_ names are refused when the document loads.
 	doc := writeBackendDoc(t, "backend:\n  adapter: claude-code\n  command: "+script+
 		"\n  env:\n    MY_TOOL_MARKER: operator-set\n")
@@ -283,7 +277,7 @@ func TestBackendDocumentCommandAndEnvReachTheAgent(t *testing.T) {
 	}
 }
 
-// The marker is absent from a run without the flag, so it comes from the
+// Decision: The marker is absent from a run without the flag, so it comes from the
 // document rather than the ambient environment.
 func TestWithoutTheBackendDocumentTheOperatorEnvIsAbsent(t *testing.T) {
 	skipWithoutShell(t)
@@ -312,7 +306,7 @@ func TestWithoutTheBackendDocumentTheOperatorEnvIsAbsent(t *testing.T) {
 	}
 }
 
-// A bad backend or model flag fails the command instead of degrading to stub
+// Decision: A bad backend or model flag fails the command instead of degrading to stub
 // narratives or an early "nothing to review" exit.
 func TestBadBackendFlagsFailFast(t *testing.T) {
 	repo := t.TempDir()
@@ -348,7 +342,6 @@ func TestBadBackendFlagsFailFast(t *testing.T) {
 	}
 }
 
-// skipWithoutShell skips a test whose fake binary is a POSIX shell script.
 func skipWithoutShell(t *testing.T) {
 	t.Helper()
 	if runtime.GOOS == "windows" {

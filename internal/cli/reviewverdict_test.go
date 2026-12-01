@@ -41,8 +41,6 @@ func TestParseReviewerVerdict(t *testing.T) {
 	}
 }
 
-// A reviewer that rejects must stop the ticket even when every gate
-// command passes.
 func TestTicketReviewRejectedReviewerCannotPass(t *testing.T) {
 	repo, _, ticketID := setUpTicketForStepTest(t)
 	writeReviewerSetup(t, repo, "true")
@@ -62,7 +60,7 @@ func TestTicketReviewRejectedReviewerCannotPass(t *testing.T) {
 	}
 }
 
-// No verdict line: an ordinary ticket keeps the gate-only rule, but a
+// Decision: No verdict line: an ordinary ticket keeps the gate-only rule, but a
 // ticket with acceptance commands (an epic child) cannot advance.
 func TestTicketReviewMissingVerdict(t *testing.T) {
 	repo, _, ticketID := setUpTicketForStepTest(t)
@@ -93,7 +91,7 @@ func TestTicketReviewMissingVerdict(t *testing.T) {
 	}
 }
 
-// The gate evidence is recorded against the exact head it ran on, so a
+// Decision: The gate evidence is recorded against the exact head it ran on, so a
 // later merge decision can tell a current pass from a stale one.
 func TestTicketReviewRecordsGateEvidenceBoundToHead(t *testing.T) {
 	repo, worktree, ticketID := setUpTicketForStepTest(t)
@@ -129,14 +127,13 @@ func TestTicketReviewRecordsGateEvidenceBoundToHead(t *testing.T) {
 	}
 }
 
-// Backwards compatibility: an install whose unpacked reviewer.md predates
+// Decision: Backwards compatibility: an install whose unpacked reviewer.md predates
 // the verdict section (role files are never overwritten once unpacked)
 // must still produce a parseable verdict, because the contract travels
 // with the invocation.
 func TestTicketReviewAppendsVerdictContractToOldRoleFiles(t *testing.T) {
 	repo, _, ticketID := setUpTicketForStepTest(t)
 	os.MkdirAll(filepath.Join(repo, ".golem", "roles"), 0o755)
-	// A pre-contract role file: no VERDICT instructions anywhere in it.
 	os.WriteFile(filepath.Join(repo, ".golem", "roles", "reviewer.md"),
 		[]byte("# Reviewer Role\n\nYou run the final holistic pass.\n"), 0o644)
 	os.WriteFile(filepath.Join(repo, ".golem", "config.yaml"), []byte("backend: claude-code\ngate:\n  commands:\n    - \"true\"\n"), 0o644)
@@ -162,7 +159,7 @@ func TestTicketReviewAppendsVerdictContractToOldRoleFiles(t *testing.T) {
 	}
 }
 
-// The reviewer's verdict gates the ticket, so it must see the branch's
+// Decision: The reviewer's verdict gates the ticket, so it must see the branch's
 // changes since the pinned base, not just the log.
 func TestTicketReviewGivesReviewerTheBranchDiff(t *testing.T) {
 	repo, worktree, ticketID := setUpTicketForStepTest(t)
@@ -200,7 +197,7 @@ func TestTicketReviewGivesReviewerTheBranchDiff(t *testing.T) {
 	}
 }
 
-// The reviewer must see the gate's evidence for this head: it may only
+// Decision: The reviewer must see the gate's evidence for this head: it may only
 // pass "a gate it saw run", so the gate runs and records first.
 func TestTicketReviewRunsGateBeforeReviewer(t *testing.T) {
 	repo, _, ticketID := setUpTicketForStepTest(t)

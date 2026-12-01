@@ -10,7 +10,7 @@ import (
 	"github.com/leonp92/golem/internal/graph"
 )
 
-// Discover returned git's error bare, so a directory with no repository in it
+// Decision: Discover returned git's error bare, so a directory with no repository in it
 // produced only
 //
 //	discovering modules: exit status 128

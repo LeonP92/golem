@@ -12,7 +12,7 @@ import (
 	"github.com/leonp92/golem/internal/orchestrator/ui"
 )
 
-// The configured default has to reach both places the literal "golem" used to
+// Decision: The configured default has to reach both places the literal "golem" used to
 // sit, or an operator sets GOLEM_GITHUB_LABEL and still finds "golem" waiting
 // in the form.
 func TestGitHubDefaultLabelIsUsedForUnregisteredAndFirstSave(t *testing.T) {
@@ -24,7 +24,6 @@ func TestGitHubDefaultLabelIsUsedForUnregisteredAndFirstSave(t *testing.T) {
 	if err := gdb.Create(&user).Error; err != nil {
 		t.Fatalf("create user: %v", err)
 	}
-	// A shem declaring a repo is what makes it appear without a row.
 	if err := gdb.Create(&db.Shem{
 		Name: "s1", APIKeyHash: "h", Repos: `["https://github.com/acme/widgets"]`,
 	}).Error; err != nil {
@@ -45,7 +44,6 @@ func TestGitHubDefaultLabelIsUsedForUnregisteredAndFirstSave(t *testing.T) {
 	mux := http.NewServeMux()
 	h.RegisterRoutes(mux)
 
-	// 1. The unregistered placeholder offers the configured label.
 	req := httptest.NewRequest(http.MethodGet, "/settings/github", nil)
 	req.AddCookie(cookie)
 	w := httptest.NewRecorder()
@@ -57,7 +55,6 @@ func TestGitHubDefaultLabelIsUsedForUnregisteredAndFirstSave(t *testing.T) {
 		t.Error("the settings page offered a label other than the configured default")
 	}
 
-	// 2. Enabling it persists the configured label, not "golem".
 	form := "repo_remote=https://github.com/acme/widgets&enabled=on"
 	post := httptest.NewRequest(http.MethodPost, "/settings/github", strings.NewReader(form))
 	post.Header.Set("Content-Type", "application/x-www-form-urlencoded")

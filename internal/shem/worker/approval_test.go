@@ -14,7 +14,7 @@ type fakeApprovals struct {
 	pendErr  error
 	postErr  error
 	posted   int
-	answers  []string // consumed one per post: resolved response
+	answers  []string
 	resolved map[uint]string
 	gone     bool
 	nextID   uint

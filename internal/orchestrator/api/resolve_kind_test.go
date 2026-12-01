@@ -11,22 +11,11 @@ import (
 	"github.com/leonp92/golem/internal/orchestrator/db"
 )
 
-// A shem API key must not be able to resolve an approval.
-//
-// Review: "A shem API key can resolve any kind of human input, including
-// approval. Once the agent has the key (see the /proc issue), it can approve
-// its own spec or plan, which skips the human gate. Add AND kind =
-// 'feedback'; that's the only kind AckInput needs."
-//
-// The shem's only legitimate use of this endpoint is consumeFeedback, which
-// acks the feedback it has just read. Approvals are resolved by a person in
-// the UI, through the session-authenticated human-action endpoints, and
-// nothing on the shem side has any business closing one.
-//
-// This still matters after the brainstorm and plan gates became automatic.
-// Those stages no longer create approval rows, but intake and any future
-// human gate do, and a credential that can resolve "any unresolved input on a
-// ticket I own" is one prompt injection away from resolving the wrong one.
+// Decision: a shem API key must not resolve an approval: its only legitimate
+// use of this endpoint is consumeFeedback; approvals are resolved by a person
+// through the session-authenticated endpoints. Intake and any future human
+// gate create approval rows, and a credential able to resolve any unresolved
+// input is one prompt injection away from resolving the wrong one.
 func TestResolveHumanInput_ShemCannotResolveAnApproval(t *testing.T) {
 	h, mux := setupTicketTest(t)
 	shem := seedShem(t, h, "acking-shem", "ackkey")

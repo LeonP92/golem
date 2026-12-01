@@ -2,16 +2,10 @@ package ui
 
 import "testing"
 
-// splitRemote feeds Owner and Name straight into GitHub API calls
-// (repos/{owner}/{name}), so whatever it returns decides which repository on
-// github.com the orchestrator reads issues from and writes comments to.
-//
-// It used to take the last two path segments of any string at all. A remote
-// pointing anywhere — a look-alike host, a subdomain, an attacker's own
-// server — still yielded a plausible owner/name pair, and the orchestrator
-// then talked to the github.com repository of that name instead. The remote
-// an operator configured and the repository Golem acted on were two different
-// things, with nothing on screen showing the difference.
+// Decision: splitRemote feeds Owner and Name into GitHub API paths, so it
+// decides which repository is read and written; it used to take the last two
+// path segments of any string, so a look-alike host still yielded a plausible
+// pair and the orchestrator talked to a repository the operator never named.
 func TestSplitRemote_OnlyAcceptsGitHubDotCom(t *testing.T) {
 	cases := []struct {
 		name              string
@@ -22,8 +16,6 @@ func TestSplitRemote_OnlyAcceptsGitHubDotCom(t *testing.T) {
 		{"trailing slash", "https://github.com/acme/widgets/", "acme", "widgets"},
 		{"http scheme", "http://github.com/acme/widgets", "acme", "widgets"},
 
-		// Every one of these previously returned ("acme", "widgets") and would
-		// have been acted on as github.com/acme/widgets.
 		{"look-alike host", "https://github.com.evil.example/acme/widgets", "", ""},
 		{"prefix look-alike", "https://notgithub.com/acme/widgets", "", ""},
 		{"subdomain", "https://evil.github.com.co/acme/widgets", "", ""},
@@ -32,8 +24,6 @@ func TestSplitRemote_OnlyAcceptsGitHubDotCom(t *testing.T) {
 		{"no host at all", "acme/widgets", "", ""},
 		{"deep path", "https://evil.example/a/b/acme/widgets", "", ""},
 
-		// Shape errors on the right host are still rejected: owner/name must
-		// be exactly two segments, or the API path is malformed.
 		{"owner only", "https://github.com/acme", "", ""},
 		{"empty path", "https://github.com/", "", ""},
 		{"extra segments", "https://github.com/acme/widgets/tree/main", "", ""},
@@ -50,11 +40,11 @@ func TestSplitRemote_OnlyAcceptsGitHubDotCom(t *testing.T) {
 	}
 }
 
-// A repository whose remote is not on github.com cannot be synced, so saving
+// Decision: A repository whose remote is not on github.com cannot be synced, so saving
 // it must fail loudly rather than store a blank owner/name that only fails
 // later, at the first API call, from a background ticker.
 func TestSplitRemote_SSHFormIsNotSilentlyAccepted(t *testing.T) {
-	// urlnorm.Normalize does not rewrite scp-style remotes, so this reaches
+	// Decision: urlnorm.Normalize does not rewrite scp-style remotes, so this reaches
 	// splitRemote verbatim. It names github.com but is not parseable as a
 	// URL with that host, and guessing is what this function no longer does.
 	owner, name := splitRemote("git@github.com:acme/widgets.git")

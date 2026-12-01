@@ -83,17 +83,9 @@ func skipped(rel string, skips []string) bool {
 	return false
 }
 
-// gitListError turns git's exit status into something that names the cause.
-//
-// cmd.Output() already captures git's stderr onto the *exec.ExitError, but
-// returning the bare error discarded it, so callers printed only
-//
-//	discovering modules: exit status 128
-//
-// That is git's code for "not a git repository", and the message saying so
-// was sitting on the error unread — including in the shem's logs, where this
-// appeared as a repo pre-flight warning with nothing to indicate that the
-// directory simply had no repository in it.
+// Decision: git's exit status 128 means not a git repository; cmd.Output()
+// captures its stderr onto the ExitError, and returning the bare error hid
+// the cause.
 func gitListError(repoRoot string, err error) error {
 	var exitErr *exec.ExitError
 	if !errors.As(err, &exitErr) || len(exitErr.Stderr) == 0 {

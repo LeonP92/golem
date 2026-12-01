@@ -12,13 +12,11 @@ import (
 	"github.com/leonp92/golem/internal/orchestrator/db"
 )
 
-// TestCSRFTokenForSession covers the properties the derivation has to hold,
-// not its implementation: it must be stable for one session, different for
-// different sessions, must never equal the session token itself, must never
-// equal the token hash stored in db.Session (which is also SHA-256 of the
-// same cookie value — without domain separation the CSRF token rendered into
-// every page would be a usable session-lookup key), and must be empty for an
-// empty input so RequireCSRF can reject it rather than match it.
+// Decision: covers the properties, not the implementation: stable per
+// session, different across sessions, never equal to the session token or the
+// stored token hash (without domain separation the rendered CSRF token would
+// be a session-lookup key), and empty for empty input so RequireCSRF rejects
+// rather than matches.
 func TestCSRFTokenForSession(t *testing.T) {
 	tests := []struct {
 		name         string
@@ -66,11 +64,9 @@ func TestCSRFTokenForSession(t *testing.T) {
 	}
 }
 
-// TestRequireCSRF covers the middleware's contract directly, including the
-// two cases that fail open if written carelessly: no session in the context
-// at all (the expected token is "" and must not match a presented "") and a
-// token supplied in the URL query string, which an injected same-origin form
-// controls entirely.
+// Decision: the two cases that fail open if written carelessly: no session in
+// the context (an empty expected token must not match an empty presented one)
+// and a token in the URL query, which an injected same-origin form controls.
 func TestRequireCSRF(t *testing.T) {
 	gdb, err := db.Open(":memory:")
 	if err != nil {
@@ -89,7 +85,6 @@ func TestRequireCSRF(t *testing.T) {
 		http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(http.StatusNoContent)
 		})))
-	// Deliberately NOT wrapped in RequireSession: no expected token exists.
 	unsessioned := auth.RequireCSRF(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 	}))
@@ -162,7 +157,7 @@ func TestRequireCSRF(t *testing.T) {
 	}
 }
 
-// TestCSRFToken_AbsentWithoutSession pins that a request that never went
+// Decision: TestCSRFToken_AbsentWithoutSession pins that a request that never went
 // through RequireSession reports no token at all, rather than a zero value
 // that could accidentally verify.
 func TestCSRFToken_AbsentWithoutSession(t *testing.T) {

@@ -11,7 +11,7 @@ import (
 	"testing"
 )
 
-// The worker runs the node's acceptance commands in the tester sandbox and
+// Decision: The worker runs the node's acceptance commands in the tester sandbox and
 // hands the results to the tester: the agent itself cannot execute.
 func TestAcceptanceEvidenceRunsCommands(t *testing.T) {
 	dir := t.TempDir()
@@ -62,7 +62,7 @@ func TestTesterReceivesPinnedSourceAndAcceptanceEvidence(t *testing.T) {
 	}
 }
 
-// Siblings merged since the pin must not show up as the candidate's own work.
+// Decision: Siblings merged since the pin must not show up as the candidate's own work.
 func TestTesterDiffStartsAtLiveBaseMergeBase(t *testing.T) {
 	repo, _, _, _ := pushFixture(t)
 	base := strings.TrimSpace(git(t, repo, "rev-parse", "HEAD"))
@@ -115,7 +115,7 @@ func TestRecoveryKeepsEpicGateState(t *testing.T) {
 	if state.BranchBaseSHA != base || state.Branch != claim.Branch || len(state.AcceptanceCommands) != 1 || state.IssueNumber != 42 || state.CurrentStepExpectedLines != 17 {
 		t.Fatalf("lost recovery metadata: %+v", state)
 	}
-	// A different host has no local state, but does have the fetched history.
+	// Decision: A different host has no local state, but does have the fetched history.
 	state, err = restoredTicketState(t.TempDir(), repo, claim)
 	if err != nil {
 		t.Fatal(err)
@@ -125,7 +125,7 @@ func TestRecoveryKeepsEpicGateState(t *testing.T) {
 	}
 }
 
-// A standalone ticket has no plan and no epic: the tester judges the
+// Decision: A standalone ticket has no plan and no epic: the tester judges the
 // description, diff and exact-head gate evidence without touching
 // the epic claim.
 func TestTesterPromptWithoutEpic(t *testing.T) {

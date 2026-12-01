@@ -44,3 +44,10 @@ than forcing a rule out of it.
 You are not asking for approval; the principle itself, not a human
 sign-off, is what keeps a bad rule from doing damage — so make sure it
 actually is one.
+
+## Comments
+
+A new comment that does not start with `Decision:` is a defect, whatever it
+says. A `Decision:` comment that excuses a shortcut, workaround or TODO is a
+defect too: the shortcut has to be fixed or filed as an issue instead. If the
+repository has a comment lint and it fails, the review fails.

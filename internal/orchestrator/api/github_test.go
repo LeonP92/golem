@@ -15,8 +15,6 @@ import (
 	ws "github.com/leonp92/golem/internal/orchestrator/ws"
 )
 
-// fakeTrigger records TriggerSync calls and returns a fixed result, standing
-// in for *ghsync.Worker in these handler tests.
 type fakeTrigger struct {
 	calls []uint
 	ret   bool
@@ -27,8 +25,6 @@ func (f *fakeTrigger) TriggerSync(repoID uint) bool {
 	return f.ret
 }
 
-// setupGitHubSyncTest creates a db, handlers, and mux with only the GitHub
-// routes registered — this test file doesn't need ticket/human routes.
 func setupGitHubSyncTest(t *testing.T) (*api.Handlers, *http.ServeMux) {
 	t.Helper()
 	gdb, err := db.Open(":memory:")
@@ -63,11 +59,6 @@ func syncURL(repoID uint) string {
 	return fmt.Sprintf("/api/github/repos/%d/sync", repoID)
 }
 
-// TestManualSync covers the cooldown boundary in both directions and the
-// happy path: never synced is allowed, inside the cooldown window is
-// rejected with 429 and TriggerSync is never called, and once the cooldown
-// has elapsed the request is allowed again. LastManualSync is stamped only
-// on the accepted path.
 func TestManualSync(t *testing.T) {
 	tests := []struct {
 		name       string
@@ -134,7 +125,7 @@ func TestManualSync(t *testing.T) {
 					t.Error("LastManualSync not stamped after an accepted sync")
 				}
 			} else {
-				// A 429 must never extend (or start) the cooldown: the
+				// Decision: A 429 must never extend (or start) the cooldown: the
 				// stored value must be exactly what we seeded.
 				switch {
 				case tt.lastSync == nil && got.LastManualSync != nil:
@@ -147,13 +138,10 @@ func TestManualSync(t *testing.T) {
 	}
 }
 
-// TestManualSyncRejectsAPIKeyCaller verifies that a shem's API key cannot
-// drive manual sync: the route is guarded by auth.RequireSession, which — as
-// with every other session-only JSON endpoint in this package (e.g.
-// POST /api/tickets/{id}/actions) — redirects an unauthenticated caller to
-// /login (302) rather than returning a JSON 401/403. The substantive
-// property under test is that the shem's credentials are not honored: the
-// handler must never run and TriggerSync must never be called.
+// Decision: the route is guarded by auth.RequireSession, which redirects an
+// unauthenticated caller to /login (302); the property under test is that the
+// shem's credentials are not honoured: the handler never runs and TriggerSync
+// is never called.
 func TestManualSyncRejectsAPIKeyCaller(t *testing.T) {
 	h, mux := setupGitHubSyncTest(t)
 	trig := &fakeTrigger{ret: true}
@@ -180,8 +168,6 @@ func TestManualSyncRejectsAPIKeyCaller(t *testing.T) {
 	}
 }
 
-// TestManualSync_UnauthenticatedCaller verifies a request with no
-// credentials at all is rejected the same way a shem's API key is.
 func TestManualSync_UnauthenticatedCaller(t *testing.T) {
 	h, mux := setupGitHubSyncTest(t)
 	trig := &fakeTrigger{ret: true}
@@ -202,11 +188,9 @@ func TestManualSync_UnauthenticatedCaller(t *testing.T) {
 	}
 }
 
-// TestManualSync_UnknownRepoReturns404 verifies that an ID with no matching
-// row is rejected before TriggerSync is ever consulted — the handler must
-// resolve and authorize the repo from the database first, since
-// ghsync.Worker.triggers is an unbounded map keyed by whatever repo ID
-// reaches TriggerSync and entries are never released.
+// Decision: an ID with no matching row is rejected before TriggerSync is
+// consulted: ghsync.Worker.triggers is an unbounded map keyed by whatever
+// repo ID reaches it.
 func TestManualSync_UnknownRepoReturns404(t *testing.T) {
 	h, mux := setupGitHubSyncTest(t)
 	trig := &fakeTrigger{ret: true}
@@ -228,8 +212,6 @@ func TestManualSync_UnknownRepoReturns404(t *testing.T) {
 	}
 }
 
-// TestManualSync_DisabledRepoReturns409 verifies a repo that exists but has
-// sync disabled is rejected before TriggerSync is ever called.
 func TestManualSync_DisabledRepoReturns409(t *testing.T) {
 	h, mux := setupGitHubSyncTest(t)
 	trig := &fakeTrigger{ret: true}
@@ -260,10 +242,9 @@ func TestManualSync_DisabledRepoReturns409(t *testing.T) {
 	}
 }
 
-// TestManualSync_NilSyncReturns503 verifies that a nil h.Sync — the default
-// install, where no repos are enabled or the GitHub token is missing —
-// produces a clean 503 rather than a nil-pointer panic, and that
-// LastManualSync is left untouched.
+// Decision: a nil h.Sync (default install: no repos enabled or no token)
+// gives a clean 503, not a nil-pointer panic, and LastManualSync is
+// untouched.
 func TestManualSync_NilSyncReturns503(t *testing.T) {
 	h, mux := setupGitHubSyncTest(t)
 	h.Sync = nil

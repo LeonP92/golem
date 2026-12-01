@@ -24,8 +24,6 @@ func git(t *testing.T, dir string, args ...string) string {
 	return string(out)
 }
 
-// pushFixture builds an origin, a working repo, and a ticket worktree on a
-// branch, and returns (repoPath, worktreePath, branch, originPath).
 func pushFixture(t *testing.T) (string, string, string, string) {
 	t.Helper()
 	root := t.TempDir()
@@ -52,7 +50,7 @@ func pushFixture(t *testing.T) (string, string, string, string) {
 	return repo, worktree, branch, origin
 }
 
-// plantHook writes a pre-push hook that records its own environment, placed
+// Decision: plantHook writes a pre-push hook that records its own environment, placed
 // exactly the way the agent could place one: via core.hooksPath pointing
 // inside the worktree, which is what husky does and what the omnicore repo
 // actually has configured (core.hooksPath = .husky/_).
@@ -71,21 +69,12 @@ func plantHook(t *testing.T, repo, worktree string) string {
 	return evidence
 }
 
-// TestPushTicketBranch_DoesNotRunAgentHooksWithTheToken is the fix for the
-// review finding on pushTicketBranch.
-//
-// The push carried GOLEM_GITHUB_TOKEN in its environment and ran with
-// cmd.Dir set to the agent's own worktree. Git runs hooks from the
-// repository being pushed, and core.hooksPath can put those hooks inside the
-// working tree — which is what husky does, and what the repository Golem is
-// actually deployed against has configured. So the agent did not even need
-// to reach into .git/: an ordinary file it is entitled to write, committed
-// as part of its own work, would execute with the push credential in its
-// environment.
-//
-// This is not theoretical for this codebase. A husky pre-push hook already
-// ran during a real Golem push and failed with a shell syntax error, which
-// is how we know hooks execute on this path.
+// Decision: the push carried GOLEM_GITHUB_TOKEN and ran in the agent's own
+// worktree; git runs hooks from the repository pushed and core.hooksPath can
+// put them inside the working tree (as husky does), so an ordinary committed
+// file would execute with the push credential in its environment. A husky
+// pre-push hook already ran during a real push and failed with a shell syntax
+// error, proving hooks execute on this path.
 func TestPushTicketBranch_DoesNotRunAgentHooksWithTheToken(t *testing.T) {
 	repo, worktree, branch, origin := pushFixture(t)
 	evidence := plantHook(t, repo, worktree)
@@ -97,7 +86,7 @@ func TestPushTicketBranch_DoesNotRunAgentHooksWithTheToken(t *testing.T) {
 		t.Fatalf("push: %v", err)
 	}
 
-	// The branch really did arrive: the isolation must not be achieved by
+	// Decision: The branch really did arrive: the isolation must not be achieved by
 	// simply not pushing.
 	if out := git(t, origin, "branch", "--list", branch); !strings.Contains(out, branch) {
 		t.Fatalf("branch %q is not in origin after push; got %q", branch, out)
@@ -114,7 +103,7 @@ func TestPushTicketBranch_DoesNotRunAgentHooksWithTheToken(t *testing.T) {
 	}
 }
 
-// The mirror Golem pushes from must live outside the repository the agent
+// Decision: The mirror Golem pushes from must live outside the repository the agent
 // works in, or the agent can write its config and hooks too and the
 // isolation is only apparent.
 func TestPushMirror_LivesOutsideTheAgentsRepository(t *testing.T) {

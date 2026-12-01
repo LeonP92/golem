@@ -50,7 +50,7 @@ func TestExcerptKeepsHeadAndTailExactly(t *testing.T) {
 	}
 }
 
-// Bytes that were never UTF-8 (Latin-1, binary) must not shrink the excerpt.
+// Decision: Bytes that were never UTF-8 (Latin-1, binary) must not shrink the excerpt.
 func TestExcerptInvalidUTF8KeepsItsBudget(t *testing.T) {
 	in := strings.Repeat("\xff\xfe caf\xe9 ", 100000)
 	got := Excerpt(in, 1000)
@@ -104,7 +104,7 @@ func TestBoundWithNoRoomIsAPointer(t *testing.T) {
 func TestBoundSpillErrorIsSaid(t *testing.T) {
 	blocker := filepath.Join(t.TempDir(), "file")
 	os.WriteFile(blocker, nil, 0o644)
-	s := &Set{Dir: filepath.Join(blocker, "sub")} // a directory cannot be made under a file
+	s := &Set{Dir: filepath.Join(blocker, "sub")}
 	got := s.Bound("a", strings.Repeat("z", 50<<10))
 	if !strings.Contains(got, "not saved") || len(got) > DefaultPerInput+512 {
 		t.Fatalf("got %d bytes: ...%q", len(got), got[len(got)-200:])
@@ -129,7 +129,7 @@ func TestBoundSeqHardTotalAndOneNote(t *testing.T) {
 		t.Fatalf("first element is not the aggregate note: %q", out[0])
 	}
 	files, _ := filepath.Glob(filepath.Join(s.Dir, "*.txt"))
-	if len(files) > 10 { // the aggregate plus the few kept excerpts
+	if len(files) > 10 {
 		t.Fatalf("%d files for 5000 entries", len(files))
 	}
 }

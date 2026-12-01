@@ -48,26 +48,21 @@ func TestValidateNarrative(t *testing.T) {
 		{Module: "internal/graph"},
 		{Module: "internal/cli"},
 	}
-	// Too short.
 	if err := ValidateNarrative("short", cluster); err == nil {
 		t.Error("expected error on short narrative")
 	}
-	// Forbidden phrase.
 	bad := strings.Repeat("This subsystem contains modules for graph and cli work. ", 5)
 	if err := ValidateNarrative(bad, cluster); err == nil {
 		t.Error("expected error on forbidden phrase")
 	}
-	// Too few refs (only "graph" appears).
 	few := strings.Repeat("The graph package parses trees. ", 5)
 	if err := ValidateNarrative(few, cluster); err == nil {
 		t.Error("expected error on too few module refs")
 	}
-	// Success: references both leaf names, no forbidden phrase, >100 chars.
 	good := "The graph module drives tree-sitter extraction while the cli module wires user-facing commands into that pipeline for wiki generation."
 	if err := ValidateNarrative(good, cluster); err != nil {
 		t.Errorf("unexpected: %v", err)
 	}
-	// Single-module clusters only need one reference.
 	solo := []ModuleGraph{{Module: "internal/graph"}}
 	oneRef := "The graph module handles all tree-sitter extraction plumbing needed to produce deterministic wiki pages across every supported language."
 	if err := ValidateNarrative(oneRef, solo); err != nil {
@@ -81,7 +76,6 @@ func TestExtractNarrativeJSON(t *testing.T) {
 	if got != "Handles code parsing." {
 		t.Errorf("ExtractNarrativeJSON = %q", got)
 	}
-	// Fallback when no JSON present.
 	plain := "just a raw sentence"
 	if ExtractNarrativeJSON(plain) != plain {
 		t.Error("expected raw fallback")

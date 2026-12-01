@@ -22,7 +22,7 @@ func TestParseTesterVerdictMissingIsNotPassing(t *testing.T) {
 	}
 }
 
-// A tester that revised downward must have its last word stand.
+// Decision: A tester that revised downward must have its last word stand.
 func TestParseTesterVerdictLastOneWins(t *testing.T) {
 	out := "TESTER-VERDICT: PASS\nHEAD: aaa\n" +
 		"...then the app failed to start on re-run...\n" +

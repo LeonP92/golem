@@ -14,9 +14,6 @@ import (
 	"gorm.io/gorm"
 )
 
-// setupPRTest extends setupTicketTest with the GitHub routes, since
-// branch-pushed lives there and the shared ticket test setup does not
-// register them.
 func setupPRTest(t *testing.T) (*api.Handlers, *http.ServeMux) {
 	t.Helper()
 	h, mux := setupTicketTest(t)
@@ -24,7 +21,6 @@ func setupPRTest(t *testing.T) (*api.Handlers, *http.ServeMux) {
 	return h, mux
 }
 
-// prTestRequest builds an API-key-authenticated request for the given shem.
 func prTestRequest(t *testing.T, method, url, shemName, apiKey string, body []byte) *http.Request {
 	t.Helper()
 	var reader *bytes.Reader
@@ -59,14 +55,13 @@ func doBranchPushed(t *testing.T, mux *http.ServeMux, ticketID, shemName, apiKey
 	return w.Code
 }
 
-// TestPRQueuedWhenBothConditionsHold pins the core property of Task 13: the
-// PR is enqueued exactly once regardless of whether the phase transition or
-// the branch-pushed callback happens first, because both paths share
-// ghsync.PRKey(ticketID) as their idempotency key.
+// Decision: the PR is enqueued exactly once regardless of whether the phase
+// transition or the branch-pushed callback comes first, because both share
+// ghsync.PRKey(ticketID) as idempotency key.
 func TestPRQueuedWhenBothConditionsHold(t *testing.T) {
 	tests := []struct {
 		name    string
-		order   string // "phase-first" or "push-first"
+		order   string
 		wantPRs int64
 	}{
 		{name: "phase then push", order: "phase-first", wantPRs: 1},
@@ -134,8 +129,6 @@ func TestPRQueuedWhenBothConditionsHold(t *testing.T) {
 	}
 }
 
-// TestNoPRWhenBranchNeverPushed asserts that reaching ready-for-review alone
-// (the no_push: true deployment path) never enqueues a PR.
 func TestNoPRWhenBranchNeverPushed(t *testing.T) {
 	h, mux := setupPRTest(t)
 	shem := seedShem(t, h, "pr-shem-nopush", "prkeynopush")
@@ -166,9 +159,6 @@ func TestNoPRWhenBranchNeverPushed(t *testing.T) {
 	}
 }
 
-// TestNoPRForUnlinkedTicket asserts that a ticket with no linked GitHub issue
-// (nil IssueNumber, the web-form creation path) never enqueues a PR even once
-// both the phase and branch-pushed preconditions hold.
 func TestNoPRForUnlinkedTicket(t *testing.T) {
 	h, mux := setupPRTest(t)
 	shem := seedShem(t, h, "pr-shem-unlinked", "prkeyunlinked")
@@ -208,9 +198,6 @@ func TestNoPRForUnlinkedTicket(t *testing.T) {
 	}
 }
 
-// TestBranchPushed_WrongShem_Conflict asserts that branch-pushed is guarded
-// the same way updatePhase is: a shem that does not own the ticket gets 409
-// and the ticket is left completely unchanged.
 func TestBranchPushed_WrongShem_Conflict(t *testing.T) {
 	h, mux := setupPRTest(t)
 	owner := seedShem(t, h, "pr-owner", "ownerkey")
@@ -251,10 +238,6 @@ func TestBranchPushed_WrongShem_Conflict(t *testing.T) {
 	}
 }
 
-// TestBranchPushed_UnknownTicket_Conflict asserts that a branch-pushed call
-// for a ticket ID that does not exist is rejected the same way an
-// unowned-ticket call is (no row to match assigned_shem against), rather than
-// panicking on a nil ticket lookup.
 func TestBranchPushed_UnknownTicket_Conflict(t *testing.T) {
 	h, mux := setupPRTest(t)
 	seedShem(t, h, "pr-shem-missing", "prkeymissing")
@@ -265,45 +248,14 @@ func TestBranchPushed_UnknownTicket_Conflict(t *testing.T) {
 	}
 }
 
-// TestUpdatePhaseRace_ConcurrentBranchPushed_StillQueuesOnePR is fix round 1's
-// regression test for a Critical the review found: updatePhase used to read
-// the ticket via a plain, pre-transaction h.DB.First and hand that snapshot
-// to enqueueGitHubPhase. If a branch-pushed call fully committed in the gap
-// between that read and updatePhase's own transaction, the phase transition
-// decided the PR precondition from a stale BranchPushed=false snapshot and
-// declined — leaving the row with phase=ready-for-review AND
-// branch_pushed=true (both preconditions genuinely true) but zero pr rows,
-// permanently: reconcile.go never calls CreatePullRequest, so nothing ever
-// recovers a PR lost this way. That is the inverse of the duplicate-PR
-// failure the shared idempotency key guards against, and sequential-ordering
-// tests (TestPRQueuedWhenBothConditionsHold) cannot see it, because nothing
-// there ever hands enqueueGitHubPhase a snapshot that outlives a concurrent
-// write.
-//
-// The interleaving is reproduced deterministically — not via goroutines or
-// sleeps, which would make this flaky — by hooking GORM's query callback
-// chain: the hook fires exactly once, immediately after the FIRST
-// non-transactional read of this exact ticket by ID, and injects a full,
-// committed POST .../branch-pushed call right there. That is precisely "a
-// concurrent write commits in the gap between the pre-transaction read and
-// the transaction that uses it." The hook deliberately never fires for a
-// read taken *inside* an already-open transaction (guarded via the
-// gorm.TxCommitter type assertion on Statement.ConnPool): no SQL backend
-// lets a second writer commit against a row while a transaction already
-// holds it, so injecting a competing write from inside one would simply
-// deadlock (the outer transaction can never reach Commit while blocked
-// inside its own callback, waiting on a lock it itself holds) — and, once
-// the fix is applied, that in-transaction reload is the ONLY ticket read
-// updatePhase performs, so the vulnerable, lock-free read this test targets
-// no longer exists at all. When the hook never fires (fix in place), the
-// test falls back to calling branch-pushed itself right after the phase
-// update returns — ordinary sequential completion of both operations, which
-// the fixed code already handles correctly (see TestPRQueuedWhenBothConditionsHold).
-//
-// Verified failing against the pre-fix code (this test was written and run
-// before the fix below existed): prs = 0, "pr rows = 0, want exactly 1 once
-// both preconditions are true" — reproducing the exact zero-PR defect the
-// review reported, via the hook path (fired = true), not the fallback.
+// Decision: updatePhase used to read the ticket before its transaction and
+// decide the PR precondition from a stale BranchPushed=false snapshot; a
+// branch-pushed commit in the gap left phase=ready-for-review AND
+// branch_pushed=true with zero PR rows, never recovered. The interleaving is
+// reproduced deterministically by hooking GORM's query callback: it fires
+// once after the first non-transactional read of this ticket and injects a
+// committed branch-pushed call; once the fix removes that read the hook never
+// fires and the test falls back to calling branch-pushed afterwards.
 func TestUpdatePhaseRace_ConcurrentBranchPushed_StillQueuesOnePR(t *testing.T) {
 	h, mux := setupPRTest(t)
 	shem := seedShem(t, h, "race-shem", "racekey")
@@ -333,14 +285,9 @@ func TestUpdatePhaseRace_ConcurrentBranchPushed_StillQueuesOnePR(t *testing.T) {
 		if !ok || dest.ID != ticket.ID {
 			return
 		}
-		// A read taken inside an already-open transaction must never be
-		// intercepted here: injecting a competing write from inside it
-		// would deadlock against the very transaction we are nested in (no
-		// backend allows a second writer to commit against a locked row,
-		// and this transaction cannot reach Commit while blocked in its
-		// own callback). Post-fix, updatePhase's only ticket read is
-		// exactly such an in-transaction reload, so this guard is also
-		// what makes the hook correctly never fire once the bug is fixed.
+		// Decision: never intercept a read inside an open transaction: a
+		// competing write from inside it would deadlock against the very
+		// transaction.
 		if _, inTx := tx.Statement.ConnPool.(gorm.TxCommitter); inTx {
 			return
 		}
@@ -361,18 +308,12 @@ func TestUpdatePhaseRace_ConcurrentBranchPushed_StillQueuesOnePR(t *testing.T) {
 		t.Fatalf("phase status = %d", code)
 	}
 	if !fired {
-		// The vulnerable pre-transaction read is gone (the fix is in
-		// place): perform the second operation now, exactly as a real
-		// branch-pushed call arriving right after the phase transition
-		// would.
 		if code := doBranchPushed(t, mux, ticket.ID, "race-shem", "racekey"); code != http.StatusNoContent {
 			t.Fatalf("push status = %d", code)
 		}
 	}
-	// Disarm now, before the verification reads below: they also match a
-	// *db.Ticket lookup by this ID, and left armed the hook would treat
-	// the very first one as "the" targeted read and inject a third,
-	// unwanted branch-pushed call.
+	// Decision: disarm before the verification reads, which also match a
+	// ticket lookup by ID and would trigger a third unwanted injection.
 	if err := h.DB.Callback().Query().Remove(hookName); err != nil {
 		t.Fatalf("remove race hook: %v", err)
 	}
@@ -392,7 +333,7 @@ func TestUpdatePhaseRace_ConcurrentBranchPushed_StillQueuesOnePR(t *testing.T) {
 	}
 }
 
-// An epic child never gets a pull request: the shem-side lane merges it
+// Decision: An epic child never gets a pull request: the shem-side lane merges it
 // into the run's target ref directly, and the add-on's only run-level
 // write is the final pull request (see ghsync.EnqueueFinalPR).
 func TestNoPRForEpicChild(t *testing.T) {

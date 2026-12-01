@@ -11,7 +11,6 @@ import (
 	"github.com/leonp92/golem/internal/orchestrator/config"
 )
 
-// captureLog redirects the standard logger for the duration of fn.
 func captureLog(t *testing.T, fn func()) string {
 	t.Helper()
 	var buf bytes.Buffer
@@ -35,15 +34,10 @@ func writeConfig(t *testing.T, body string) string {
 	return path
 }
 
-// TestLoadReportsBadDurationsEagerly: a duration typo must be visible at
-// startup whatever else the deployment is doing.
-//
-// The warnings used to be emitted by the accessors, which are only called
-// from the branch that actually starts GitHub sync. An install with
-// "poll_interval: 15mn" and no token, or no enabled repositories, therefore
-// started completely silent about both typos — and an install that did start
-// sync logged each one twice, once per call site. csp.mode has always
-// validated eagerly in Load; the durations now do the same.
+// Decision: a duration typo must be visible at startup whatever else the
+// deployment does: accessors only run on the branch that starts GitHub sync,
+// so a tokenless install stayed silent and a syncing one logged each typo
+// twice. csp.mode already validates eagerly in Load; durations now do too.
 func TestLoadReportsBadDurationsEagerly(t *testing.T) {
 	tests := []struct {
 		name     string
@@ -94,7 +88,7 @@ func TestLoadReportsBadDurationsEagerly(t *testing.T) {
 					t.Errorf("Load logged %q, want it to mention %q", out, want)
 				}
 			}
-			// Exactly one line per bad key: the old accessors logged once
+			// Decision: Exactly one line per bad key: the old accessors logged once
 			// per call site. (The bad VALUE can legitimately appear twice
 			// on one line, because time.ParseDuration quotes it too.)
 			for _, key := range []string{"github.poll_interval", "github.drain_interval", "github.manual_sync_cooldown"} {
@@ -120,8 +114,6 @@ func TestLoadReportsBadDurationsEagerly(t *testing.T) {
 				}
 			}
 
-			// The accessors must be silent afterwards: they are called from
-			// several places and each call must not re-log.
 			after := captureLog(t, func() {
 				cfg.GitHub.PollIntervalDuration()
 				cfg.GitHub.DrainIntervalDuration()
@@ -135,7 +127,7 @@ func TestLoadReportsBadDurationsEagerly(t *testing.T) {
 	}
 }
 
-// TestBadDurationsStillFallBack: reporting must not change the value the
+// Decision: TestBadDurationsStillFallBack: reporting must not change the value the
 // server actually runs with.
 func TestBadDurationsStillFallBack(t *testing.T) {
 	path := writeConfig(t, "port: 8080\ngithub:\n  poll_interval: 15mn\n  drain_interval: -5s\n  manual_sync_cooldown: nope\n")

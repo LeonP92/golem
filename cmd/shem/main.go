@@ -38,7 +38,6 @@ func main() {
 	exec := &worker.GolemExecutor{Agent: agent, Forge: forge.Git{}}
 	w := worker.New(cfg, httpClient, exec, agent)
 
-	// Connect WebSocket (non-fatal: falls back to polling if unavailable).
 	wsURL := cfg.Orchestrator
 	if strings.HasPrefix(wsURL, "https://") {
 		wsURL = "wss://" + wsURL[8:]
@@ -58,7 +57,7 @@ func main() {
 				delay = minDuration(delay*2, 60*time.Second)
 				continue
 			}
-			delay = time.Second // reset backoff on successful connect
+			delay = time.Second
 			if listenErr := wsc.Listen(w.HandleMessage); listenErr != nil {
 				log.Printf("WS listen ended: %v, reconnecting", listenErr)
 			}
@@ -76,7 +75,6 @@ func main() {
 	w.Shutdown()
 }
 
-// minDuration returns the smaller of two durations.
 func minDuration(a, b time.Duration) time.Duration {
 	if a < b {
 		return a

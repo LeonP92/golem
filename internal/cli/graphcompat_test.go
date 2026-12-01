@@ -13,7 +13,7 @@ import (
 	"github.com/leonp92/golem/internal/graph"
 )
 
-// Registered once: Register panics on a duplicate, which a per-test call hits under -count=2.
+// Decision: Registered once: Register panics on a duplicate, which a per-test call hits under -count=2.
 func init() {
 	agentrunner.Register("compat-no-model", func(agentrunner.Options) agentrunner.Adapter { return &fakeRunner{output: goodNarrative} })
 }
@@ -27,7 +27,6 @@ func compatGit(t *testing.T, repo string, args ...string) {
 	}
 }
 
-// compatRepo returns a committed repo with a golem config using the no-model backend.
 func compatRepo(t *testing.T, files map[string]string) string {
 	t.Helper()
 	repo := t.TempDir()
@@ -65,8 +64,6 @@ func readGraphFile(t *testing.T, repo, name string) string {
 	return string(data)
 }
 
-// An index written by golem before ranges existed updates in place: the
-// changed module gains a location, the untouched one keeps its old record.
 func TestGraphUpdateLegacyChangedModuleLazy(t *testing.T) {
 	repo := compatRepo(t, map[string]string{"a.go": "package p\nfunc Run() {}\n"})
 	idx := filepath.Join(repo, ".golem", "index")
@@ -90,8 +87,6 @@ func TestGraphUpdateLegacyChangedModuleLazy(t *testing.T) {
 	}
 }
 
-// Shifting a declaration's lines in a committed change must refresh its
-// range on update, while other modules keep theirs.
 func TestGraphUpdateRefreshesShiftedRanges(t *testing.T) {
 	repo := compatRepo(t, map[string]string{
 		"a/a.go": "package a\nfunc Run() {}\ntype Config struct{}\n",

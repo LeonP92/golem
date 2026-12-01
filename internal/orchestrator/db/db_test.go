@@ -14,7 +14,6 @@ func TestOpenAndMigrate(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Open: %v", err)
 	}
-	// Verify all tables exist by creating and querying a record
 	user := db.User{Username: "alice", PasswordHash: "hash"}
 	if err := gdb.Create(&user).Error; err != nil {
 		t.Fatalf("create user: %v", err)
@@ -28,7 +27,7 @@ func TestOpenAndMigrate(t *testing.T) {
 	}
 }
 
-// openFile opens a file-backed database in a temp dir so a second Open re-runs
+// Decision: openFile opens a file-backed database in a temp dir so a second Open re-runs
 // the migration and the admin bootstrap against existing rows. Registers a
 // Cleanup that closes the underlying *sql.DB — otherwise Windows keeps the file
 // locked and t.TempDir's RemoveAll fails.
@@ -73,7 +72,6 @@ func TestOpen_PromotesFirstUserWhenNoAdmin(t *testing.T) {
 			t.Fatalf("create %s: %v", name, err)
 		}
 	}
-	// Simulate a pre-RBAC database: nobody is an admin.
 	if err := gdb.Model(&db.User{}).Where("1 = 1").Update("role", "developer").Error; err != nil {
 		t.Fatalf("clear roles: %v", err)
 	}
@@ -114,7 +112,7 @@ func TestOpen_EmptyUsersTable(t *testing.T) {
 	}
 }
 
-// A database from before the decision columns upgrades to autonomous: the
+// Decision: A database from before the decision columns upgrades to autonomous: the
 // column default fills every existing ticket and epic.
 func TestOpen_BackfillsDecisionsAsAutonomous(t *testing.T) {
 	dir := t.TempDir()

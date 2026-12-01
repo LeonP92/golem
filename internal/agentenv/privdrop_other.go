@@ -7,9 +7,9 @@ import (
 	"os/exec"
 )
 
-// Dropping to another account is a container (Linux) concern. On other
-// platforms User() never resolves an account — os.Geteuid is -1 — so these
-// are never reached with a real account; they exist so the package builds.
+// Decision: dropping privileges is a Linux container concern; elsewhere
+// User() never resolves an account, so these exist only so the package
+// builds.
 
 func setCredential(*exec.Cmd, uint32, uint32) {}
 

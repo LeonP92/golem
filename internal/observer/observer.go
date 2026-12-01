@@ -12,17 +12,10 @@ import (
 	"github.com/leonp92/golem/internal/blog"
 )
 
-// Observer is the single persistent, deterministic process per ticket.
-// It claims signals before dispatching a one-shot agent invocation for
-// them, preventing two goroutines from ever answering the same signal
-// twice (spec: Concurrency Model — signal claiming, commit coalescing).
-//
-// `claimed` is in-memory only and does not survive an observer restart.
-// Resume-safety instead comes from DispatchForCommit
-// checking the log itself before claiming — a FINDING/BLOCKER already
-// logged for a role+commitSHA is proof the work happened in a prior run.
-// The in-memory map is only a fast-path guard against two goroutines
-// racing within the same process.
+// Decision: claims signals before dispatching so two goroutines never answer
+// the same signal twice. `claimed` is in-memory only; resume-safety comes
+// from DispatchForCommit checking the log first, since a FINDING/BLOCKER
+// already logged for a role+commitSHA proves the work happened.
 type Observer struct {
 	logPath string
 	runner  agentrunner.Runner
@@ -45,8 +38,6 @@ func claimKey(role, commitSHA string) string {
 	return role + "@" + commitSHA
 }
 
-// IsInFlight reports whether a dispatch for this role+commit is already
-// claimed (running or completed within this Observer's lifetime).
 func (o *Observer) IsInFlight(role, commitSHA string) bool {
 	o.mu.Lock()
 	defer o.mu.Unlock()
@@ -62,11 +53,8 @@ func alreadyLogged(entries []blog.Entry, role, commitSHA string) bool {
 	return false
 }
 
-// DispatchForCommit claims the (role, commitSHA) pair and, if it wasn't
-// already claimed — in memory this run, or in the log from a prior run —
-// runs a one-shot invocation and appends the result to the log. This is
-// what prevents duplicate FINDING/BLOCKER entries for one signal, both
-// across racing goroutines and across an observer restart.
+// Decision: prevents duplicate FINDING/BLOCKER entries for one signal across
+// racing goroutines and observer restarts.
 func (o *Observer) DispatchForCommit(role, commitSHA, diff, rolePrompt string) error {
 	key := claimKey(role, commitSHA)
 
@@ -106,8 +94,8 @@ func (o *Observer) DispatchForCommit(role, commitSHA, diff, rolePrompt string) e
 		return err
 	}
 
-	// Silence is a valid outcome (spec: Roles — staying in scope); it is
-	// logged as a STATUS so the reviewer can see the check ran.
+	// Decision: silence is a valid outcome; it is logged as a STATUS so the
+	// reviewer can see the check ran.
 	entryType, msg := classify(result.Output), result.Output
 	if entryType == "" {
 		entryType, msg = blog.TypeStatus, fmt.Sprintf("%s reviewed %s: no findings", role, commitSHA)

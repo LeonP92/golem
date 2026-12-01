@@ -17,9 +17,6 @@ import (
 	ws "github.com/leonp92/golem/internal/orchestrator/ws"
 )
 
-// setupOwnershipTest registers the log and human-input routes on one mux and
-// returns handlers plus two registered shems, so a test can drive a request
-// from a shem the ticket is NOT assigned to.
 func setupOwnershipTest(t *testing.T) (*api.Handlers, *http.ServeMux, db.Shem, db.Shem) {
 	t.Helper()
 	gdb, err := db.Open(":memory:")
@@ -42,10 +39,9 @@ func setupOwnershipTest(t *testing.T) (*api.Handlers, *http.ServeMux, db.Shem, d
 	return h, mux, seed("shemA", "keyA"), seed("shemB", "keyB")
 }
 
-// assignTicketToShem makes ticketID owned by the named shem. The shem-facing
-// log and human-input endpoints are scoped to the calling shem's own ticket
-// (finding S8), and the real flow always claims a ticket before writing to
-// it, so a test that drives those endpoints has to claim it too.
+// Decision: the shem-facing log and human-input endpoints are scoped to the
+// calling shem's own ticket, and the real flow always claims before writing,
+// so a test driving them has to claim too.
 func assignTicketToShem(t *testing.T, h *api.Handlers, ticketID, shemName string) {
 	t.Helper()
 	var shem db.Shem
@@ -58,17 +54,10 @@ func assignTicketToShem(t *testing.T, h *api.Handlers, ticketID, shemName string
 	}
 }
 
-// TestShemWritesAreScopedToTheOwningTicket covers finding S8. postLog,
-// postLogDocument, createHumanInput, listHumanInputs and resolveHumanInput
-// enforced authentication but not ownership, so any registered shem could
-// write into any ticket's log — which is the dashboard's md-content sink —
-// and overwrite any ticket's SPEC or PLAN. That is the delivery route for a
-// stored-markup payload; round 1a closed the payload at the sanitizer, this
-// closes the route.
-//
-// Verified against HEAD ccff9ab before the fix: shemB got 200 from log,
-// 200 from log/document, 201 from human-inputs, 200 from the list, and 204
-// from resolve, all on shemA's ticket.
+// Decision: postLog, postLogDocument and the human-input endpoints enforced
+// authentication but not ownership, so any shem could write into any ticket's
+// log (the dashboard's markdown sink) and overwrite its SPEC or PLAN: the
+// delivery route for a stored-markup payload.
 func TestShemWritesAreScopedToTheOwningTicket(t *testing.T) {
 	type request struct {
 		method  string
@@ -145,7 +134,7 @@ func TestShemWritesAreScopedToTheOwningTicket(t *testing.T) {
 			if err := h.DB.Create(&ticket).Error; err != nil {
 				t.Fatalf("seed ticket: %v", err)
 			}
-			// feedback is the only kind a shem key may resolve; this test is
+			// Decision: feedback is the only kind a shem key may resolve; this test is
 			// about WHICH shem may resolve it, not which kind.
 			hi := db.HumanInput{TicketID: ticket.ID, Kind: "feedback", Prompt: "p"}
 			if err := h.DB.Create(&hi).Error; err != nil {
@@ -169,11 +158,9 @@ func TestShemWritesAreScopedToTheOwningTicket(t *testing.T) {
 				return w
 			}
 
-			// A shem the ticket is not assigned to must be refused.
 			if got := do("shemB", "keyB").Code; got != http.StatusConflict {
 				t.Errorf("stranger shem (id %d) status = %d, want 409", stranger.ID, got)
 			}
-			// The owning shem is unaffected.
 			if got := do("shemA", "keyA").Code; got != tc.wantOwner {
 				t.Errorf("owning shem status = %d, want %d", got, tc.wantOwner)
 			}
@@ -181,7 +168,7 @@ func TestShemWritesAreScopedToTheOwningTicket(t *testing.T) {
 	}
 }
 
-// TestStrangerShemWritesNothing asserts the refusal in S8 is a refusal, not
+// Decision: TestStrangerShemWritesNothing asserts the refusal in S8 is a refusal, not
 // just a status code: nothing reaches the log or human-input tables.
 func TestStrangerShemWritesNothing(t *testing.T) {
 	h, mux, owner, _ := setupOwnershipTest(t)

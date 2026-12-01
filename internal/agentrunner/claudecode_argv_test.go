@@ -36,10 +36,9 @@ func TestClaudeCodeArgv(t *testing.T) {
 	}
 }
 
-// An invalid model id is refused rather than dropped: running the vendor
+// Decision: An invalid model id is refused rather than dropped: running the vendor
 // default for a value the caller believed in hides a stale catalog.
 func TestInvalidModelIsRefusedWithNoProcessStarted(t *testing.T) {
-	// A `claude` on PATH that fails the test if it ever runs.
 	dir := t.TempDir()
 	marker := filepath.Join(dir, "ran")
 	script := "#!/bin/sh\ntouch " + marker + "\n"

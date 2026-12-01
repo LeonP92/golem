@@ -8,10 +8,6 @@ import (
 	"gorm.io/gorm"
 )
 
-// StartHeartbeatMonitor runs a goroutine that checks for shems that have not
-// sent a heartbeat within timeout. Dead shems are marked offline and their
-// in-progress tickets are returned to the unassigned pool.
-// The goroutine stops when ctx is cancelled.
 func StartHeartbeatMonitor(ctx context.Context, gdb *gorm.DB, hub *Hub, checkInterval, timeout time.Duration) {
 	go func() {
 		t := time.NewTicker(checkInterval)
@@ -27,13 +23,12 @@ func StartHeartbeatMonitor(ctx context.Context, gdb *gorm.DB, hub *Hub, checkInt
 					gdb.Model(&db.Shem{}).Where("id = ?", sid).Updates(map[string]any{
 						"status": "offline", "current_ticket": nil,
 					})
-					// A stale heartbeat can also mean a live shem whose
-					// heartbeat writes were delayed, so record where each
-					// ticket came from: a shem still running it reclaims it
-					// rather than redoing the phase (api reclaimTicket).
-					// Every SET expression reads the row as it was before the
-					// UPDATE (SQLite and Postgres), so reaped_from_phase gets
-					// the old phase.
+					// Decision: a stale heartbeat can also mean a live shem
+					// whose heartbeat writes were delayed, so record where
+					// each ticket came from: a shem still running it reclaims
+					// it rather than redoing the phase. Every SET expression
+					// reads the row as it was before the UPDATE, so
+					// reaped_from_phase gets the old phase.
 					gdb.Model(&db.Ticket{}).
 						Where("assigned_shem = ? AND phase IN ('claimed','brainstorm','plan','implement','review')", sid).
 						Updates(map[string]any{

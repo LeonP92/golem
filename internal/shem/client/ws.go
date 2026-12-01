@@ -9,15 +9,13 @@ import (
 	ws "github.com/leonp92/golem/internal/orchestrator/ws"
 )
 
-// WSClient is a WebSocket client for the orchestrator push channel.
 type WSClient struct {
 	conn       *websocket.Conn
 	apiKey     string
 	pingTicker *time.Ticker
-	done       chan struct{} // closed when Listen returns to stop the ping goroutine
+	done       chan struct{}
 }
 
-// Connect establishes a WebSocket connection to the orchestrator.
 func (wc *WSClient) Connect(url, apiKey, name string) error {
 	hdr := http.Header{
 		"Authorization": {"Bearer " + apiKey},
@@ -32,10 +30,8 @@ func (wc *WSClient) Connect(url, apiKey, name string) error {
 	return nil
 }
 
-// Listen reads messages from the WebSocket and calls onMsg for each message.
-// It runs until an error occurs (typically connection close).
 func (wc *WSClient) Listen(onMsg func(ws.WSMessage)) error {
-	// Start a goroutine to send heartbeat pings every 30 seconds.
+	// Decision: Start a goroutine to send heartbeat pings every 30 seconds.
 	// Use a done channel so the goroutine exits cleanly when Listen returns;
 	// Ticker.Stop does not close the channel, which would leak the goroutine.
 	wc.done = make(chan struct{})
@@ -71,7 +67,6 @@ func (wc *WSClient) Listen(onMsg func(ws.WSMessage)) error {
 	}
 }
 
-// SendPing sends a heartbeat ping to the orchestrator.
 func (wc *WSClient) SendPing() error {
 	data, _ := json.Marshal(map[string]string{"type": "ping"})
 	return wc.conn.WriteMessage(websocket.TextMessage, data)

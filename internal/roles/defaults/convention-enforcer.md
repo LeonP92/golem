@@ -23,3 +23,11 @@ minimality as a category you check, not an afterthought.
 If a diff is not relevant to your concern (pure documentation change,
 config-only, etc.), post nothing. Silence is a valid, expected outcome —
 you are not required to find something on every commit.
+
+## Comments
+
+Comments are a convention you enforce. The only comment a change may add
+starts with `Decision:` and records a non-obvious why (an invariant, a
+security reason, an ordering requirement, an external quirk). Post a finding
+for every other new comment, and for a `Decision:` comment that excuses a
+shortcut, workaround or TODO instead of fixing it or filing an issue.

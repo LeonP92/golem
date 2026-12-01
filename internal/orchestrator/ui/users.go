@@ -12,8 +12,6 @@ import (
 	"github.com/leonp92/golem/internal/orchestrator/rbac"
 )
 
-// renderUsers is the single re-entry point every /users handler uses on
-// failure so validation errors surface in an Error banner instead of a 4xx.
 func (h *Handlers) renderUsers(w http.ResponseWriter, r *http.Request, errMsg string) {
 	users, err := admin.UsersList(h.DB)
 	if err != nil {
@@ -36,7 +34,7 @@ func (h *Handlers) usersPage(w http.ResponseWriter, r *http.Request) {
 	h.renderUsers(w, r, "")
 }
 
-// usersCreate delegates to admin.UsersAddOrUpdate after a manual uniqueness
+// Decision: usersCreate delegates to admin.UsersAddOrUpdate after a manual uniqueness
 // check — the upsert would otherwise silently overwrite an existing user's
 // password when the operator meant to create a new account.
 func (h *Handlers) usersCreate(w http.ResponseWriter, r *http.Request) {
@@ -51,7 +49,7 @@ func (h *Handlers) usersCreate(w http.ResponseWriter, r *http.Request) {
 		h.renderUsers(w, r, "Username is required.")
 		return
 	}
-	// Existence check up front so a subsequent UsersAddOrUpdate call cannot
+	// Decision: Existence check up front so a subsequent UsersAddOrUpdate call cannot
 	// silently overwrite an existing user's password from the create form.
 	var existing db.User
 	if h.DB.Where("username = ?", username).First(&existing).Error == nil {
@@ -71,7 +69,6 @@ func (h *Handlers) usersCreate(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// usersSetRole changes a user's role, refusing to demote the last admin.
 func (h *Handlers) usersSetRole(w http.ResponseWriter, r *http.Request) {
 	target, ok := h.targetUser(w, r)
 	if !ok {
@@ -97,8 +94,6 @@ func (h *Handlers) usersSetRole(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/users", http.StatusFound)
 }
 
-// usersDelete deletes a user and their sessions. You cannot delete yourself,
-// and you cannot delete the last admin.
 func (h *Handlers) usersDelete(w http.ResponseWriter, r *http.Request) {
 	target, ok := h.targetUser(w, r)
 	if !ok {
@@ -119,8 +114,6 @@ func (h *Handlers) usersDelete(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/users", http.StatusFound)
 }
 
-// targetUser resolves the {id} path value to a db.User, writing a 404 and
-// reporting false if it does not exist.
 func (h *Handlers) targetUser(w http.ResponseWriter, r *http.Request) (db.User, bool) {
 	id, err := strconv.ParseUint(r.PathValue("id"), 10, 64)
 	if err != nil {

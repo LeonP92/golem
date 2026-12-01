@@ -14,8 +14,6 @@ import (
 	"github.com/leonp92/golem/internal/orchestrator/ghsync"
 )
 
-// seedFinalPREpic returns a running two-node epic on a registered, enabled
-// repository — the shape EnqueueFinalPR fires for.
 func seedFinalPREpic(t *testing.T, gdb *gorm.DB) *db.Epic {
 	t.Helper()
 	if err := gdb.Create(&db.GitHubRepo{
@@ -51,9 +49,6 @@ func seedFinalPREpic(t *testing.T, gdb *gorm.DB) *db.Epic {
 	return e
 }
 
-// The completing receipt queues exactly one final pull request — for the
-// integration branch, not a child — and the drain opens it and records it
-// on the epic.
 func TestFinalPRQueuedOnLastReceipt(t *testing.T) {
 	gdb, _ := db.Open(":memory:")
 	e := seedFinalPREpic(t, gdb)
@@ -73,7 +68,6 @@ func TestFinalPRQueuedOnLastReceipt(t *testing.T) {
 	if queued != 1 {
 		t.Fatalf("queued = %d, want 1", queued)
 	}
-	// A duplicate receipt (retry after a crash) does not queue a second.
 	if err := epics.RecordIntegration(gdb, e.ID, "B", "m2", ghsync.EnqueueFinalPR); err != nil {
 		t.Fatalf("repeat receipt B: %v", err)
 	}
@@ -99,7 +93,7 @@ func TestFinalPRQueuedOnLastReceipt(t *testing.T) {
 	}
 }
 
-// Without an enabled repository for the run's remote the hook is a no-op:
+// Decision: Without an enabled repository for the run's remote the hook is a no-op:
 // the core flow is identical with or without the add-on.
 func TestFinalPRSkippedWithoutEnabledRepo(t *testing.T) {
 	gdb, _ := db.Open(":memory:")

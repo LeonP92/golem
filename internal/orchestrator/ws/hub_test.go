@@ -16,7 +16,7 @@ func TestHubPush(t *testing.T) {
 	hub := ws.NewHub()
 
 	var upgrader = websocket.Upgrader{CheckOrigin: func(r *http.Request) bool { return true }}
-	// Dial returns once the 101 handshake is written, which can be before
+	// Decision: Dial returns once the 101 handshake is written, which can be before
 	// the handler reaches Register; wait for it so Push doesn't race.
 	registered := make(chan struct{})
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

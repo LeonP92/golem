@@ -2,11 +2,9 @@ package github
 
 import "testing"
 
-// TestIssueTicketDescription pins the exact bytes an issue becomes. Both the
-// CLI and the orchestrator's ingest go through this method, and the approval
-// gate hashes its result, so the composition is a contract rather than a
-// formatting preference: changing it re-hashes every linked ticket in every
-// deployment and sends unclaimed approved tickets back for re-approval.
+// Decision: pins the exact bytes an issue becomes: the approval gate hashes
+// the result, so changing it re-hashes every linked ticket and sends
+// unclaimed approved tickets back for re-approval.
 func TestIssueTicketDescription(t *testing.T) {
 	tests := []struct {
 		name  string

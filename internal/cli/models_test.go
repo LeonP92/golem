@@ -15,18 +15,14 @@ import (
 	"github.com/leonp92/golem/internal/models"
 )
 
-// probeSession is one recorded RunPhase call.
 type probeSession struct {
 	dir  string
 	mode fs.FileMode
 }
 
-// probeSessions is written by the probe-test adapter below. Tests in this
-// package run sequentially, and each clears it first.
+// Decision: tests in this package run sequentially, and each clears it first.
 var probeSessions []probeSession
 
-// probeAdapter answers every model but those its env block names, and records
-// the directory and mode each session ran in.
 type probeAdapter struct {
 	agentrunner.Adapter
 	failing map[string]bool
@@ -60,8 +56,6 @@ func init() {
 	})
 }
 
-// probeDoc is a backend document for the probe-test adapter, failing the
-// named model ids.
 func probeDoc(t *testing.T, failing string) string {
 	t.Helper()
 	probeSessions = nil
@@ -163,7 +157,7 @@ func TestModelsProbeKeepsOnlyTheModelsThatAnswered(t *testing.T) {
 		t.Errorf("stderr does not name the failing model:\n%s", stderr.String())
 	}
 
-	// The printed block is what an operator pastes back, so it must parse.
+	// Decision: The printed block is what an operator pastes back, so it must parse.
 	printed := filepath.Join(t.TempDir(), "printed.yaml")
 	if err := os.WriteFile(printed, stdout.Bytes(), 0o644); err != nil {
 		t.Fatal(err)
@@ -198,7 +192,7 @@ func TestModelsProbeSessionDirectoryIsTemporaryAndAgentReadable(t *testing.T) {
 		if s.dir == cwd {
 			t.Error("a probe session ran in the working directory")
 		}
-		// DropPrivileges runs the vendor CLI as the agent account, which has
+		// Decision: DropPrivileges runs the vendor CLI as the agent account, which has
 		// to be able to enter this directory.
 		if runtime.GOOS != "windows" && s.mode != 0o755 {
 			t.Errorf("session directory mode = %v, want 0755", s.mode)

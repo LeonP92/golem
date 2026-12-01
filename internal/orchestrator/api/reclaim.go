@@ -9,7 +9,7 @@ import (
 	"gorm.io/gorm"
 )
 
-// reclaimablePredicate matches a ticket the heartbeat reaper released from a
+// Decision: reclaimablePredicate matches a ticket the heartbeat reaper released from a
 // given shem that nobody has claimed since. The approval clause is the same
 // gate ClaimTicket applies: a GitHub ticket whose issue body changed after
 // approval must not go back to work on the strength of the old approval.
@@ -17,12 +17,9 @@ const reclaimablePredicate = "reaped_from_shem = ? AND phase = 'unassigned' AND 
 	"(issue_number IS NULL OR (intake_approved AND approved_body_hash <> '' AND approved_body_hash = body_hash)) AND " +
 	epicGateResume
 
-// reapedTickets lists the tickets the reaper released from the calling shem.
-// The shem intersects this with what it is still running and reclaims those.
-//
-// It is a read so the shem can poll it cheaply: nearly always it is empty,
-// and an UPDATE that matches nothing still takes SQLite's write lock — the
-// contention that delays heartbeats and causes reaping in the first place.
+// Decision: a read so the shem can poll cheaply: it is nearly always empty,
+// and an UPDATE matching nothing still takes SQLite's write lock, the
+// contention that delays heartbeats and causes reaping.
 func (h *Handlers) reapedTickets(w http.ResponseWriter, r *http.Request) {
 	shem := auth.ShemFromRequest(r)
 	var tickets []db.Ticket
@@ -41,12 +38,8 @@ func (h *Handlers) reapedTickets(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(out) //nolint:errcheck
 }
 
-// reclaimTicket gives a reaped ticket back to the shem it was reaped from,
-// in the phase it was in. The shem calls this only for a ticket it is still
-// running, so its agent carries on and its next phase report is accepted.
-//
-// No GitHub label is queued: the reaper queued none when it released the
-// ticket, so the issue still shows the phase being restored here.
+// Decision: no GitHub label is queued: the reaper queued none when it
+// released the ticket, so the issue still shows the phase being restored.
 func (h *Handlers) reclaimTicket(w http.ResponseWriter, r *http.Request) {
 	id, err := parseIDFromPath(r)
 	if err != nil {

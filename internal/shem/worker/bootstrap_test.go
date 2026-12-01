@@ -31,7 +31,7 @@ func TestWorktreeBootstrapLifecycle(t *testing.T) {
 	if string(b) != "run\n" {
 		t.Fatalf("ran more than once: %q", b)
 	}
-	cfg.Repos[0].SetupTimeout = time.Minute // a new timeout alone must not reinstall
+	cfg.Repos[0].SetupTimeout = time.Minute
 	if err := e.prepareWorktree(context.Background(), cfg, "r", ticket); err != nil {
 		t.Fatal(err)
 	}
@@ -87,7 +87,7 @@ func TestWorktreeSecretCheckWithoutSetupOrWithCachedSetup(t *testing.T) {
 			if err := os.WriteFile(filepath.Join(worktree, ".env"), []byte("SYNTHETIC=true"), 0600); err != nil {
 				t.Fatal(err)
 			}
-			// The parent scan intentionally skips .golem; the active worktree must be checked itself.
+			// Decision: The parent scan intentionally skips .golem; the active worktree must be checked itself.
 			if err := evidence.CheckCheckout(repo); err != nil {
 				t.Fatal(err)
 			}

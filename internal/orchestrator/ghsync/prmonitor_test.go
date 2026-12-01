@@ -12,7 +12,6 @@ import (
 	"gorm.io/gorm"
 )
 
-// seedPRTicket creates a repo and a ticket that already has a pull request.
 func seedPRTicket(t *testing.T, gdb *gorm.DB, phase string, attempts int) *db.Ticket {
 	t.Helper()
 	newRepo(t, gdb)
@@ -22,7 +21,7 @@ func seedPRTicket(t *testing.T, gdb *gorm.DB, phase string, attempts int) *db.Ti
 		BaseBranch: "main", Description: "d", Phase: phase,
 		IssueNumber: intPtr(7), PRNumber: intPtr(42),
 		PRURL: "https://github.com/org/repo/pull/42", PRFixAttempts: attempts,
-		// Assigned, because that is the only way a ticket reaches
+		// Decision: Assigned, because that is the only way a ticket reaches
 		// ready-for-review: a shem did the work. An unassigned one is a
 		// separate case with its own test.
 		AssignedShem: func() *uint { u := uint(1); return &u }(),
@@ -44,7 +43,7 @@ func reload(t *testing.T, gdb *gorm.DB) db.Ticket {
 
 func boolPtr(b bool) *bool { return &b }
 
-// A green, mergeable pull request must be left entirely alone. This is the
+// Decision: A green, mergeable pull request must be left entirely alone. This is the
 // common case — it runs on every tick for every open pull request — so any
 // write here is a write that happens forever.
 func TestMonitorPRs_HealthyPullRequestIsUntouched(t *testing.T) {
@@ -62,8 +61,6 @@ func TestMonitorPRs_HealthyPullRequestIsUntouched(t *testing.T) {
 	}
 }
 
-// A failing check sends the ticket back to revising with the failure
-// described, which is the existing path a human's "request changes" takes.
 func TestMonitorPRs_FailingCheckSendsTicketToRevising(t *testing.T) {
 	gdb, _ := db.Open(":memory:")
 	seedPRTicket(t, gdb, "ready-for-review", 0)
@@ -93,7 +90,7 @@ func TestMonitorPRs_FailingCheckSendsTicketToRevising(t *testing.T) {
 			feedback = e.Message
 		}
 	}
-	// The agent gets only what this message carries, so the check's name
+	// Decision: The agent gets only what this message carries, so the check's name
 	// and its own summary both have to be in it.
 	for _, want := range []string{"Test", "TestFoo: want 3 got 4"} {
 		if !strings.Contains(feedback, want) {
@@ -102,7 +99,7 @@ func TestMonitorPRs_FailingCheckSendsTicketToRevising(t *testing.T) {
 	}
 }
 
-// A conflict is reported as a conflict, with the base branch named, because
+// Decision: A conflict is reported as a conflict, with the base branch named, because
 // resolving it means merging that specific branch.
 func TestMonitorPRs_ConflictSendsTicketToRevising(t *testing.T) {
 	gdb, _ := db.Open(":memory:")
@@ -131,12 +128,12 @@ func TestMonitorPRs_ConflictSendsTicketToRevising(t *testing.T) {
 	}
 }
 
-// mergeable is nil while GitHub computes the merge commit. That is "not yet
+// Decision: mergeable is nil while GitHub computes the merge commit. That is "not yet
 // known", and acting on it would send tickets to revising to resolve
 // conflicts that do not exist — most often right after the push that opened
 // the pull request.
 func TestMonitorPRs_UnknownMergeabilityIsNotAConflict(t *testing.T) {
-	// Both halves are required, and each is pinned separately because each
+	// Decision: Both halves are required, and each is pinned separately because each
 	// occurs on its own in practice:
 	//   - mergeable null + state "unknown": the ordinary "still computing"
 	//     window, right after a push.
@@ -172,7 +169,6 @@ func TestMonitorPRs_UnknownMergeabilityIsNotAConflict(t *testing.T) {
 	}
 }
 
-// The cap is the whole defence against an unfixable failure looping forever.
 func TestMonitorPRs_StopsAtTheAttemptCap(t *testing.T) {
 	t.Setenv("GOLEM_PR_FIX_ATTEMPTS", "2")
 	gdb, _ := db.Open(":memory:")
@@ -196,7 +192,7 @@ func TestMonitorPRs_StopsAtTheAttemptCap(t *testing.T) {
 	}
 }
 
-// Zero means never auto-fix: report and wait. It must not silently behave
+// Decision: Zero means never auto-fix: report and wait. It must not silently behave
 // like the default.
 func TestMonitorPRs_ZeroCapNeverAttemptsAFix(t *testing.T) {
 	t.Setenv("GOLEM_PR_FIX_ATTEMPTS", "0")
@@ -215,8 +211,6 @@ func TestMonitorPRs_ZeroCapNeverAttemptsAFix(t *testing.T) {
 	}
 }
 
-// The watch ends when the pull request does. A merged pull request is the
-// work landing, so the ticket closes.
 func TestMonitorPRs_MergedPullRequestClosesTheTicket(t *testing.T) {
 	gdb, _ := db.Open(":memory:")
 	seedPRTicket(t, gdb, "ready-for-review", 0)
@@ -231,7 +225,7 @@ func TestMonitorPRs_MergedPullRequestClosesTheTicket(t *testing.T) {
 	}
 }
 
-// A pull request closed WITHOUT merging is a human abandoning the work. The
+// Decision: A pull request closed WITHOUT merging is a human abandoning the work. The
 // ticket must not be left in ready-for-review being monitored forever, and
 // must not be recorded as if it had landed.
 func TestMonitorPRs_ClosedUnmergedPullRequestNeedsAttention(t *testing.T) {
@@ -248,7 +242,7 @@ func TestMonitorPRs_ClosedUnmergedPullRequestNeedsAttention(t *testing.T) {
 	}
 }
 
-// While the shem is revising, the monitor must not pile on: the checks it
+// Decision: While the shem is revising, the monitor must not pile on: the checks it
 // would read still describe the old head, so it would count a second attempt
 // against a fix that is still being written.
 func TestMonitorPRs_DoesNotActWhileRevising(t *testing.T) {
@@ -271,17 +265,12 @@ func TestMonitorPRs_DoesNotActWhileRevising(t *testing.T) {
 	}
 }
 
-// Some checks cannot be fixed by changing the code, and must not consume
-// fix attempts.
-//
-// Found live: pushing to this project's own pull request produced a CI run
-// with conclusion action_required — GitHub holding a fork's workflow for
-// maintainer approval. Nothing in the repository causes it and no commit
-// clears it; only a person with write access clicking "Approve and run"
-// does. Treated as an ordinary failure, the monitor would send the ticket to
-// revising, the agent would change something at random, the push would
-// produce another run held for approval, and it would repeat until the cap —
-// three agent runs and three pushes spent on a permission prompt.
+// Decision: some checks cannot be fixed by changing the code and must not
+// consume fix attempts: an action_required run (GitHub holding a fork's
+// workflow for maintainer approval) is cleared only by a person clicking
+// Approve and run; treated as an ordinary failure the agent would change
+// something at random and push another run held for the same approval until
+// the cap.
 func TestMonitorPRs_ChecksOnlyAHumanCanClearGoStraightToNeedsAttention(t *testing.T) {
 	gdb, _ := db.Open(":memory:")
 	seedPRTicket(t, gdb, "ready-for-review", 0)
@@ -315,7 +304,7 @@ func TestMonitorPRs_ChecksOnlyAHumanCanClearGoStraightToNeedsAttention(t *testin
 	}
 }
 
-// A mix must not let the human-only check hide the fixable one, nor the
+// Decision: A mix must not let the human-only check hide the fixable one, nor the
 // fixable one drag the ticket into a doomed fix loop. A human is required
 // either way, so the ticket stops — and the message has to carry both.
 func TestMonitorPRs_MixedFailuresStopForTheHumanOne(t *testing.T) {
@@ -349,7 +338,6 @@ func TestMonitorPRs_MixedFailuresStopForTheHumanOne(t *testing.T) {
 	}
 }
 
-// countEntries returns the ticket's log entries of a given type.
 func statusEntries(t *testing.T, gdb *gorm.DB) []db.LogEntry {
 	t.Helper()
 	var entries []db.LogEntry
@@ -358,14 +346,9 @@ func statusEntries(t *testing.T, gdb *gorm.DB) []db.LogEntry {
 	return entries
 }
 
-// The monitor has to be visible when it is working, not only when it finds
-// something wrong.
-//
-// As first written it wrote to the activity log only on a failure, a
-// conflict, or the pull request closing. A healthy pull request produced
-// nothing at all, so "watching, all fine" and "not running" looked exactly
-// the same from the ticket page — which is how you tell a monitor is dead,
-// and you could not tell.
+// Decision: the monitor must be visible when working, not only on failure: a
+// healthy pull request that produced nothing looked the same as a dead
+// monitor.
 func TestMonitorPRs_RecordsThatItIsWatching(t *testing.T) {
 	gdb, _ := db.Open(":memory:")
 	seedPRTicket(t, gdb, "ready-for-review", 0)
@@ -384,7 +367,7 @@ func TestMonitorPRs_RecordsThatItIsWatching(t *testing.T) {
 		}
 	}
 
-	// ...and must then stay quiet. It runs every couple of minutes for as
+	// Decision: ...and must then stay quiet. It runs every couple of minutes for as
 	// long as the pull request is open, so anything written per pass is
 	// written forever and buries the entries that matter.
 	s.MonitorPullRequests(context.Background())
@@ -395,14 +378,14 @@ func TestMonitorPRs_RecordsThatItIsWatching(t *testing.T) {
 	}
 }
 
-// A change in what the monitor sees must show up, or the quiet above would
+// Decision: A change in what the monitor sees must show up, or the quiet above would
 // be indistinguishable from the monitor having stopped.
 func TestMonitorPRs_RecordsTheChangeWhenChecksGoRed(t *testing.T) {
 	gdb, _ := db.Open(":memory:")
 	seedPRTicket(t, gdb, "ready-for-review", 0)
 	f := github.NewFake()
 	s := ghsync.NewSyncer(gdb, f)
-	s.MonitorPullRequests(context.Background()) // healthy: one entry
+	s.MonitorPullRequests(context.Background())
 
 	f.PRStatuses = map[int]github.PullRequestStatus{42: {
 		Number: 42, State: "open", Mergeable: boolPtr(true),
@@ -421,8 +404,6 @@ func TestMonitorPRs_RecordsTheChangeWhenChecksGoRed(t *testing.T) {
 	}
 }
 
-// checksErrClient fails ListFailedChecks the way a token without the Checks
-// permission does, while the pull request itself still reads fine.
 type checksErrClient struct {
 	*github.Fake
 	err error
@@ -432,19 +413,9 @@ func (c *checksErrClient) ListFailedChecks(context.Context, string, string, stri
 	return nil, c.err
 }
 
-// A token that cannot read checks must not make the monitor silent, and must
-// never be mistaken for a green pull request.
-//
-// Found live: the deployed fine-grained PAT lacked Checks:Read, so every
-// pass returned "403 Resource not accessible by personal access token". The
-// error aborted the pass before anything was recorded, so the ticket page
-// showed nothing at all and the only evidence was in container logs that a
-// rebuild then destroyed. From the operator's side this was indistinguishable
-// from the monitor not running — which is exactly the complaint that found it.
-//
-// The greater danger is the other way the error could have been handled: an
-// unreadable check list is an EMPTY failure list, and treating that as "no
-// failures" reports a red pull request as passing.
+// Decision: a token that cannot read checks must not make the monitor silent
+// nor be mistaken for green: an unreadable list is an EMPTY failure list, and
+// treating that as no failures reports a red pull request as passing.
 func TestMonitorPRs_UnreadableChecksAreReportedNotMistakenForGreen(t *testing.T) {
 	gdb, _ := db.Open(":memory:")
 	seedPRTicket(t, gdb, "ready-for-review", 0)
@@ -462,7 +433,7 @@ func TestMonitorPRs_UnreadableChecksAreReportedNotMistakenForGreen(t *testing.T)
 	if strings.Contains(strings.ToLower(msg), "all checks passing") {
 		t.Errorf("unreadable checks were reported as passing:\n%s", msg)
 	}
-	// The operator has to be able to act on it, so the entry names the
+	// Decision: The operator has to be able to act on it, so the entry names the
 	// permission rather than only echoing the API error.
 	for _, want := range []string{"Checks", "403"} {
 		if !strings.Contains(msg, want) {
@@ -471,7 +442,7 @@ func TestMonitorPRs_UnreadableChecksAreReportedNotMistakenForGreen(t *testing.T)
 		}
 	}
 
-	// And it must not churn: a missing permission persists, so it is
+	// Decision: And it must not churn: a missing permission persists, so it is
 	// recorded once and then stays quiet like any other unchanged state.
 	s.MonitorPullRequests(context.Background())
 	if again := statusEntries(t, gdb); len(again) != len(entries) {
@@ -479,14 +450,13 @@ func TestMonitorPRs_UnreadableChecksAreReportedNotMistakenForGreen(t *testing.T)
 			"logged on every pass", len(entries), len(again))
 	}
 
-	// No fix attempt: no commit adds a token permission.
 	if tk := reload(t, gdb); tk.PRFixAttempts != 0 || tk.Phase != "ready-for-review" {
 		t.Errorf("phase=%q attempts=%d; an unreadable check list must not dispatch the agent",
 			tk.Phase, tk.PRFixAttempts)
 	}
 }
 
-// The activity feed is a column of short lines a person scans. A raw
+// Decision: The activity feed is a column of short lines a person scans. A raw
 // go-github error is not one: the live entry came out at 432 characters,
 // most of it the request URL and a commit SHA the reader cannot act on,
 // with the part that matters — the status and what to grant — at the end.
@@ -502,7 +472,7 @@ func TestCondenseAPIError(t *testing.T) {
 		t.Errorf("condensed = %q, want %q", got, want)
 	}
 
-	// Anything that is not a recognisable API error still has to survive
+	// Decision: Anything that is not a recognisable API error still has to survive
 	// legibly rather than vanish — an unrecognised failure is exactly the
 	// one worth reading.
 	for _, c := range []struct{ in, want string }{
@@ -515,7 +485,6 @@ func TestCondenseAPIError(t *testing.T) {
 	}
 }
 
-// And the whole entry has to stay short enough to read at a glance.
 func TestUnreadableChecksEntryIsShort(t *testing.T) {
 	gdb, _ := db.Open(":memory:")
 	seedPRTicket(t, gdb, "ready-for-review", 0)
@@ -543,8 +512,6 @@ func TestUnreadableChecksEntryIsShort(t *testing.T) {
 	}
 }
 
-// partialChecksClient sees some failures and fails on the rest, the way a
-// token that can read commit statuses but not check runs does.
 type partialChecksClient struct {
 	*github.Fake
 	failures []github.CheckFailure
@@ -555,7 +522,7 @@ func (c *partialChecksClient) ListFailedChecks(context.Context, string, string, 
 	return c.failures, c.err
 }
 
-// A failure that IS visible must still be acted on, even when another source
+// Decision: A failure that IS visible must still be acted on, even when another source
 // could not be read.
 //
 // The deployed token reaches commit statuses but is refused check runs, so
@@ -581,7 +548,7 @@ func TestMonitorPRs_ActsOnVisibleFailuresDespiteAPartialView(t *testing.T) {
 	}
 }
 
-// But a partial view with nothing found is NOT green. An unreadable source
+// Decision: But a partial view with nothing found is NOT green. An unreadable source
 // means an unknown number of invisible failures.
 func TestMonitorPRs_PartialViewWithNoFailuresIsNotReportedGreen(t *testing.T) {
 	gdb, _ := db.Open(":memory:")
@@ -606,23 +573,16 @@ func TestMonitorPRs_PartialViewWithNoFailuresIsNotReportedGreen(t *testing.T) {
 	}
 }
 
-// Moving a ticket to revising is not enough to make anything happen.
-//
-// The human "request changes" path does three things: it flips the phase,
-// it creates a HumanInput of kind feedback, and it pushes ticket_revise to
-// the assigned shem. The monitor did only the first, plus a log entry for
-// the activity feed — which is not what the shem reads.
-//
-// The result, observed live on three real tickets: all three moved to
-// revising and then sat there. Nothing woke the shem, and because
-// resumableTickets deliberately excludes revising, not even a shem restart
-// would have picked them up. Had one been woken anyway, consumeFeedback
-// reads the HumanInput row, not the log, so the agent would have been told
-// to fix a pull request without being told what was wrong with it.
+// Decision: moving a ticket to revising is not enough: the human
+// request-changes path flips the phase, creates a HumanInput of kind feedback
+// and pushes ticket_revise to the assigned shem; the monitor did only the
+// phase and a log entry, so tickets sat in revising: nothing woke the shem,
+// resumableTickets excludes revising, and consumeFeedback reads the
+// HumanInput, not the log.
 func TestMonitorPRs_DispatchCreatesFeedbackAndWakesTheShem(t *testing.T) {
 	gdb, _ := db.Open(":memory:")
 	seedPRTicket(t, gdb, "ready-for-review", 0)
-	shemID := uint(1) // seedPRTicket assigns this
+	shemID := uint(1)
 	f := github.NewFake()
 	f.PRStatuses = map[int]github.PullRequestStatus{42: {
 		Number: 42, State: "open", Mergeable: boolPtr(true),
@@ -641,7 +601,6 @@ func TestMonitorPRs_DispatchCreatesFeedbackAndWakesTheShem(t *testing.T) {
 		t.Fatalf("phase = %q, want revising", tk.Phase)
 	}
 
-	// The feedback the agent actually reads.
 	var inputs []db.HumanInput
 	gdb.Where("ticket_id = ? AND kind = ? AND resolved_at IS NULL", "t1", "feedback").Find(&inputs)
 	if len(inputs) != 1 {
@@ -654,7 +613,7 @@ func TestMonitorPRs_DispatchCreatesFeedbackAndWakesTheShem(t *testing.T) {
 		}
 	}
 
-	// And the shem has to be told, or the ticket sits in revising forever:
+	// Decision: And the shem has to be told, or the ticket sits in revising forever:
 	// the poll loop only asks for AVAILABLE tickets, and resumableTickets
 	// excludes revising.
 	select {
@@ -667,7 +626,7 @@ func TestMonitorPRs_DispatchCreatesFeedbackAndWakesTheShem(t *testing.T) {
 	}
 }
 
-// A ticket with no assigned shem must not be dispatched into a state where
+// Decision: A ticket with no assigned shem must not be dispatched into a state where
 // nothing can pick it up.
 func TestMonitorPRs_UnassignedTicketIsNotSentToRevising(t *testing.T) {
 	gdb, _ := db.Open(":memory:")
@@ -694,18 +653,10 @@ func TestMonitorPRs_UnassignedTicketIsNotSentToRevising(t *testing.T) {
 	}
 }
 
-// A fix must not be dispatched twice for the same commit.
-//
-// Seen live. The agent fixed #3189, pushed 4950a8d9, and the ticket
-// returned to ready-for-review. On the next pass the monitor read the
-// failure list and dispatched again — a second attempt against a failure
-// that had already been fixed and whose CI had not finished re-running. At
-// the default cap of three, two wasted passes like that park a ticket that
-// was converging perfectly well.
-//
-// The head SHA is the discriminator: a failure seen on a commit already
-// dispatched for is the SAME failure, not a new one. Only a failure on a
-// commit that has not been acted on is worth another attempt.
+// Decision: a fix must not be dispatched twice for the same commit: the head
+// SHA is the discriminator; a failure on an already-dispatched commit is the
+// SAME failure with CI not yet re-run, and two wasted passes at the default
+// cap park a converging ticket.
 func TestMonitorPRs_DoesNotDispatchTwiceForTheSameCommit(t *testing.T) {
 	gdb, _ := db.Open(":memory:")
 	seedPRTicket(t, gdb, "ready-for-review", 0)
@@ -722,8 +673,6 @@ func TestMonitorPRs_DoesNotDispatchTwiceForTheSameCommit(t *testing.T) {
 		t.Fatalf("first pass: phase=%q attempts=%d, want revising/1", tk.Phase, tk.PRFixAttempts)
 	}
 
-	// The shem finishes and the ticket returns to review, but CI has not
-	// re-run yet so the same failure is still what the API reports.
 	if err := gdb.Model(&db.Ticket{}).Where("id = ?", "t1").
 		Update("phase", "ready-for-review").Error; err != nil {
 		t.Fatalf("return to review: %v", err)
@@ -740,7 +689,7 @@ func TestMonitorPRs_DoesNotDispatchTwiceForTheSameCommit(t *testing.T) {
 	}
 }
 
-// But a failure on a NEW commit is a new failure and must be acted on, or
+// Decision: But a failure on a NEW commit is a new failure and must be acted on, or
 // the guard above would stop the loop after one attempt.
 func TestMonitorPRs_DispatchesAgainWhenTheCommitChanges(t *testing.T) {
 	gdb, _ := db.Open(":memory:")
@@ -757,7 +706,6 @@ func TestMonitorPRs_DispatchesAgainWhenTheCommitChanges(t *testing.T) {
 	s := ghsync.NewSyncer(gdb, f)
 	s.MonitorPullRequests(context.Background())
 
-	// The fix landed as a new commit and CI failed again on it.
 	gdb.Model(&db.Ticket{}).Where("id = ?", "t1").Update("phase", "ready-for-review")
 	f.PRStatuses[42] = github.PullRequestStatus{
 		Number: 42, State: "open", Mergeable: boolPtr(true),
@@ -771,19 +719,11 @@ func TestMonitorPRs_DispatchesAgainWhenTheCommitChanges(t *testing.T) {
 	}
 }
 
-// A ticket that has exhausted its attempts must park, even when the commit
-// has not changed.
-//
-// Seen live on ticket ed7b8a9b. The agent ran three times against PR #3191,
-// each time concluding it "could not find an actionable code defect to fix"
-// — the failing check was infrastructure — and each time making no commits,
-// so the head never moved. Attempts reached the cap of 3.
-//
-// The same-commit guard then short-circuited ahead of the cap check, so the
-// ticket never reached needs-attention. It sat in ready-for-review, polled
-// every two minutes, doing nothing and saying nothing, with three attempts
-// spent and no way for anyone to know it had given up. The guard that stops
-// wasted work must not also stop the ticket admitting defeat.
+// Decision: a ticket that exhausted its attempts must park even when the
+// commit has not changed: the agent ran three times against an infrastructure
+// failure making no commits, the same-commit guard short-circuited ahead of
+// the cap check, and the ticket sat polled and silent. The guard that stops
+// wasted work must not stop the ticket admitting defeat.
 func TestMonitorPRs_ExhaustedTicketParksEvenOnAnUnchangedCommit(t *testing.T) {
 	t.Setenv("GOLEM_PR_FIX_ATTEMPTS", "3")
 	gdb, _ := db.Open(":memory:")
@@ -816,7 +756,7 @@ func TestMonitorPRs_ExhaustedTicketParksEvenOnAnUnchangedCommit(t *testing.T) {
 	for _, e := range entries {
 		all += e.Message + "\n"
 	}
-	// The message has to say the agent changed nothing, because that is the
+	// Decision: The message has to say the agent changed nothing, because that is the
 	// part a person needs: three runs that produced no commit means the
 	// failure is not one the agent can reach.
 	for _, want := range []string{"3", "no new commit"} {
@@ -826,16 +766,13 @@ func TestMonitorPRs_ExhaustedTicketParksEvenOnAnUnchangedCommit(t *testing.T) {
 	}
 }
 
-// -1 keeps trying for as long as the pull request is open.
-//
-// The cap check and the "no new commit" parking both key off the same
-// comparison, so the sentinel has to switch off the cap without switching
-// off anything else: a ticket well past the default of 3 must still be
-// dispatched, and only for a commit that has not been acted on.
+// Decision: -1 keeps trying while the pull request is open; the cap check and
+// the no-new-commit parking key off the same comparison, so the sentinel
+// switches off the cap without switching off anything else.
 func TestMonitorPRs_UnlimitedAttemptsNeverPark(t *testing.T) {
 	t.Setenv("GOLEM_PR_FIX_ATTEMPTS", "-1")
 	gdb, _ := db.Open(":memory:")
-	seedPRTicket(t, gdb, "ready-for-review", 99) // far past any real cap
+	seedPRTicket(t, gdb, "ready-for-review", 99)
 	f := github.NewFake()
 	f.PRStatuses = map[int]github.PullRequestStatus{42: {
 		Number: 42, State: "open", Mergeable: boolPtr(true),
@@ -854,7 +791,7 @@ func TestMonitorPRs_UnlimitedAttemptsNeverPark(t *testing.T) {
 	}
 }
 
-// Unlimited must not become a tight loop. The same-commit guard is what
+// Decision: Unlimited must not become a tight loop. The same-commit guard is what
 // makes -1 safe: an agent that produces no commit cannot re-trigger itself,
 // however many attempts remain.
 func TestMonitorPRs_UnlimitedStillWillNotRedispatchTheSameCommit(t *testing.T) {
@@ -883,7 +820,7 @@ func TestMonitorPRs_UnlimitedStillWillNotRedispatchTheSameCommit(t *testing.T) {
 	}
 }
 
-// A human stopped this ticket. The monitor must not overrule them.
+// Decision: A human stopped this ticket. The monitor must not overrule them.
 //
 // Every other automatic path excludes stopped; this one has to as well, or
 // a failing check would drag an interrupted ticket straight back into
@@ -910,14 +847,12 @@ func TestMonitorPRs_LeavesStoppedTicketsAlone(t *testing.T) {
 		t.Error("the monitor wrote to a stopped ticket; it should not be looking at it at all")
 	}
 
-	// Asserted on the CALLS, not only on the outcome. The outcome is
-	// defended three deep — the query excludes stopped, monitorPullRequest
-	// returns early on any phase but ready-for-review, and the dispatch
-	// UPDATE is itself conditional on ready-for-review — so removing any
-	// one of them leaves the ticket untouched and a state-only assertion
-	// passes while the guard it was written for is gone. Checking that
-	// GitHub was never asked about this pull request is the one assertion
-	// that fails when the query stops excluding stopped.
+	// Decision: asserted on the CALLS, not only the outcome: the outcome is
+	// defended three deep (the query excludes stopped, monitorPullRequest
+	// returns early, the dispatch UPDATE is conditional), so removing any one
+	// leaves a state-only assertion passing; checking that GitHub was never
+	// asked about the pull request is the one that fails when the query stops
+	// excluding stopped.
 	for _, call := range f.CallsSnapshot() {
 		if call == "GetPullRequest" || call == "ListFailedChecks" {
 			t.Errorf("the monitor called %s for a stopped ticket; a human has "+
@@ -926,20 +861,14 @@ func TestMonitorPRs_LeavesStoppedTicketsAlone(t *testing.T) {
 	}
 }
 
-// Closing a ticket because its pull request merged must do everything
-// closing it by hand does.
-//
-// Review finding 3, verified by the reviewer as executed: setPhase wrote
-// the phase and a log row and nothing else. api.actionClose additionally
-// enqueues KindClose so the GitHub issue is actually closed, clears pending
-// HumanInputs, and pushes ticket_closed so the shem removes the worktree
-// and the branch. So after every auto-merge the issue stayed open and the
-// shem leaked a worktree and a branch — silently, because the ticket looked
-// correctly closed from the dashboard.
+// Decision: closing because the pull request merged must do everything
+// closing by hand does: setPhase wrote only the phase and a log row, while
+// api.actionClose also enqueues KindClose, clears pending HumanInputs and
+// pushes ticket_closed so the shem removes the worktree and branch; skipping
+// them leaked silently.
 func TestMonitorPRs_MergeClosesTheIssueAndCleansUp(t *testing.T) {
 	gdb, _ := db.Open(":memory:")
 	seedPRTicket(t, gdb, "ready-for-review", 0)
-	// A pending question that closing must clear, as actionClose does.
 	if err := gdb.Create(&db.HumanInput{TicketID: "t1", Kind: "question_answer", Prompt: "?"}).Error; err != nil {
 		t.Fatalf("seed input: %v", err)
 	}
@@ -956,7 +885,6 @@ func TestMonitorPRs_MergeClosesTheIssueAndCleansUp(t *testing.T) {
 		t.Fatalf("phase = %q, want closed", tk.Phase)
 	}
 
-	// The GitHub issue has to actually be closed.
 	var rows []db.GitHubOutbox
 	gdb.Where("ticket_id = ?", "t1").Find(&rows)
 	var kinds []string
@@ -968,13 +896,11 @@ func TestMonitorPRs_MergeClosesTheIssueAndCleansUp(t *testing.T) {
 			"an auto-merge", ghsync.KindClose, kinds)
 	}
 
-	// The shem has to be told, or the worktree and branch leak.
 	if !contains(notified, "ticket_closed") {
 		t.Errorf("the shem was not told the ticket closed (%v); it keeps the worktree "+
 			"and the branch", notified)
 	}
 
-	// And a question nobody will ever answer must not be left pending.
 	var pending int64
 	gdb.Model(&db.HumanInput{}).Where("ticket_id = ? AND resolved_at IS NULL", "t1").Count(&pending)
 	if pending != 0 {
@@ -991,13 +917,9 @@ func contains(haystack []string, needle string) bool {
 	return false
 }
 
-// A phase the monitor sets must reach the issue's labels, as one set by
-// hand does.
-//
-// Same finding as the close path, one step smaller: setPhase wrote only
-// the phase, so a ticket the monitor parked showed as needs-attention in
-// Golem while the GitHub issue still carried the label of whatever phase
-// it was in before.
+// Decision: a phase the monitor sets must reach the issue's labels as one set
+// by hand does: a monitor-parked ticket showed needs-attention in Golem while
+// the issue kept the earlier label.
 func TestMonitorPRs_NeedsAttentionWritesTheLabel(t *testing.T) {
 	gdb, _ := db.Open(":memory:")
 	seedPRTicket(t, gdb, "ready-for-review", 0)

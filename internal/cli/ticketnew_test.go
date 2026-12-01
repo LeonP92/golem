@@ -95,17 +95,10 @@ func TestTicketNew_WithTicketID(t *testing.T) {
 	}
 }
 
-// TestTicketNew_DescriptionStartingWithDash proves the real flag.FlagSet
-// honours the "--" separator the shem worker now passes (finding S3), and
-// that the description survives it byte-for-byte.
-//
-// Verified against HEAD 51d9526 without the separator: "- [ ] add dark mode"
-// gave "flag provided but not defined" and exit 1; "---\ntitle: bug\n---"
-// gave "bad flag syntax" and exit 1; and a body of exactly "--from-issue=7"
-// parsed as that flag and reached the GitHub-fetch path, stopped only by
-// GOLEM_GITHUB_TOKEN being unset. Any of those is an issue that can never be
-// worked: the worker posts needs-attention, a human requeues, and it fails
-// identically.
+// Decision: proves the real flag.FlagSet honours the -- separator the shem
+// worker passes and the description survives byte-for-byte; without it a
+// description starting with a dash, or equal to --from-issue=7, was parsed as
+// a flag and the issue could never be worked.
 func TestTicketNew_DescriptionStartingWithDash(t *testing.T) {
 	tests := []struct {
 		name        string
@@ -138,7 +131,7 @@ func TestTicketNew_DescriptionStartingWithDash(t *testing.T) {
 			if s.Description != tc.description {
 				t.Errorf("Description = %q, want %q", s.Description, tc.description)
 			}
-			// The GitHub-fetch path must not have been taken: it would have
+			// Decision: The GitHub-fetch path must not have been taken: it would have
 			// replaced the description and stamped an issue number.
 			if s.IssueNumber != 0 {
 				t.Errorf("IssueNumber = %d, want 0 — the description was parsed as --from-issue",
@@ -148,7 +141,7 @@ func TestTicketNew_DescriptionStartingWithDash(t *testing.T) {
 	}
 }
 
-// A non-claude shem hands `ticket new` its own backend document, because
+// Decision: A non-claude shem hands `ticket new` its own backend document, because
 // WorktreeSetup writes vendor-specific files.
 func TestTicketNewUsesTheBackendDocumentsAdapter(t *testing.T) {
 	repo := initRepoForCLI(t)
@@ -163,7 +156,6 @@ func TestTicketNewUsesTheBackendDocumentsAdapter(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ticket.Load: %v", err)
 	}
-	// claude-code's WorktreeSetup writes .claude/settings.json.
 	if _, err := os.Stat(filepath.Join(s.WorktreePath, ".claude", "settings.json")); err != nil {
 		t.Errorf("the document's adapter did not run WorktreeSetup: %v", err)
 	}

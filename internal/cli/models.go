@@ -26,7 +26,6 @@ func loadBackend(configPath, backendConfigPath string) (agentrunner.BackendConfi
 	return agentrunner.LoadBackendConfig(path)
 }
 
-// ModelsList prints a backend's tiers, models and per-stage default models.
 func ModelsList(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("models list", flag.ContinueOnError)
 	fs.SetOutput(stderr)
@@ -85,8 +84,6 @@ func joinTiers(tiers []models.Tier) string {
 	return out
 }
 
-// ModelsProbe checks each catalog model against the vendor CLI and
-// prints the verified backend block.
 func ModelsProbe(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("models probe", flag.ContinueOnError)
 	fs.SetOutput(stderr)
@@ -113,7 +110,7 @@ func ModelsProbe(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	defer func() { _ = os.RemoveAll(dir) }()
-	// The agent account runs the session and has to enter this directory.
+	// Decision: The agent account runs the session and has to enter this directory.
 	if err := os.Chmod(dir, 0o755); err != nil {
 		fmt.Fprintln(stderr, err)
 		return 1
@@ -137,12 +134,12 @@ func ModelsProbe(args []string, stdout, stderr io.Writer) int {
 		}
 		verified.Models = append(verified.Models, m)
 	}
-	// A block with no models would be pasted in and silently disable selection.
+	// Decision: A block with no models would be pasted in and silently disable selection.
 	if len(verified.Models) == 0 {
 		fmt.Fprintf(stderr, "no model in the %s catalog answered\n", b.Adapter)
 		return 1
 	}
-	// Printed, never written: shem.yaml is the operator's file.
+	// Decision: Printed, never written: shem.yaml is the operator's file.
 	data, err := verified.MarshalDocument()
 	if err != nil {
 		fmt.Fprintln(stderr, err)

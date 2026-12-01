@@ -15,24 +15,18 @@ import (
 	"github.com/leonp92/golem/internal/shem/client"
 )
 
-// migrateRetryAfter spaces out attempts per ticket, so a failing push is not
+// Decision: migrateRetryAfter spaces out attempts per ticket, so a failing push is not
 // repeated on every poll.
 const migrateRetryAfter = 5 * time.Minute
 
-// migrateWaiting hands tickets that are waiting out this shem's usage limit to
-// the pool, so a shem that is not limited can try them instead of the work
-// idling until the reset. No model runs here: it is plain git.
-//
-// For each ticket it first makes the work recoverable from the remote alone:
-// unfinished edits (tracked changes and untracked files that .gitignore does
-// not exclude) are committed as one capture commit on the ticket branch, and
-// the branch is pushed without force, only when the remote tip is an ancestor
-// of the commit. Only after the remote is confirmed to hold the commit does it
-// ask the server to move the ticket, naming that commit. Every failure leaves
-// the ticket waiting here, and a capture commit left by a crash is simply
-// pushed on the next attempt. no_push and local:// repositories never move.
-// The server decides eligibility (automatic, unpinned, not moved before) and
-// keeps the backend fixed.
+// Decision: hands limit-waiting tickets to the pool with plain git (no
+// model): first make the work recoverable from the remote alone (unfinished
+// edits are committed as one capture commit and pushed without force, only
+// when the remote tip is an ancestor), and only after the remote holds the
+// commit ask the server to move the ticket, naming it. Every failure leaves
+// the ticket waiting here; a capture commit left by a crash is pushed on the
+// next attempt. no_push and local:// repositories never move. The server
+// decides eligibility and keeps the backend fixed.
 func (w *Worker) migrateWaiting() {
 	if w.cfg.NoPush {
 		return
@@ -51,10 +45,10 @@ func (w *Worker) migrateWaiting() {
 			continue
 		}
 		if !w.held() {
-			return // the hold ended mid-pass; resumes may already be starting
+			return
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
-		go func() { // a stopping worker abandons the pass
+		go func() {
 			select {
 			case <-w.stop:
 				cancel()
@@ -98,8 +92,6 @@ func (w *Worker) migrateDue(id string) bool {
 	return true
 }
 
-// preserve returns the commit the next shem should resume from, after making
-// sure the remote has it.
 func (w *Worker) preserve(ctx context.Context, repoPath string, t client.MigratableTicket) (string, error) {
 	worktree := filepath.Join(repoPath, ".golem", "tickets", t.TicketID, "worktree")
 	if w.agentRunning(t.TicketID) {
@@ -118,11 +110,9 @@ func (w *Worker) preserve(ctx context.Context, repoPath string, t client.Migrata
 	if err != nil {
 		return "", fmt.Errorf("git status: %w", err)
 	}
-	// Scan from the ticket's pinned base, not the checkpoint: commits before the
-	// checkpoint may be local-only, and this push is what publishes them.
-	// shortcut: a base merged into the ticket after the pin shows its own new
-	// files in this range, so a sensitive one there refuses the move (it only
-	// stays and waits); use the live base's merge-base if that becomes common.
+	// Decision: scan from the ticket's pinned base, not the checkpoint:
+	// commits before the checkpoint may be local-only, and this push is what
+	// publishes them.
 	scanBase := t.CheckpointSHA
 	if b, err := loadDiagnosisBase(filepath.Dir(worktree)); err == nil && b != "" {
 		scanBase = b
@@ -149,7 +139,7 @@ func (w *Worker) preserve(ctx context.Context, repoPath string, t client.Migrata
 	if w.afterCapture != nil {
 		w.afterCapture()
 	}
-	// The ticket may have been stopped, retried, pinned or moved while
+	// Decision: The ticket may have been stopped, retried, pinned or moved while
 	// the capture ran. Ask the server again right before anything leaves
 	// this machine; the migrate call then fences the same facts.
 	if !w.stillMigratable(t) {
@@ -177,13 +167,10 @@ func (w *Worker) stillMigratable(t client.MigratableTicket) bool {
 	return false
 }
 
-// capture commits everything in the worktree that git does not ignore as one
-// commit, without hooks, and returns the new HEAD. It builds the commit in a
-// private index, so a refusal leaves the working tree and the user's own
-// staging exactly as they were. It refuses a sensitive path (the same list the
-// evidence package uses for checkouts), any added line that evidence.Clean
-// would redact (credential assignments, private keys), and binary files,
-// which cannot be scanned.
+// Decision: builds the commit in a private index, so a refusal leaves the
+// working tree and the user's staging as they were. It refuses a sensitive
+// path (the evidence package's list), any added line evidence.Clean would
+// redact, and binary files, which cannot be scanned.
 func (w *Worker) capture(ctx context.Context, worktree, base string) (string, error) {
 	gitDir, err := w.gitOut(ctx, worktree, nil, "rev-parse", "--absolute-git-dir")
 	if err != nil {
@@ -221,14 +208,13 @@ func (w *Worker) capture(ctx context.Context, worktree, base string) (string, er
 	if _, err := run("update-ref", "-m", "golem capture", "HEAD", commit, head); err != nil {
 		return "", fmt.Errorf("capture: %w", err)
 	}
-	// The worktree already matches the commit; point the real index at it.
 	if _, err := w.gitOut(ctx, worktree, nil, "reset", "-q"); err != nil {
 		return "", fmt.Errorf("capture: %w", err)
 	}
 	return commit, nil
 }
 
-// scan refuses to publish what changed since base (the ticket's pinned base, else the checkpoint, which
+// Decision: scan refuses to publish what changed since base (the ticket's pinned base, else the checkpoint, which
 // the remote may not hold) when it touches a sensitive path (the evidence
 // package's list), adds a line evidence.Clean would redact (credential
 // assignments, private keys), or is binary and so cannot be scanned. cached
@@ -274,7 +260,7 @@ func (w *Worker) scan(ctx context.Context, worktree string, env []string, base s
 func (w *Worker) gitOut(ctx context.Context, dir string, env []string, args ...string) (string, error) {
 	c := asAgent(exec.CommandContext(ctx, "git", args...)) //nolint:gosec
 	c.Dir = dir
-	// asAgent set the credential-free environment; only add to it.
+	// Decision: asAgent set the credential-free environment; only add to it.
 	c.Env = append(c.Env, env...)
 	out, err := c.CombinedOutput()
 	if err != nil {
@@ -283,7 +269,7 @@ func (w *Worker) gitOut(ctx context.Context, dir string, env []string, args ...s
 	return string(out), nil
 }
 
-// pushCapture publishes the worktree HEAD to the ticket branch the way
+// Decision: pushCapture publishes the worktree HEAD to the ticket branch the way
 // pushTicketBranch does (token-free fetch into the Golem-owned mirror, then a
 // push from the mirror), with two differences: it never forces, and it
 // refuses when the remote branch has commits the worktree does not contain.
@@ -304,7 +290,7 @@ func (w *Worker) pushCapture(ctx context.Context, repoPath, worktree, branch, re
 		return string(out), err
 	}
 	_, _ = run(nil, "update-ref", "-d", "refs/golem/remote-tip")
-	// A missing remote branch is fine; any other fetch failure is not.
+	// Decision: A missing remote branch is fine; any other fetch failure is not.
 	if out, err := run(nil, "fetch", "--no-tags", remote, "+refs/heads/"+branch+":refs/golem/remote-tip"); err != nil &&
 		!strings.Contains(out, "couldn't find remote ref") {
 		return fmt.Errorf("checking the remote branch: %w\n%s", err, out)
@@ -323,8 +309,6 @@ func (w *Worker) pushCapture(ctx context.Context, repoPath, worktree, branch, re
 	return nil
 }
 
-// remoteHasCheckpoint fetches the ticket branch from the remote and reports
-// whether sha is on it. A missing branch or a failed fetch is "no".
 func remoteHasCheckpoint(ctx context.Context, repoPath, remote, branch, sha string) bool {
 	if err := fetchBranchForAgent(ctx, repoPath, remote, branch); err != nil {
 		return false

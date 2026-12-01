@@ -11,7 +11,7 @@ import (
 	"github.com/leonp92/golem/internal/ticket"
 )
 
-// Self-verification runs the gate commands and records the evidence on
+// Decision: Self-verification runs the gate commands and records the evidence on
 // the ticket, pass or fail — the entry is the point, the exit code only
 // tells the worker whether to bounce the implementer.
 func TestTicketVerifyRecordsEvidence(t *testing.T) {
@@ -59,8 +59,6 @@ func TestTicketVerifyFailsWithEvidence(t *testing.T) {
 	}
 }
 
-// An epic child's approved acceptance commands run with the gate: a
-// failing one fails verification and review alike.
 func TestTicketGateRunsAcceptanceCommands(t *testing.T) {
 	repo, _, ticketID := setUpTicketForStepTest(t)
 	os.WriteFile(filepath.Join(repo, ".golem", "config.yaml"),

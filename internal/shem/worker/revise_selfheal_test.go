@@ -13,8 +13,6 @@ import (
 	"github.com/leonp92/golem/internal/shem/worker"
 )
 
-// reviseServer answers as an orchestrator holding one ticket assigned to
-// this shem and already in revising, with no websocket push ever sent.
 func reviseServer(t *testing.T, claimed chan<- string) *httptest.Server {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -53,22 +51,11 @@ func reviseServer(t *testing.T, claimed chan<- string) *httptest.Server {
 	return srv
 }
 
-// A ticket owed a revision must be picked up without a websocket push.
-//
-// The push is the only thing that started a revision, and it is transient:
-// the orchestrator sends ticket_revise once, and anything that misses it —
-// the shem restarting, a dropped connection, the orchestrator restarting
-// before the shem reconnects — stranded the ticket for good. Nothing
-// recovered it, because the poll loop asks only for AVAILABLE tickets and
-// resumableTickets deliberately excludes revising.
-//
-// Seen live: three tickets the pull-request monitor moved to revising were
-// reported by the shem on startup as "revising — waiting (no action
-// needed)" and sat there. The push had been sent while the shem was
-// restarting.
-//
-// So the phase itself, not the message, is the instruction. The push only
-// makes it fast.
+// Decision: a ticket owed a revision must be picked up without a websocket
+// push: the push is transient (sent once) and anything that misses it
+// stranded the ticket, since the poll loop asks only for AVAILABLE tickets
+// and resumableTickets excludes revising. The phase itself, not the message,
+// is the instruction; the push only makes it fast.
 func TestWorker_PicksUpRevisingTicketsWithoutAPush(t *testing.T) {
 	claimed := make(chan string, 1)
 	srv := reviseServer(t, claimed)
@@ -94,21 +81,12 @@ func TestWorker_PicksUpRevisingTicketsWithoutAPush(t *testing.T) {
 	}
 }
 
-// A ticket restored to an active phase must be picked up without a restart.
-//
-// Review finding 4: actionResume sets the phase back and returns 204, but
-// nothing dispatches. The poll loop handles only reviseAssigned (revising)
-// and GetAvailable (unassigned); GetResumable is called once in Start(),
-// before the loop begins. So "Start again" on a ticket stopped during
-// brainstorm, plan, implement or review reported success and then sat
-// there until the shem process happened to restart.
-//
-// Fixed the same way the revising case was, and for the same reason: the
-// phase is the instruction. Polling resumable makes any route back into an
-// active phase self-healing, including ones nobody has thought of yet,
-// rather than requiring each to remember to send a message.
+// Decision: a ticket restored to an active phase must be picked up without a
+// restart: actionResume returns 204 but nothing dispatched, as GetResumable
+// is called once in Start(). Polling resumable makes any route back into an
+// active phase self-healing.
 func TestWorker_PicksUpAResumedTicketWithoutRestarting(t *testing.T) {
-	// GetResumable answers with the ticket only from the second call on, so
+	// Decision: GetResumable answers with the ticket only from the second call on, so
 	// a pass that happens during Start() cannot be what satisfies this
 	// test — it has to be the poll loop.
 	var calls int

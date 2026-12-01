@@ -17,21 +17,19 @@ import (
 	"github.com/leonp92/golem/internal/shem/client"
 )
 
-// Epic plan-generation jobs. One durable job is claimed like a ticket, run
-// as a single agent session in the shem's local checkout (where the code
-// graph and wiki already live), and completed with a draft plan or an
-// error. The orchestrator re-validates the draft before storing it, and a
-// human still saves it as a revision — how the JSON was produced changes
-// nothing about the approval gate.
+// Decision: one durable job is claimed like a ticket and run as a single
+// agent session in the shem's local checkout (where the code graph and wiki
+// live); the orchestrator re-validates the draft and a human still saves it
+// as a revision, so how the JSON was produced changes nothing about the
+// approval gate.
 
-// planJobLogLimit bounds the session log tail posted to the orchestrator.
 const planJobLogLimit = 4000
 
-// planJobProgressInterval is how often a running session refreshes its
+// Decision: planJobProgressInterval is how often a running session refreshes its
 // lease; PlanJobStaleAfter on the orchestrator is the matching window.
 const planJobProgressInterval = time.Minute
 
-// tryClaimPlanJob attempts to claim and run a plan-generation job. On
+// Decision: tryClaimPlanJob attempts to claim and run a plan-generation job. On
 // ErrPlanJobNotClaimable it returns silently, exactly like a lost ticket
 // claim race.
 func (w *Worker) tryClaimPlanJob(jobID string) {
@@ -73,7 +71,7 @@ func (w *Worker) tryClaimPlanJob(jobID string) {
 	w.runPlanJob(ctx, claim)
 }
 
-// runPlanJob runs the planning session (plus one repair pass when the
+// Decision: runPlanJob runs the planning session (plus one repair pass when the
 // first draft fails validation) and reports the outcome. Every exit path
 // posts a result; a job that cannot run at all fails with the reason, so
 // the epic page never shows a job that silently vanished.
@@ -91,7 +89,7 @@ func (w *Worker) runPlanJob(ctx context.Context, claim *client.PlanJobClaim) {
 		w.postPlanJobError(jobID, fmt.Sprintf("create plan directory: %v", err))
 		return
 	}
-	// After the mkdir, so the plan directory is the agent account's too: the agent writes plan.json there.
+	// Decision: After the mkdir, so the plan directory is the agent account's too: the agent writes plan.json there.
 	if err := evidence.CheckCheckout(repoPath); err != nil {
 		w.postPlanJobError(jobID, err.Error())
 		return
@@ -99,11 +97,11 @@ func (w *Worker) runPlanJob(ctx context.Context, claim *client.PlanJobClaim) {
 	if err := agentenv.EnsureOwnership(repoPath); err != nil {
 		log.Printf("worker: %v", err)
 	}
-	// The draft is read and posted before this runs; the checkout keeps no copy.
+	// Decision: The draft is read and posted before this runs; the checkout keeps no copy.
 	defer func() { _ = os.RemoveAll(filepath.Dir(planPath)) }()
 
 	logBuf := &tailWriter{max: planJobLogLimit}
-	// Attempt 1. The progress post is what consumes the attempt; if the
+	// Decision: Attempt 1. The progress post is what consumes the attempt; if the
 	// budget is gone the server refuses, and the job fails with the reason
 	// rather than running an uncounted session.
 	if err := w.client.PostPlanJobProgress(jobID, "planning session starting", true); err != nil {
@@ -139,7 +137,7 @@ func (w *Worker) runPlanJob(ctx context.Context, claim *client.PlanJobClaim) {
 			log.Printf("worker: plan job %s finished", jobID)
 			return
 		}
-		// The orchestrator owns the session budget (PlanJobMaxAttempts): it
+		// Decision: The orchestrator owns the session budget (PlanJobMaxAttempts): it
 		// refuses the new attempt once the repair pass is spent.
 		repairErrors = errors.Join(valErrs...).Error()
 		if err := w.client.PostPlanJobProgress(jobID, "plan failed validation; starting repair pass", true); err != nil {
@@ -149,7 +147,7 @@ func (w *Worker) runPlanJob(ctx context.Context, claim *client.PlanJobClaim) {
 	}
 }
 
-// planJobHeartbeat posts the session log tail every minute so the lease
+// Decision: planJobHeartbeat posts the session log tail every minute so the lease
 // stays fresh over a long session and the epic page shows live output.
 func (w *Worker) planJobHeartbeat(ctx context.Context, jobID string, logBuf *tailWriter) chan struct{} {
 	stop := make(chan struct{})
@@ -172,7 +170,7 @@ func (w *Worker) planJobHeartbeat(ctx context.Context, jobID string, logBuf *tai
 	return stop
 }
 
-// postPlanJobError fails the job with reason; a post failure is logged,
+// Decision: postPlanJobError fails the job with reason; a post failure is logged,
 // not retried — the stale-lease reaper gives the job another owner.
 func (w *Worker) postPlanJobError(jobID, reason string) {
 	if err := w.client.PostPlanJobResult(jobID, "", reason); err != nil {
@@ -180,7 +178,7 @@ func (w *Worker) postPlanJobError(jobID, reason string) {
 	}
 }
 
-// readAndValidatePlan applies the same rules the orchestrator applies to a
+// Decision: readAndValidatePlan applies the same rules the orchestrator applies to a
 // hand-pasted plan (epic.CanonicalPlan is the one gate). The shem catches
 // bad output before posting; the orchestrator re-checks regardless.
 func readAndValidatePlan(planPath, branchTarget string) (string, []error) {

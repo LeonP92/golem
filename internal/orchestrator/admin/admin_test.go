@@ -22,8 +22,6 @@ func openTestDB(t *testing.T) *gorm.DB {
 	return gdb
 }
 
-// seedUser creates a user with an explicit role; db.Open's bootstrap only runs
-// at open time, so roles here are entirely under the test's control.
 func seedUser(t *testing.T, gdb *gorm.DB, username string, role rbac.Role) db.User {
 	t.Helper()
 	u := db.User{Username: username, PasswordHash: "x", Role: string(role)}
@@ -217,7 +215,6 @@ func TestChangePassword_HappyPath(t *testing.T) {
 		t.Fatalf("ChangePassword: %v", err)
 	}
 
-	// Confirm the old password no longer works and the new one does.
 	if err := admin.ChangePassword(gdb, u.ID, "originalpass", "irrelevantxxx"); !errors.Is(err, admin.ErrWrongPassword) {
 		t.Errorf("old password still accepted; got %v", err)
 	}
