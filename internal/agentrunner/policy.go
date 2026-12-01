@@ -30,8 +30,10 @@ func prepareTools(root string, noTools bool) (*toolSession, error) {
 	policy := config.PolicyConfig{AllowWorktreeOnly: true}
 	path := filepath.Join(abs, ".golem", "config.yaml")
 	// Resolve the host's local config for ticket paths that do not contain it.
+	// Any checkout directly under the ticket directory (the worktree, the QA
+	// copy) holds the candidate's own config, which must never set its policy.
 	ticketRoot := abs
-	if filepath.Base(abs) == "worktree" {
+	if filepath.Base(filepath.Dir(filepath.Dir(abs))) == "tickets" {
 		ticketRoot = filepath.Dir(abs)
 	}
 	if filepath.Base(filepath.Dir(ticketRoot)) == "tickets" && filepath.Base(filepath.Dir(filepath.Dir(ticketRoot))) == ".golem" {
