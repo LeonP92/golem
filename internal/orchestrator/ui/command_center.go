@@ -18,7 +18,6 @@ const logEntryScan = 600
 
 const scanMessageChars = 400
 
-// hoverMessageChars is how much of an activity message the hover text shows.
 const hoverMessageChars = 2000
 
 type stepperStep struct {

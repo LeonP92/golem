@@ -108,7 +108,7 @@ func Count(name string, src []byte) (int, error) {
 		p := fset.Position(pos)
 		if tok != token.COMMENT {
 			flush()
-			if !(tok == token.SEMICOLON && lit == "\n") {
+			if tok != token.SEMICOLON || lit != "\n" {
 				lastTokLine = p.Line
 			}
 			continue
@@ -189,7 +189,7 @@ func ReadBaseline(path string) (map[string]int, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	out := map[string]int{}
 	sc := bufio.NewScanner(f)
 	for sc.Scan() {
