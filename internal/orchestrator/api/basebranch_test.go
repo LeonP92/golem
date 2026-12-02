@@ -10,14 +10,6 @@ import (
 	"github.com/leonp92/golem/internal/orchestrator/db"
 )
 
-// Every claim the shem receives must name the base branch.
-//
-// Resolving a merge conflict means merging a specific branch — `git merge
-// origin/main` — and the shem cannot fetch it for the agent without knowing
-// which one it is. It cannot read the branch from the worktree's own config
-// either: the agent owns that repository and can write it, which is exactly
-// why the push was moved to a mirror. The base has to come from the
-// orchestrator, with the rest of the claim.
 func TestClaimsCarryTheBaseBranch(t *testing.T) {
 	h, mux := setupTicketTest(t)
 	shem := seedShem(t, h, "base-shem", "basekey")
@@ -67,8 +59,6 @@ func TestClaimsCarryTheBaseBranch(t *testing.T) {
 	}
 }
 
-// The JSON key matters as much as the field: the shem decodes into its own
-// struct, so a mismatch here is a silently empty base branch on that side.
 func TestClaimResponseBaseBranchJSONKey(t *testing.T) {
 	b, err := json.Marshal(api.ClaimResponse{BaseBranch: "main"})
 	if err != nil {

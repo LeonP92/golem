@@ -25,7 +25,7 @@ func TestLimitBreakerPerBackendWithClock(t *testing.T) {
 	if !b.limited("codex") || b.limited("claude-code") {
 		t.Fatal("breaker must hold only the limited backend")
 	}
-	b.trip("codex", clock.Add(time.Hour)) // an earlier time never shortens the hold
+	b.trip("codex", clock.Add(time.Hour))
 	clock = clock.Add(2 * time.Hour)
 	if !b.limited("codex") {
 		t.Fatal("released early")
@@ -36,8 +36,6 @@ func TestLimitBreakerPerBackendWithClock(t *testing.T) {
 	}
 }
 
-// supervisorStack builds the e2e lane: real orchestrator, real SQLite, one
-// owned ticket with a saved checkpoint, plus its local worktree fixture.
 func supervisorStack(t *testing.T, reason string, manual bool) (*laneStack, db.Ticket, *config.Config) {
 	t.Helper()
 	remote := "local://supervisor"
@@ -82,11 +80,9 @@ func TestSupervisorWaitsOutTransientFault(t *testing.T) {
 		fresh.AttentionWaitUntil == nil || fresh.AttentionWaitChecks != 1 {
 		t.Fatalf("not waiting: runs=%d %+v", runs, fresh)
 	}
-	// Not due yet: no dispatch, no claim.
 	if listed, err := stack.shem.GetAttention(); err != nil || len(listed) != 0 {
 		t.Fatalf("waiting ticket dispatched: %+v %v", listed, err)
 	}
-	// Due: the resume retries the saved step without spending a new attempt.
 	stack.gdb.Model(&db.Ticket{}).Where("id = ?", tk.ID).Update("attention_wait_until", time.Now().Add(-time.Minute))
 	worker.tryAttention(tk.ID, "local://supervisor", 3)
 	if runs != 1 {
@@ -97,8 +93,6 @@ func TestSupervisorWaitsOutTransientFault(t *testing.T) {
 	if resumed.Phase != "implement" || resumed.AttentionAttempts != 0 || resumed.AttentionWaitUntil != nil {
 		t.Fatalf("bad resume: %+v", resumed)
 	}
-	// The same transient fault again continues the wait instead of tripping
-	// the same-failure-twice stop.
 	if err := stack.shem.PostFailure(tk.ID, "API Error: 503 overloaded"); err != nil {
 		t.Fatal(err)
 	}
@@ -142,8 +136,6 @@ func TestSupervisorSkipsManualTickets(t *testing.T) {
 	runs := 0
 	worker := New(cfg, stack.shem, &attentionFixer{runs: &runs, t: t}, &Agent{})
 	worker.diagnoser = scriptedDiagnoser{route: "retry"}
-	// The poll surface never offers a manual ticket; a direct attempt gets
-	// the same refusal from the server guard.
 	if listed, err := stack.shem.GetAttention(); err != nil || len(listed) != 0 {
 		t.Fatalf("manual ticket offered: %+v %v", listed, err)
 	}
@@ -154,7 +146,6 @@ func TestSupervisorSkipsManualTickets(t *testing.T) {
 	}
 }
 
-// countRunner counts runs of any ticket it is handed.
 type countRunner struct{ runs *int }
 
 func (e countRunner) RunTicket(context.Context, *config.Config, *client.Client, *client.ClaimResponse) error {
@@ -162,9 +153,6 @@ func (e countRunner) RunTicket(context.Context, *config.Config, *client.Client, 
 	return nil
 }
 
-// Replay of the measured failure: the backend is limited for three hours and
-// three codex-pinned tickets are waiting. None may be claimed or spent, nothing
-// needs a human, and they run once the reset passes.
 func TestReplayLimitedBackendHoldsClaimsAndResumes(t *testing.T) {
 	reset := time.Now().Add(3 * time.Hour).Truncate(time.Minute).Add(time.Minute)
 	msg := "ERROR: You've hit your usage limit. Upgrade to Pro or try again at " + reset.Format("3:04 PM") + "."
@@ -184,7 +172,6 @@ func TestReplayLimitedBackendHoldsClaimsAndResumes(t *testing.T) {
 	clock := time.Now()
 	worker.breaker.now = func() time.Time { return clock }
 
-	// The first ticket's phase fails with the limit: it waits, and the backend is held.
 	worker.failTicket(tk.ID, fmt.Errorf("%s", msg))
 	worker.tryAttention(tk.ID, "local://supervisor", 3)
 	first := stackTicket(t, stack, tk.ID)
@@ -202,17 +189,13 @@ func TestReplayLimitedBackendHoldsClaimsAndResumes(t *testing.T) {
 			t.Fatalf("queued ticket touched: %+v", q)
 		}
 	}
-	// A restarted shem re-learns the hold from the server alone.
 	fresh := New(cfg, stack.shem, countRunner{&runs}, &Agent{})
 	fresh.syncLimit()
 	if !fresh.held() {
 		t.Fatal("restart lost the limit")
 	}
 
-	// Time passes: the wait comes due, the saved step resumes without a new
-	// diagnosis or attempt, and the queued tickets then run.
 	clock = clock.Add(4 * time.Hour)
-	// The server's clock is real: let the shem's recorded limit lapse with it.
 	stack.gdb.Model(&db.Shem{}).Where("1 = 1").Update("limited_until", time.Now().Add(-time.Minute))
 	stack.gdb.Model(&db.Ticket{}).Where("id = ?", tk.ID).Updates(map[string]any{
 		"attention_wait_until": time.Now().Add(-time.Minute), "attention_wait_deadline": time.Now().Add(time.Hour)})
@@ -235,7 +218,6 @@ func TestReplayLimitedBackendHoldsClaimsAndResumes(t *testing.T) {
 	}
 }
 
-// A ticket claimed in the instant the backend became limited goes back untouched.
 func TestClaimedTicketIsReleasedWhenBackendLimited(t *testing.T) {
 	stack, _, cfg := supervisorStack(t, "API Error: 503 overloaded", false)
 	u := db.Ticket{ID: "late", RepoRemote: "local://supervisor", Branch: "ticket/late", Description: "x", Phase: "unassigned"}
@@ -276,8 +258,6 @@ func TestSupervisorWaitResumeKeepsAttemptsAfterRepeatedLimit(t *testing.T) {
 	}
 }
 
-// A limit seen by a failing phase with no supervised wait behind it (a
-// manual_approval ticket, or a failed wait route) must still survive a restart.
 func TestLimitSeenInFailTicketSurvivesRestart(t *testing.T) {
 	reset := time.Now().Add(3 * time.Hour).Truncate(time.Minute).Add(time.Minute)
 	msg := "ERROR: You've hit your usage limit. Upgrade to Pro or try again at " + reset.Format("3:04 PM") + "."
@@ -306,9 +286,6 @@ func TestLimitSeenInFailTicketSurvivesRestart(t *testing.T) {
 	}
 }
 
-// A ticket waiting out this shem's limit is preserved on the remote and moved
-// to the pool: unfinished work is captured in one commit and pushed without
-// force, and the ticket resumes from the pushed commit. Anything unsafe stays.
 func TestMigrateWaitingCapturesPushesAndMoves(t *testing.T) {
 	reset := time.Now().Add(3 * time.Hour).Truncate(time.Minute).Add(time.Minute)
 	msg := "ERROR: You've hit your usage limit. Upgrade to Pro or try again at " + reset.Format("3:04 PM") + "."
@@ -323,7 +300,7 @@ func TestMigrateWaitingCapturesPushesAndMoves(t *testing.T) {
 		name    string
 		mutate  func(t *testing.T, e *env)
 		moved   bool
-		changed bool // the checkpoint moves to a capture commit
+		changed bool
 		check   func(t *testing.T, e *env)
 	}{
 		{"clean, remote lacks it: pushed then moved", func(*testing.T, *env) {}, true, false,
@@ -389,7 +366,7 @@ func TestMigrateWaitingCapturesPushesAndMoves(t *testing.T) {
 			git(t, e.wt, "add", "-f", ".env")
 			git(t, e.wt, "commit", "-m", "oops")
 			head := strings.TrimSpace(git(t, e.wt, "rev-parse", "HEAD"))
-			e.stack.gdb.Model(&db.Ticket{}).Where("id = ?", e.id).Update("checkpoint_sha", head) // the checkpoint moved past the secret
+			e.stack.gdb.Model(&db.Ticket{}).Where("id = ?", e.id).Update("checkpoint_sha", head)
 		}, false, false, func(t *testing.T, e *env) {
 			if heads := git(t, e.remote, "branch", "--list"); strings.TrimSpace(heads) != "" {
 				t.Errorf("something was pushed: %q", heads)
@@ -441,7 +418,7 @@ func TestMigrateWaitingCapturesPushesAndMoves(t *testing.T) {
 			dir := t.TempDir()
 			remote := filepath.Join(dir, "remote.git")
 			git(t, dir, "init", "--bare", remote)
-			git(t, cfg.Repos[0].Path, "init") // the primary repo the worktree belongs to
+			git(t, cfg.Repos[0].Path, "init")
 			stack.gdb.Model(&db.Ticket{}).Where("id = ?", tk.ID).Update("repo_remote", remote)
 			stack.gdb.Model(&db.Shem{}).Where("1 = 1").Update("backend", "codex")
 			cfg.Repos[0].NormalizedRemote = remote
@@ -483,8 +460,6 @@ func TestMigrateWaitingCapturesPushesAndMoves(t *testing.T) {
 	}
 }
 
-// remoteHasCheckpoint asks the real remote: an ancestor of the branch tip
-// passes, an unpushed commit and a missing branch do not.
 func TestRemoteHasCheckpointAgainstRealRemote(t *testing.T) {
 	dir := t.TempDir()
 	remote := filepath.Join(dir, "remote.git")
@@ -517,9 +492,6 @@ func TestRemoteHasCheckpointAgainstRealRemote(t *testing.T) {
 	}
 }
 
-// Origin waits out its limit, a same-backend target takes the moved ticket and
-// hits a limit too: the ticket does not bounce back, no attempt is spent, and
-// it resumes on the target when the clock passes the reset.
 func TestReplayBothShemsLimitedTicketDoesNotBounce(t *testing.T) {
 	for _, start := range []int{0, 2} {
 		t.Run(fmt.Sprintf("attempts %d", start), func(t *testing.T) { replayBothLimited(t, start) })
@@ -553,11 +525,9 @@ func replayBothLimited(t *testing.T, start int) {
 	if moved.Phase != "unassigned" || moved.Migrations != 1 || moved.AttentionAttempts != start {
 		t.Fatalf("origin did not hand the ticket over: %+v", moved)
 	}
-	// The target claims it, hits the same kind of limit, and holds.
 	if _, err := b.client.ClaimTicket(tk.ID); err != nil {
 		t.Fatalf("target claim: %v", err)
 	}
-	// The executor would resume the saved phase before the limit shows up.
 	stack.gdb.Model(&db.Ticket{}).Where("id = ?", tk.ID).Update("phase", "implement")
 	b.failTicket(tk.ID, fmt.Errorf("%s", msg))
 	b.tryAttention(tk.ID, remote, 3)
@@ -568,7 +538,6 @@ func replayBothLimited(t *testing.T, start int) {
 	if onTarget.AttentionAttempts != start {
 		t.Fatalf("two limits must not spend attempts: started %d, now %d", start, onTarget.AttentionAttempts)
 	}
-	// No bounce: a held target cannot move it again, and the origin is held and has nothing to claim.
 	b.migrateWaiting()
 	a.syncLimit()
 	if !a.held() {
@@ -577,7 +546,6 @@ func replayBothLimited(t *testing.T, start int) {
 	if again := stackTicket(t, stack, tk.ID); again.AssignedShem == nil || *again.AssignedShem != *onTarget.AssignedShem || again.Migrations != 1 {
 		t.Fatalf("ticket bounced: %+v", again)
 	}
-	// The clock passes both resets: the target resumes the saved step.
 	stack.gdb.Model(&db.Shem{}).Where("1 = 1").Update("limited_until", time.Now().Add(-time.Minute))
 	stack.gdb.Model(&db.Ticket{}).Where("id = ?", tk.ID).Updates(map[string]any{
 		"attention_wait_until": time.Now().Add(-time.Minute), "attention_wait_deadline": time.Now().Add(time.Hour)})

@@ -13,18 +13,6 @@ import (
 
 func intPtr(n int) *int { return &n }
 
-// TestBackfillBodyHash covers which rows the backfill touches and, just as
-// importantly, which it must leave alone.
-//
-// The rows it exists for come from a mid-branch deployment: issue_number had
-// shipped but body_hash had not, so AutoMigrate left those tickets with
-// body_hash = "". The claim predicates require approved_body_hash = body_hash,
-// so such a ticket is permanently unclaimable — and, since fix round 1c, an
-// approval on it fails loudly instead of silently, which makes it visible but
-// no more recoverable. Ingest only rewrites body_hash for an issue that
-// actually comes back from a label-filtered, cursor-bounded list query, and
-// reconcile never writes the ticket row at all, so a quiet issue never heals
-// itself.
 func TestBackfillBodyHash(t *testing.T) {
 	const desc = "the issue body a human read"
 	hash := ghsync.HashDescription(desc)
@@ -105,9 +93,6 @@ func TestBackfillBodyHash(t *testing.T) {
 			if got.BodyHash != tc.wantBodyHash {
 				t.Errorf("BodyHash = %q, want %q", got.BodyHash, tc.wantBodyHash)
 			}
-			// The backfill writes body_hash and nothing else. Writing either
-			// of these would make unreviewed text claimable, which is the one
-			// thing this tool must never be able to do.
 			if got.IntakeApproved != tc.ticket.IntakeApproved {
 				t.Errorf("IntakeApproved = %v, want %v (backfill must not touch it)",
 					got.IntakeApproved, tc.ticket.IntakeApproved)
@@ -123,8 +108,6 @@ func TestBackfillBodyHash(t *testing.T) {
 	}
 }
 
-// TestBackfillBodyHashDryRunWritesNothing verifies the rehearsal an operator
-// is told to run first reports the same work without doing any of it.
 func TestBackfillBodyHashDryRunWritesNothing(t *testing.T) {
 	gdb := openTestDB(t)
 	if err := gdb.Create(&db.Ticket{
@@ -156,8 +139,6 @@ func TestBackfillBodyHashDryRunWritesNothing(t *testing.T) {
 	}
 }
 
-// TestBackfillBodyHashIsIdempotent: a second run must find nothing to do,
-// so an operator who is unsure whether it already ran can just run it again.
 func TestBackfillBodyHashIsIdempotent(t *testing.T) {
 	gdb := openTestDB(t)
 	if err := gdb.Create(&db.Ticket{
@@ -178,8 +159,6 @@ func TestBackfillBodyHashIsIdempotent(t *testing.T) {
 	}
 }
 
-// TestBackfillBodyHashMakesTheS5TicketClaimableAgain is the property the
-// tool exists for, stated as the claim predicates state it.
 func TestBackfillBodyHashMakesTheS5TicketClaimableAgain(t *testing.T) {
 	gdb := openTestDB(t)
 	const desc = "reviewed text"
@@ -212,19 +191,6 @@ func TestBackfillBodyHashMakesTheS5TicketClaimableAgain(t *testing.T) {
 	}
 }
 
-// TestBackfillWritesExactlyWhatIngestWouldHave is the coupling that keeps the
-// tool useful rather than actively harmful.
-//
-// The backfill and ghsync both write body_hash, and the approval gate compares
-// what they wrote against a hash it recomputes from the description. If the
-// backfill ever hashed different bytes — the issue body alone, say, while
-// ingest hashes the composed title+body — it would write a value the gate
-// rejects and would strand exactly the rows it exists to rescue, while
-// reporting success.
-//
-// So: run a real ingest pass, blank the column the way a mid-upgrade
-// AutoMigrate did, run the backfill, and require the restored value to be
-// byte-identical to what ingest had written.
 func TestBackfillWritesExactlyWhatIngestWouldHave(t *testing.T) {
 	tests := []struct {
 		name  string
@@ -264,7 +230,6 @@ func TestBackfillWritesExactlyWhatIngestWouldHave(t *testing.T) {
 				t.Fatal("ingest wrote no body_hash; this test has nothing to compare against")
 			}
 
-			// What a mid-upgrade AutoMigrate leaves behind.
 			if err := gdb.Model(&db.Ticket{}).Where("id = ?", ingested.ID).
 				Update("body_hash", "").Error; err != nil {
 				t.Fatalf("blank body_hash: %v", err)
@@ -294,26 +259,6 @@ func TestBackfillWritesExactlyWhatIngestWouldHave(t *testing.T) {
 	}
 }
 
-// TestBackfillRegatesTheMigratedApprovalWithNoHash covers the other upgrade
-// shape, the one re-review finding F1 named (see BackfillBodyHash's doc
-// comment for the three windows side by side).
-//
-// A build in [f9e87e0, fef123b) had intake_approved but neither hash column,
-// so an approved ticket migrates forward as
-//
-//	intake_approved = 1, approved_body_hash = '', body_hash = ''
-//
-// Until F1 the claim predicate read that as an approval, because the empty
-// string equals itself. It no longer does — and that on its own would strand
-// the row: the predicate refuses it, and actionStart refuses it too, because
-// actionStart only starts a ticket whose intake_approved is still false. No
-// human action in the product clears intake_approved, and the poll that would
-// (applyIssue's re-gate branch) only runs if GitHub returns the issue, which
-// a stored ETag on a quiet repo can suppress indefinitely.
-//
-// So the backfill performs that same re-gate, with applyIssue's own
-// semantics: unclaimed and not closed, clear both approval columns, back to
-// pending-approval for one human re-read. It approves nothing.
 func TestBackfillRegatesTheMigratedApprovalWithNoHash(t *testing.T) {
 	const desc = "TEXT NOBODY BOUND AN APPROVAL TO"
 	shemID := uint(7)
@@ -409,12 +354,6 @@ func TestBackfillRegatesTheMigratedApprovalWithNoHash(t *testing.T) {
 	}
 }
 
-// TestBackfillRegateLeavesTheTicketApprovableAgain is the end of the recovery
-// story: after the backfill, the stranded row is not merely refused, it is
-// back in the state the dashboard's Approve control can act on — body_hash
-// stamped from its own description (so actionStart's
-// HashDescription(Description) == BodyHash check passes) and intake_approved
-// false (so actionStart's WHERE matches at all).
 func TestBackfillRegateLeavesTheTicketApprovableAgain(t *testing.T) {
 	gdb := openTestDB(t)
 	const desc = "text the F1 upgrade left unbound"
@@ -454,10 +393,6 @@ func TestBackfillRegateLeavesTheTicketApprovableAgain(t *testing.T) {
 	}
 }
 
-// TestBackfillResultString pins the line the subcommand prints, because the
-// release note quotes it verbatim as what an operator will see. A wording
-// change that leaves the docs stale should fail here rather than in a support
-// thread.
 func TestBackfillResultString(t *testing.T) {
 	tests := []struct {
 		name string

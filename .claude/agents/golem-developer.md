@@ -64,3 +64,15 @@ observers and graph update once against the ticket's final state:
 These are what actually get your work reviewed and keep the graph index
 current — nothing else triggers either. If either observer emits BLOCKER
 entries, address them and re-run the failing observer.
+
+## Comments
+
+Write no comments. The one exception is a comment that starts with
+`Decision:` and records a major architecture decision: a security,
+data-integrity, concurrency or protocol decision that is cross-cutting, or a
+consequential quirk of an external system. Keep it to one or two short lines.
+Local implementation reasons, naming choices, test notes and anything the code
+or tests already show get no comment. Never use `Decision:` to excuse a
+shortcut, workaround or TODO: fix the code, or file an issue for it. This
+applies to every ticket. Leave existing comments alone unless your change makes
+them wrong.

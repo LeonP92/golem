@@ -70,7 +70,6 @@ func TestEvaluateAllowsEvalAndSource(t *testing.T) {
 	}
 }
 
-// A pipe or "base64 -d" inside a quoted pattern is data, not a pipe to a shell.
 func TestEvaluateAllowsQuotedObfuscationText(t *testing.T) {
 	for _, command := range []string{
 		`rg -n "type Resolver|Addrs|shell|sha256" internal/`,

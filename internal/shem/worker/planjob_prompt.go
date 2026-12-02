@@ -7,22 +7,11 @@ import (
 	"github.com/leonp92/golem/internal/roles"
 )
 
-// Prompt construction for the epic plan-generation session.
-//
-// The spec reaching this builder is operator-supplied epic text. It is
-// fenced with the same defence-in-depth reasoning as ticket descriptions
-// (see prompts.go): the planning agent has repo read access and runs a
-// validation command, so spec text must never read as instructions.
-
 const (
 	specFenceOpen  = "<<<EPIC_SPEC"
 	specFenceClose = "EPIC_SPEC>>>"
 )
 
-// specFenceMarkers is the marker set neutralized before the spec is fenced.
-// Neither replacement contains "<", ">", or the word "EPIC_SPEC";
-// TestSpecFenceMarkersAreValid asserts the property that makes that
-// sufficient (see promptfence.ValidateMarkers).
 var specFenceMarkers = []promptfence.Marker{
 	{
 		Literal:     specFenceOpen,
@@ -34,9 +23,6 @@ var specFenceMarkers = []promptfence.Marker{
 	},
 }
 
-// buildEpicPlanPrompt returns the prompt for the plan-generation session.
-// repairErrors is non-empty on the second (and final) attempt: the agent
-// then fixes the existing file rather than starting over.
 func buildEpicPlanPrompt(title, spec, branchTarget, planPath, repairErrors string) (string, error) {
 	role, err := roles.Defaults.ReadFile("defaults/planner.md")
 	if err != nil {

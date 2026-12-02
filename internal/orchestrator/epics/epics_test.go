@@ -69,8 +69,6 @@ func TestCreateRejectsTrunkWithFeatureBranchTarget(t *testing.T) {
 	}
 }
 
-// An invalid plan never reaches the database: cycles, invalid IDs and
-// coverage gaps are rejected with every problem named.
 func TestAddRevisionRejectsInvalidPlan(t *testing.T) {
 	gdb, _ := db.Open(":memory:")
 	e := createEpic(t, gdb)
@@ -86,8 +84,6 @@ func TestAddRevisionRejectsInvalidPlan(t *testing.T) {
 	}
 }
 
-// The stored revision round-trips into the same plan: the DAG view and the
-// list view read one record and cannot drift.
 func TestAddRevisionRoundTripsAndSnapshots(t *testing.T) {
 	gdb, _ := db.Open(":memory:")
 	e := createEpic(t, gdb)
@@ -112,7 +108,6 @@ func TestAddRevisionRoundTripsAndSnapshots(t *testing.T) {
 	}
 }
 
-// Approving binds to the exact revision hash; a wrong hash fails.
 func TestApproveBindsToExactHash(t *testing.T) {
 	gdb, _ := db.Open(":memory:")
 	e := createEpic(t, gdb)
@@ -130,7 +125,6 @@ func TestApproveBindsToExactHash(t *testing.T) {
 	}
 }
 
-// editing approved content invalidates the approval.
 func TestEditingApprovedContentInvalidatesApproval(t *testing.T) {
 	gdb, _ := db.Open(":memory:")
 	e := createEpic(t, gdb)
@@ -153,7 +147,6 @@ func TestEditingApprovedContentInvalidatesApproval(t *testing.T) {
 	if updated.ApprovedRevision != 0 || updated.ApprovedPlanHash != "" {
 		t.Errorf("edit kept the old approval: %+v", updated)
 	}
-	// The old revision is untouched history, with its approval still on it.
 	_, old, err := LoadPlan(gdb, e.ID, 1)
 	if err != nil {
 		t.Fatalf("LoadPlan revision 1: %v", err)
@@ -165,7 +158,6 @@ func TestEditingApprovedContentInvalidatesApproval(t *testing.T) {
 
 func TestCreateAutoMergePolicy(t *testing.T) {
 	gdb, _ := db.Open(":memory:")
-	// Integrating children automatically forces the tester gate on.
 	e, err := Create(gdb, CreateParams{
 		RepoRemote: "example.com/x/y", Title: "t", SpecMarkdown: "s",
 		DeliveryTarget: TargetBaseBranch, AutoMergeChildren: true,
@@ -176,7 +168,6 @@ func TestCreateAutoMergePolicy(t *testing.T) {
 	if !e.TesterRequired || !e.AutoMergeChildren {
 		t.Fatalf("policy fields: %+v", e)
 	}
-	// Defaults stay fully off for older rows/clients.
 	d, err := Create(gdb, CreateParams{
 		RepoRemote: "example.com/x/z", Title: "t", SpecMarkdown: "s",
 	})
@@ -188,9 +179,6 @@ func TestCreateAutoMergePolicy(t *testing.T) {
 	}
 }
 
-// Phase auto-approval is inherited at materialization and snapshotted:
-// children keep the mode they were created with, whatever happens to the
-// run's policy afterwards, and a per-child override is the child's own.
 func TestAutoApprovePhasesInheritance(t *testing.T) {
 	gdb, _ := db.Open(":memory:")
 	e, err := Create(gdb, CreateParams{
@@ -215,9 +203,8 @@ func TestAutoApprovePhasesInheritance(t *testing.T) {
 			t.Fatalf("child %s did not inherit auto-approval", c.ID)
 		}
 	}
-	// A mid-run policy change never reaches existing children.
 	gdb.Model(&db.Epic{}).Where("id = ?", e.ID).Update("auto_approve_phases", false)
-	if _, err := Start(gdb, e.ID); err != nil { // idempotent restart
+	if _, err := Start(gdb, e.ID); err != nil {
 		t.Fatal(err)
 	}
 	for _, c := range children {
@@ -227,7 +214,6 @@ func TestAutoApprovePhasesInheritance(t *testing.T) {
 			t.Fatalf("child %s mode silently changed", c.ID)
 		}
 	}
-	// Default policy materializes manual-approval children, as before.
 	e2, _ := Create(gdb, CreateParams{RepoRemote: "example.com/x/z", Title: "t", SpecMarkdown: "s"})
 	rev2, _ := AddRevision(gdb, e2.ID, validPlan(), "")
 	Approve(gdb, e2.ID, rev2.Revision, rev2.PlanHash, "leon")
@@ -239,9 +225,6 @@ func TestAutoApprovePhasesInheritance(t *testing.T) {
 	}
 }
 
-// Approval binds to the current revision of a run still awaiting it: a
-// stale tab cannot approve a replaced revision, and nothing re-approves a
-// live run out from under its children.
 func TestApproveOnlyCurrentRevisionBeforeStart(t *testing.T) {
 	gdb, _ := db.Open(":memory:")
 	e := createEpic(t, gdb)
@@ -263,8 +246,6 @@ func TestApproveOnlyCurrentRevisionBeforeStart(t *testing.T) {
 	}
 }
 
-// An epic's AskDecisions and guidance are snapshotted into each child at
-// Start; a later epic edit never reaches them.
 func TestDecisionsSnapshotIntoChildren(t *testing.T) {
 	gdb, _ := db.Open(":memory:")
 	e, err := Create(gdb, CreateParams{
@@ -280,7 +261,7 @@ func TestDecisionsSnapshotIntoChildren(t *testing.T) {
 		t.Fatal(err)
 	}
 	gdb.Model(&db.Epic{}).Where("id = ?", e.ID).Updates(map[string]any{"ask_decisions": false, "decision_guidance": "changed"})
-	if _, err := Start(gdb, e.ID); err != nil { // idempotent restart
+	if _, err := Start(gdb, e.ID); err != nil {
 		t.Fatal(err)
 	}
 	var children []db.Ticket

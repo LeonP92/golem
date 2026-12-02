@@ -1,6 +1,3 @@
-// Package epics is the orchestrator side of Epic Runs: creating epics,
-// immutable plan revisions bound to approvals, materializing children as
-// ordinary tickets, integration receipts and the merge lane.
 package epics
 
 import (
@@ -27,7 +24,6 @@ const (
 	TargetBaseBranch    = "base-branch"
 )
 
-// Run states.
 const (
 	StateDraft               = "draft"
 	StateAwaitingApproval    = "awaiting-approval"
@@ -38,7 +34,6 @@ const (
 	StateCancelled           = "cancelled"
 )
 
-// States lists the run states in display order.
 var States = []string{StateDraft, StateAwaitingApproval, StateRunning, StatePaused,
 	StateAwaitingFinalReview, StateCompleted, StateCancelled}
 
@@ -66,8 +61,6 @@ type CreateParams struct {
 	CreatedByUserID        *uint
 }
 
-// Create stores a new epic in draft. Strategy and delivery target never
-// change afterwards, so invalid combinations are rejected here.
 func Create(gdb *gorm.DB, p CreateParams) (*db.Epic, error) {
 	if p.RepoRemote == "" || p.Title == "" || p.SpecMarkdown == "" {
 		return nil, fmt.Errorf("%w: repo, title and spec are required", ErrInvalid)
@@ -119,8 +112,6 @@ func Create(gdb *gorm.DB, p CreateParams) (*db.Epic, error) {
 	return e, nil
 }
 
-// TargetRef is where children merge: the integration ref, or base under
-// trunk-flags.
 func TargetRef(e *db.Epic) string {
 	if e.IntegrationRef != "" {
 		return e.IntegrationRef
@@ -128,7 +119,6 @@ func TargetRef(e *db.Epic) string {
 	return e.BaseBranch
 }
 
-// List returns epics newest first, optionally filtered.
 func List(gdb *gorm.DB, repo, state string) ([]db.Epic, error) {
 	var list []db.Epic
 	q := gdb.Order("created_at desc")
@@ -152,17 +142,12 @@ func load(gdb *gorm.DB, id string) (*db.Epic, error) {
 	return &e, nil
 }
 
-// AddRevision validates a plan and stores it as the next immutable
-// revision, clearing any previous approval. A node's empty branch_target
-// is filled with the run's target ref; any other value is rejected.
 func AddRevision(gdb *gorm.DB, epicID string, plan epic.Plan, repoSHA string) (*db.EpicPlanRevision, error) {
 	var rev db.EpicPlanRevision
 	err := gdb.Transaction(func(tx *gorm.DB) error {
-		// Lock by convention: this no-op write takes the run's row lock
-		// before the state is read, the lock Cancel's update also takes.
-		// Without it, on PostgreSQL a cancel committing between the read
-		// and the state write below is silently undone: the run goes back
-		// to awaiting-approval with its children already closed.
+		// Decision: lock by convention: this no-op write takes the run's row
+		// lock before the state is read, the lock Cancel also takes, so a
+		// concurrent cancel is not silently undone.
 		if err := tx.Model(&db.Epic{}).Where("id = ?", epicID).Update("updated_at", time.Now()).Error; err != nil {
 			return err
 		}
@@ -207,8 +192,6 @@ func AddRevision(gdb *gorm.DB, epicID string, plan epic.Plan, repoSHA string) (*
 	return &rev, nil
 }
 
-// Approve binds approval to an exact revision and its content hash, so a
-// re-save can never carry an approval onto content the human did not see.
 func Approve(gdb *gorm.DB, epicID string, revision int, planHash, actor string) error {
 	return gdb.Transaction(func(tx *gorm.DB) error {
 		e, err := load(tx, epicID)
@@ -239,7 +222,6 @@ func Approve(gdb *gorm.DB, epicID string, revision int, planHash, actor string) 
 	})
 }
 
-// LoadPlan returns the stored plan for a revision.
 func LoadPlan(gdb *gorm.DB, epicID string, revision int) (*epic.Plan, *db.EpicPlanRevision, error) {
 	var rev db.EpicPlanRevision
 	if err := gdb.Where("epic_id = ? AND revision = ?", epicID, revision).First(&rev).Error; err != nil {

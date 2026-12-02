@@ -57,7 +57,6 @@ func TestOneTicketPerIssue(t *testing.T) {
 		t.Fatal("second ticket for the same issue was allowed, want unique violation")
 	}
 
-	// Tickets with no issue link must remain freely creatable.
 	for _, id := range []string{"c", "d"} {
 		tk := db.Ticket{ID: id, RepoRemote: "https://github.com/org/repo",
 			Title: "t", Branch: "ticket/t-" + id, Description: "d", Phase: "unassigned"}

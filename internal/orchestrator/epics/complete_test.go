@@ -26,7 +26,6 @@ func TestCompleteFinal(t *testing.T) {
 		t.Fatalf("mark children ready for review: %v", err)
 	}
 
-	// The attestation needs a run that is awaiting it, and a SHA.
 	if err := CompleteFinal(gdb, e.ID, "base-sha"); !errors.Is(err, ErrWrongState) {
 		t.Fatalf("attestation while running = %v", err)
 	}
@@ -50,7 +49,6 @@ func TestCompleteFinal(t *testing.T) {
 	if fresh.State != StateCompleted || fresh.FinalSHA != "base-sha" {
 		t.Fatalf("after attestation: %+v", fresh)
 	}
-	// Repeating the same attestation is a no-op; a different one conflicts.
 	if err := CompleteFinal(gdb, e.ID, "base-sha"); err != nil {
 		t.Fatalf("repeat: %v", err)
 	}
@@ -59,8 +57,6 @@ func TestCompleteFinal(t *testing.T) {
 	}
 }
 
-// The transition to awaiting-final-review runs the emit hooks inside the
-// receipt's transaction; a run with no hooks behaves identically.
 func TestRecordIntegrationEmitHooks(t *testing.T) {
 	gdb, _ := db.Open(":memory:")
 	e := createEpic(t, gdb)
@@ -79,7 +75,6 @@ func TestRecordIntegrationEmitHooks(t *testing.T) {
 		fired = append(fired, e.ID)
 		return nil
 	}
-	// Mid-run receipts do not fire; the completing one does, once.
 	if err := RecordIntegration(gdb, e.ID, "T1", "m1", hook); err != nil {
 		t.Fatalf("receipt T1: %v", err)
 	}

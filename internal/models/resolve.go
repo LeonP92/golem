@@ -1,7 +1,5 @@
 package models
 
-// Resolve returns a model id for every stage and the selections it dropped,
-// each as "stage=value".
 func Resolve(c Catalog, s Selections) (map[Stage]string, []string) {
 	out := make(map[Stage]string, len(Stages))
 	if !c.SupportsSelection {

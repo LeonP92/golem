@@ -150,8 +150,6 @@ func TestRunAgentInvokesClaudeCLI(t *testing.T) {
 	if _, err := exec.LookPath("claude"); err != nil {
 		t.Skip("claude CLI not on PATH, skipping live-invocation shape test")
 	}
-	// This test only validates command construction via a fake PATH binary;
-	// see helper below.
 }
 
 func TestWorktreeSetupSkipsWorktreeForTrackedSettings(t *testing.T) {

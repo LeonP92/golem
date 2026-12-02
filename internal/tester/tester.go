@@ -2,8 +2,6 @@ package tester
 
 import "strings"
 
-// Contract is appended to every tester prompt, so an old or customized
-// tester.md still yields a parseable verdict.
 const Contract = `
 
 ## Required report tail
@@ -22,16 +20,14 @@ lines are parsed mechanically: a missing or unreadable verdict is not
 passing, and a head SHA that does not match the candidate is ignored.
 `
 
-// Verdict is the parsed report tail.
 type Verdict struct {
-	Verdict   string // PASS, FAIL or INCONCLUSIVE
+	Verdict   string
 	HeadSHA   string
 	BaseSHA   string
 	Scenarios string
 	Evidence  string
 }
 
-// ParseVerdict reads the verdict block; the last one wins.
 func ParseVerdict(output string) (v Verdict, found bool) {
 	for _, line := range strings.Split(output, "\n") {
 		fields := strings.Fields(line)

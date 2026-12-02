@@ -10,8 +10,6 @@ import (
 	"github.com/leonp92/golem/internal/orchestrator/db"
 )
 
-// diamond: A -> B/C -> D. B and C may run in
-// parallel only after A integrates; D waits for both.
 func diamondPlan(target string) epic.Plan {
 	return epic.Plan{
 		Requirements: []epic.Requirement{{ID: "R1", Text: "one"}, {ID: "R2", Text: "two"},
@@ -106,7 +104,6 @@ func TestStartMaterializesChildrenOnce(t *testing.T) {
 			t.Errorf("child %s: empty description", c.EpicNodeKey)
 		}
 	}
-	// Only source nodes are ready at start; the epic is running.
 	ready := readyKeys(t, gdb, e.ID)
 	if !ready["A"] || ready["B"] || ready["C"] || ready["D"] {
 		t.Fatalf("readiness at start = %v", ready)
@@ -116,7 +113,6 @@ func TestStartMaterializesChildrenOnce(t *testing.T) {
 	if fresh.State != "running" {
 		t.Fatalf("state = %q", fresh.State)
 	}
-	// Restart/repeated start never duplicates children.
 	again, err := Start(gdb, e.ID)
 	if err != nil {
 		t.Fatalf("second Start: %v", err)
@@ -142,8 +138,6 @@ func TestStartRequiresApproval(t *testing.T) {
 	}
 }
 
-// B and C become ready together only after A
-// integrates; D waits for both.
 func TestReadinessFollowsIntegrationReceipts(t *testing.T) {
 	gdb, _ := db.Open(":memory:")
 	e := approvedDiamond(t, gdb)
@@ -192,15 +186,12 @@ func TestRecordIntegrationFailsClosed(t *testing.T) {
 	if _, err := Start(gdb, e.ID); err != nil {
 		t.Fatalf("Start: %v", err)
 	}
-	// Unknown node key.
 	if err := RecordIntegration(gdb, e.ID, "ZZ", "sha"); err == nil {
 		t.Fatal("unknown node accepted")
 	}
-	// Missing SHA.
 	if err := RecordIntegration(gdb, e.ID, "A", ""); err == nil {
 		t.Fatal("empty SHA accepted")
 	}
-	// Identical repeat is one receipt; a conflicting repeat is an error.
 	if err := RecordIntegration(gdb, e.ID, "A", "sha-a"); err != nil {
 		t.Fatalf("integrate A: %v", err)
 	}
@@ -214,8 +205,6 @@ func TestRecordIntegrationFailsClosed(t *testing.T) {
 	if err := RecordIntegration(gdb, e.ID, "A", "sha-other"); !errors.Is(err, ErrIntegrationConflict) {
 		t.Fatalf("conflicting repeat = %v", err)
 	}
-	// No receipts before the run starts: nothing is materialized, so the
-	// node itself is unknown.
 	e2 := createEpic(t, gdb)
 	if _, err := AddRevision(gdb, e2.ID, diamondPlan(e2.IntegrationRef), ""); err != nil {
 		t.Fatalf("AddRevision: %v", err)
@@ -225,8 +214,6 @@ func TestRecordIntegrationFailsClosed(t *testing.T) {
 	}
 }
 
-// Legacy rows migrate forward: a pre-epic ticket reads back with no epic
-// fields and is indistinguishable from any ordinary ticket.
 func TestLegacyTicketsHaveNoEpicFields(t *testing.T) {
 	gdb, _ := db.Open(":memory:")
 	legacy := db.Ticket{ID: "legacy-1", RepoRemote: "https://github.com/org/repo",
@@ -243,9 +230,6 @@ func TestLegacyTicketsHaveNoEpicFields(t *testing.T) {
 	}
 }
 
-// The tester gate is a ticket-level flag the run composes: children of a
-// run that requires the tester are materialized with the flag set, as a
-// snapshot — like ManualApproval, a later policy edit never reaches them.
 func TestStartSnapshotsTesterFlag(t *testing.T) {
 	gdb, _ := db.Open(":memory:")
 	e, err := Create(gdb, CreateParams{
@@ -280,8 +264,6 @@ func TestStartSnapshotsTesterFlag(t *testing.T) {
 			t.Fatalf("child %s materialized without the tester flag", c.ID)
 		}
 	}
-	// The snapshot is the override: weakening the run's policy afterwards
-	// leaves the children's gate alone.
 	if err := gdb.Model(&db.Epic{}).Where("id = ?", e.ID).Update("tester_required", false).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -292,8 +274,6 @@ func TestStartSnapshotsTesterFlag(t *testing.T) {
 	}
 }
 
-// A run without auto-merge leaves its children on the default: no tester
-// stage, exactly like an ordinary ticket.
 func TestStartDefaultsChildrenToNoTester(t *testing.T) {
 	gdb, _ := db.Open(":memory:")
 	e := approvedDiamond(t, gdb)

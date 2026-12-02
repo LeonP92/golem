@@ -12,23 +12,10 @@ import (
 	"github.com/leonp92/golem/internal/agentenv"
 )
 
-// claudeJSONMu serialises read-modify-write of ~/.claude.json. The file is
-// shared by every repository, so unlike the per-repo work around it this
-// cannot be guarded by repoMutex.
+// Decision: serialises read-modify-write of ~/.claude.json, which every
+// repository shares.
 var claudeJSONMu sync.Mutex
 
-// PrepareHost pre-accepts Claude Code's workspace trust dialog for
-// repoPath, so the agent honours the repository's own .claude/settings.json
-// instead of reporting
-//
-//	Ignoring 34 permissions.allow entries from .claude/settings.json:
-//	this workspace has not been trusted.
-//
-// The container entrypoint already does this, but only for directories that
-// exist when the container starts. Golem now clones a repository the first
-// time it works a ticket for it, so the path does not exist yet at that
-// point and the entrypoint cannot see it — every on-demand clone ran with
-// its permissions ignored.
 func (c ClaudeCode) PrepareHost(repoPath string) error {
 	home, err := os.UserHomeDir()
 	if err != nil {
@@ -37,7 +24,7 @@ func (c ClaudeCode) PrepareHost(repoPath string) error {
 	homes := []string{home}
 	acct := agentenv.User()
 	if acct != nil {
-		homes = append(homes, acct.Home) // the agent reads its own config
+		homes = append(homes, acct.Home)
 	}
 	var errs []error
 	for _, h := range homes {
@@ -46,13 +33,6 @@ func (c ClaudeCode) PrepareHost(repoPath string) error {
 			errs = append(errs, err)
 			continue
 		}
-		// This process is root and has just rewritten a file the AGENT has
-		// to read. Without handing it back, an on-demand clone left
-		// ~/.claude.json owned by root and the agent could no longer load
-		// its own credentials: `claude --print` reports "Not logged in"
-		// and the phase hangs producing nothing. The entrypoint chowns for
-		// the same reason, but only once at container start, so it does
-		// not cover a repository cloned later.
 		if acct != nil && h == acct.Home {
 			if err := os.Chown(configPath, int(acct.UID), int(acct.GID)); err != nil {
 				errs = append(errs, fmt.Errorf("could not hand %s back to %s: %w", configPath, acct.Name, err))
@@ -62,13 +42,6 @@ func (c ClaudeCode) PrepareHost(repoPath string) error {
 	return errors.Join(errs...)
 }
 
-// setWorkspaceTrusted marks repoPath trusted in the Claude Code config at
-// configPath.
-//
-// An absent config is left absent rather than created. The entrypoint
-// bootstraps that file only when it does not exist, and creating a stub here
-// would make that bootstrap skip on the next start — taking the headless auth
-// setup with it. Trust is worth having; it is not worth breaking login for.
 func setWorkspaceTrusted(configPath, repoPath string) error {
 	claudeJSONMu.Lock()
 	defer claudeJSONMu.Unlock()
@@ -81,9 +54,6 @@ func setWorkspaceTrusted(configPath, repoPath string) error {
 		return fmt.Errorf("reading %s: %w", configPath, err)
 	}
 
-	// Decoded into a map so every key this code does not know about survives
-	// the round trip — the file holds auth state, and losing a field of it
-	// would be a far worse outcome than an untrusted workspace.
 	var cfg map[string]any
 	if err := json.Unmarshal(raw, &cfg); err != nil {
 		return fmt.Errorf("parsing %s: %w", configPath, err)
@@ -103,7 +73,7 @@ func setWorkspaceTrusted(configPath, repoPath string) error {
 		projects[repoPath] = entry
 	}
 	if trusted, ok := entry["hasTrustDialogAccepted"].(bool); ok && trusted {
-		return nil // already trusted; leave the file alone
+		return nil
 	}
 	entry["hasTrustDialogAccepted"] = true
 
@@ -111,11 +81,7 @@ func setWorkspaceTrusted(configPath, repoPath string) error {
 	if err != nil {
 		return fmt.Errorf("encoding %s: %w", configPath, err)
 	}
-	// Written via a temp file and renamed: Claude Code reads this file, and a
-	// partial write would leave it holding invalid JSON.
 	tmp := configPath + ".golem.tmp"
-	// 0644, not 0600: the reader may be a different user from the writer.
-	// The shem writes this as root on behalf of the agent account.
 	if err := os.WriteFile(tmp, out, 0o644); err != nil { //nolint:gosec
 		return fmt.Errorf("writing %s: %w", tmp, err)
 	}

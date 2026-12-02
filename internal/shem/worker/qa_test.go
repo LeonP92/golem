@@ -79,7 +79,6 @@ func TestQAPromptAndTesterEvidence(t *testing.T) {
 		}
 	}
 
-	// The tester sees QA evidence recorded at this head, and only this head.
 	if err := os.WriteFile(filepath.Join(ticketDir, qaEvidenceFile), []byte("## QA evidence at head="+head+"\nqa-marker\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -92,11 +91,10 @@ func TestQAPromptAndTesterEvidence(t *testing.T) {
 	}
 }
 
-// scriptedAdapter answers each agent by the role text in its prompt.
 type scriptedAdapter struct {
 	agentrunner.Adapter
 	propose, worker, qa string
-	tamper              string // a file the worker creates in its directory
+	tamper              string
 }
 
 func (scriptedAdapter) Name() string { return "scripted" }

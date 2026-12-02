@@ -13,8 +13,6 @@ import (
 	"github.com/leonp92/golem/internal/orchestrator/ghsync"
 )
 
-// seedEpicPRTicket runs a two-node epic (A -> B) and makes the seeded PR
-// ticket t1 its child A.
 func seedEpicPRTicket(t *testing.T, gdb *gorm.DB, autoMerge bool) *db.Epic {
 	t.Helper()
 	seedPRTicket(t, gdb, "ready-for-review", 0)
@@ -52,10 +50,6 @@ func seedEpicPRTicket(t *testing.T, gdb *gorm.DB, autoMerge bool) *db.Epic {
 	return e
 }
 
-// Epic children carry no pull requests in the current flow — the shem
-// that did the work merges into the run's target ref directly — so the
-// monitor leaves every child alone, even one that still has a pr_number
-// from before: no receipt, no bounce, no close.
 func TestMonitorPRs_SkipsEpicChildren(t *testing.T) {
 	gdb, _ := db.Open(":memory:")
 	e := seedEpicPRTicket(t, gdb, true)
@@ -75,8 +69,6 @@ func TestMonitorPRs_SkipsEpicChildren(t *testing.T) {
 	}
 }
 
-// A paused run's child is left alone: dispatching a fix would strand it in
-// revising, because revise claims are refused until the run resumes.
 func TestMonitorPRs_PausedEpicChildIsNotDispatched(t *testing.T) {
 	gdb, _ := db.Open(":memory:")
 	e := seedEpicPRTicket(t, gdb, false)

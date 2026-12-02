@@ -5,11 +5,6 @@ import (
 	"testing"
 )
 
-// overrideEnv is what stops the dropped process inheriting root's identity.
-// HOME matters most: it is on the allow-list, so it arrives as /root, which
-// the unprivileged agent cannot write — and Claude Code keeps its state under
-// HOME, so getting this wrong means every phase fails on a directory it
-// cannot create.
 func TestOverrideEnv(t *testing.T) {
 	in := []string{"PATH=/usr/bin", "HOME=/root", "USER=root", "LANG=C"}
 	out := overrideEnv(in, map[string]string{
@@ -26,8 +21,8 @@ func TestOverrideEnv(t *testing.T) {
 	}
 	for k, want := range map[string]string{
 		"HOME": "/home/golem-agent", "USER": "golem-agent",
-		"LOGNAME": "golem-agent",           // absent from the input: must be appended
-		"PATH":    "/usr/bin", "LANG": "C", // untouched
+		"LOGNAME": "golem-agent",
+		"PATH":    "/usr/bin", "LANG": "C",
 	} {
 		if got[k] != want {
 			t.Errorf("%s = %q, want %q", k, got[k], want)
@@ -35,12 +30,8 @@ func TestOverrideEnv(t *testing.T) {
 	}
 }
 
-// Outside a container — every test run, CLI mode, `go run` — there is no
-// account to drop to and no privilege to drop. DropPrivileges must leave the
-// command alone rather than setting a Credential that would fail with EPERM.
 func TestDropPrivileges_NoAccountIsANoOp(t *testing.T) {
 	t.Setenv(UserEnv, "")
-	// Reset the once-guard so this test sees the empty setting.
 	agentOnce = onceReset()
 	agentAcct = nil
 
@@ -57,7 +48,6 @@ func TestDropPrivileges_NoAccountIsANoOp(t *testing.T) {
 	}
 }
 
-// EnsureOwnership must not walk or chown anything when there is no account.
 func TestEnsureOwnership_NoAccountIsANoOp(t *testing.T) {
 	t.Setenv(UserEnv, "")
 	agentOnce = onceReset()

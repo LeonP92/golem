@@ -7,12 +7,6 @@ import (
 	"github.com/leonp92/golem/internal/orchestrator/ghsync"
 )
 
-// The trigger label used to be the literal "golem" in two places in the UI,
-// so changing it meant editing every repository's settings by hand. It is now
-// a default an operator sets once, and the resolution order is the contract:
-// environment first (that is where a Docker deployment sets it, and
-// orchestrator.yaml is bind-mounted read-only), then the config file, then
-// "golem".
 func TestTriggerLabelResolutionOrder(t *testing.T) {
 	tests := []struct {
 		name string
@@ -38,8 +32,6 @@ func TestTriggerLabelResolutionOrder(t *testing.T) {
 	}
 }
 
-// config duplicates the default rather than importing ghsync, to keep it free
-// of a dependency on the sync engine. This is what stops the two drifting.
 func TestDefaultTriggerLabelMatchesGhsync(t *testing.T) {
 	t.Setenv("GOLEM_GITHUB_LABEL", "")
 	if got := (config.GitHubConfig{}).TriggerLabel(); got != ghsync.DefaultTriggerLabel {
@@ -48,9 +40,6 @@ func TestDefaultTriggerLabelMatchesGhsync(t *testing.T) {
 	}
 }
 
-// A trigger label inside golem:* is self-defeating — applyPhaseLabel removes
-// every golem:* label it does not currently want, so the trigger would be
-// stripped on the first phase change. The near-misses must keep working.
 func TestValidateTriggerLabel(t *testing.T) {
 	tests := []struct {
 		label  string

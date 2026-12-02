@@ -7,11 +7,6 @@ import (
 	"gorm.io/gorm"
 )
 
-// CompleteFinal records the human final merge. The merge to base is always
-// a person's for epic-branch runs, so this is an
-// attestation, not an action: the caller states that the integration branch
-// is merged and sha is the resulting base head, and the run closes on that
-// word. Repeating the same attestation is a no-op.
 func CompleteFinal(gdb *gorm.DB, epicID, sha string) error {
 	if sha == "" {
 		return fmt.Errorf("%w: the attestation needs the final SHA on base", ErrInvalid)

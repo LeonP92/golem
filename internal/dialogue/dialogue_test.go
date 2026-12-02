@@ -12,7 +12,7 @@ type fake struct {
 	say   []string
 	err   error
 	calls int
-	saw   int // transcript length at the last call
+	saw   int
 }
 
 func (f *fake) Name() string { return f.name }

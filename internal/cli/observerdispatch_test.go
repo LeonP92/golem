@@ -43,9 +43,6 @@ func TestObserverDispatchAppendsFindingFromRealCommit(t *testing.T) {
 	}
 }
 
-// A ticket is usually several commits. Reviewing only `git show <head>` let
-// every commit but the last reach ready-for-review unseen, so --base widens
-// the review to the whole branch.
 func TestObserverDispatchWithBaseReviewsEveryCommitOnTheBranch(t *testing.T) {
 	repo, worktree, ticketID := setUpTicketForStepTest(t)
 	os.WriteFile(filepath.Join(repo, ".golem", "config.yaml"), []byte("backend: claude-code\n"), 0o644)
@@ -79,8 +76,6 @@ func TestObserverDispatchWithBaseReviewsEveryCommitOnTheBranch(t *testing.T) {
 	}
 }
 
-// A base the checkout does not have (a stacked ticket's parent branch that was
-// never fetched) must not cost the ticket its review: fall back to the commit.
 func TestObserverDispatchFallsBackToTheCommitWhenTheBaseIsUnknown(t *testing.T) {
 	repo, worktree, ticketID := setUpTicketForStepTest(t)
 	os.WriteFile(filepath.Join(repo, ".golem", "config.yaml"), []byte("backend: claude-code\n"), 0o644)
@@ -103,8 +98,6 @@ func TestObserverDispatchFallsBackToTheCommitWhenTheBaseIsUnknown(t *testing.T) 
 	}
 }
 
-// A phase that made no commits leaves nothing to review, and a model asked to
-// review nothing can still invent a finding that then sits in the log.
 func TestObserverDispatchSkipsAnEmptyDiff(t *testing.T) {
 	repo, worktree, ticketID := setUpTicketForStepTest(t)
 	os.WriteFile(filepath.Join(repo, ".golem", "config.yaml"), []byte("backend: claude-code\n"), 0o644)
@@ -127,8 +120,6 @@ func TestObserverDispatchSkipsAnEmptyDiff(t *testing.T) {
 	}
 }
 
-// fakeClaudeRecordingPrompt is fakeClaudeOnPath that also saves the prompt it
-// was sent on stdin, and returns where.
 func fakeClaudeRecordingPrompt(t *testing.T, output string) string {
 	t.Helper()
 	dir := t.TempDir()
@@ -151,14 +142,10 @@ func main() {
 	return promptPath
 }
 
-// fakeClaudeOnPath builds a small Go binary that prints output and places it
-// on PATH as "claude" (or "claude.exe" on Windows). The output argument is
-// the text the fake should print to stdout.
 func fakeClaudeOnPath(t *testing.T, output string) {
 	t.Helper()
 	dir := t.TempDir()
 
-	// Write a tiny Go main program that just prints the desired output.
 	src := `package main
 
 import "fmt"
@@ -170,7 +157,6 @@ func main() {
 	buildFakeClaude(t, dir, src)
 }
 
-// buildFakeClaude compiles src into dir as "claude" and puts dir first on PATH.
 func buildFakeClaude(t *testing.T, dir, src string) {
 	t.Helper()
 	srcPath := filepath.Join(dir, "fakeclaude.go")

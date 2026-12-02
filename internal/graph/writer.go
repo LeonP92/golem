@@ -11,10 +11,6 @@ import (
 	"unicode"
 )
 
-// WriteModule renders a single module wiki page from tree-sitter data.
-// The page format is deterministic — inputs of the same content produce
-// byte-identical output, no LLM in the loop. Sections are omitted when
-// empty. The "Part of subsystem" line links to the shared index page.
 func WriteModule(wikiDir string, g ModuleGraph) error {
 	dir := filepath.Join(wikiDir, "graph", "modules")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -49,7 +45,6 @@ func WriteModule(wikiDir string, g ModuleGraph) error {
 			b.WriteString("\n")
 		}
 	} else if len(g.ExportFns) > 0 {
-		// Fallback for languages without extended extraction.
 		b.WriteString("\n## Functions\n\n")
 		for _, fn := range g.ExportFns {
 			fmt.Fprintf(&b, "- %s\n", fn)
@@ -106,9 +101,6 @@ func AppendSymbols(wikiDir string, g ModuleGraph) error {
 	if err != nil {
 		return err
 	}
-	// Both the writes and the close are checked: this appends to a file on
-	// disk, so a dropped error here loses wiki content silently — the caller
-	// is told the append succeeded and nothing was written.
 	records := g.ExportedFuncs
 	if len(records) == 0 {
 		for _, name := range g.ExportFns {
@@ -133,9 +125,6 @@ func AppendTypes(wikiDir string, g ModuleGraph) error {
 	if err != nil {
 		return err
 	}
-	// Both the writes and the close are checked: this appends to a file on
-	// disk, so a dropped error here loses wiki content silently — the caller
-	// is told the append succeeded and nothing was written.
 	records := g.ExportedTypes
 	if len(records) == 0 {
 		for _, name := range g.ExportTypes {
@@ -152,8 +141,6 @@ func AppendTypes(wikiDir string, g ModuleGraph) error {
 	return f.Close()
 }
 
-// Keep the symbol last so existing exact-name grep patterns still work.
-// Records without a file (built before locations were indexed) render module-only.
 func symbolLine(module, name, file string, start, end int) string {
 	if file == "" {
 		return fmt.Sprintf("- `%s` — %s\n", module, name)
@@ -164,13 +151,8 @@ func symbolLine(module, name, file string, start, end int) string {
 	return fmt.Sprintf("- `%s` (`%s`) — %s\n", module, file, name)
 }
 
-// SubsystemNarratives maps a subsystem name to its cluster narrative.
-// Passed into WriteIndex so the writer itself never calls an LLM.
 type SubsystemNarratives map[string]string
 
-// headingAnchor returns the anchor GitHub-flavoured renderers assign to
-// a "## text" heading: lowercased, punctuation (including '/') dropped,
-// spaces turned into hyphens.
 func headingAnchor(text string) string {
 	var b strings.Builder
 	for _, r := range strings.ToLower(text) {
@@ -184,9 +166,6 @@ func headingAnchor(text string) string {
 	return b.String()
 }
 
-// WriteIndex writes the top-level codebase index, grouping modules by
-// subsystem. narratives may be nil; a subsystem without a narrative is
-// emitted with its module list only.
 func WriteIndex(wikiDir string, graphs []ModuleGraph, narratives SubsystemNarratives) error {
 	if err := os.MkdirAll(filepath.Join(wikiDir, "graph"), 0o755); err != nil {
 		return err
@@ -237,9 +216,6 @@ func ResetAggregates(wikiDir string) error {
 
 var slugReplacer = strings.NewReplacer("/", "_", "\\", "_", ".", "_")
 
-// Slug returns the file-name stem for a module's page and stored JSON:
-// the path flattened for readability plus a short hash of the exact path,
-// so paths that flatten alike (a/b_c, a_b/c) never share a file.
 func Slug(path string) string {
 	sum := sha256.Sum256([]byte(path))
 	return slugReplacer.Replace(path) + "-" + hex.EncodeToString(sum[:4])

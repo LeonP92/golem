@@ -59,7 +59,6 @@ func TestClaimTicket_AtomicOneWinner(t *testing.T) {
 	if err != nil {
 		t.Fatalf("db.Open: %v", err)
 	}
-	// Force single connection so all goroutines share the same in-memory DB.
 	sqlDB, _ := gdb.DB()
 	sqlDB.SetMaxOpenConns(1)
 	ticket := db.Ticket{
@@ -70,8 +69,6 @@ func TestClaimTicket_AtomicOneWinner(t *testing.T) {
 	}
 	gdb.Create(&ticket)
 
-	// A claim resolves the requesting shem's catalog, so each contender needs
-	// a row.
 	for i := 1; i <= 5; i++ {
 		gdb.Create(&db.Shem{Name: fmt.Sprintf("shem-%d", i), APIKeyHash: "x", Repos: "[]"})
 	}

@@ -1,13 +1,7 @@
-// Package slug provides slugification for turning free-text ticket titles
-// into filesystem/git-safe branch name components.
 package slug
 
 import "strings"
 
-// Slug lowercases s, collapses runs of non [a-z0-9] characters into a single
-// '-', trims leading/trailing '-', and truncates to 40 characters (trimming
-// any trailing '-' left by truncation). Returns "untitled" if the result is
-// empty.
 func Slug(s string) string {
 	var b strings.Builder
 	lastDash := false
@@ -33,8 +27,6 @@ func Slug(s string) string {
 	return out
 }
 
-// Branch computes the working branch name for a ticket from its title and ID:
-// ticket/<slug(title)>-<id[:8]>.
 func Branch(title, ticketID string) string {
 	suffix := ticketID
 	if len(suffix) > 8 {

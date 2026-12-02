@@ -13,7 +13,6 @@ var claudeCodeCatalogYAML []byte
 
 var claudeCodeCatalog = mustParseCatalog(claudeCodeCatalogYAML)
 
-// mustParseCatalog decodes an embedded catalog; a bad one is a build defect.
 func mustParseCatalog(data []byte) models.Catalog {
 	var c models.Catalog
 	dec := yaml.NewDecoder(bytes.NewReader(data))

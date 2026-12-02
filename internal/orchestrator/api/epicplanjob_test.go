@@ -43,7 +43,6 @@ func setupPlanJobTest(t *testing.T) (*api.Handlers, *http.ServeMux, *http.Cookie
 	return h, mux, makeSessionCookie(t, h, user.ID), e.ID
 }
 
-// shemRequest issues an API-key-authenticated request as the seeded shem.
 func planJobShemRequest(t *testing.T, mux *http.ServeMux, method, path string, body any) *httptest.ResponseRecorder {
 	t.Helper()
 	var reader *bytes.Reader
@@ -64,7 +63,6 @@ func planJobShemRequest(t *testing.T, mux *http.ServeMux, method, path string, b
 func TestPlanJobRoundTripOverHTTP(t *testing.T) {
 	_, mux, cookie, epicID := setupPlanJobTest(t)
 
-	// Generate requires a session and CSRF; the shem key alone cannot.
 	if rec := planJobShemRequest(t, mux, "POST", "/api/epics/"+epicID+"/plan/generate", nil); rec.Code == http.StatusAccepted {
 		t.Fatalf("shem generate must be refused: code = %d", rec.Code)
 	}
@@ -76,12 +74,10 @@ func TestPlanJobRoundTripOverHTTP(t *testing.T) {
 	if err := json.NewDecoder(rec.Body).Decode(&job); err != nil {
 		t.Fatalf("decode job: %v", err)
 	}
-	// A second request while active conflicts, not 500s.
 	if rec := epicRequest(t, mux, cookie, "POST", "/api/epics/"+epicID+"/plan/generate", nil); rec.Code != http.StatusConflict {
 		t.Fatalf("second generate: code = %d", rec.Code)
 	}
 
-	// The shem sees it available for its repo and claims it.
 	if rec := planJobShemRequest(t, mux, "GET", "/api/epics/plan-jobs/available?repo=https://github.com/org/repo", nil); rec.Code != http.StatusOK {
 		t.Fatalf("available: code = %d", rec.Code)
 	}
@@ -97,7 +93,6 @@ func TestPlanJobRoundTripOverHTTP(t *testing.T) {
 		t.Errorf("payload wrong: %+v", payload)
 	}
 
-	// Progress, then a valid draft; the page's status endpoint shows it.
 	if rec := planJobShemRequest(t, mux, "POST", "/api/epics/plan-jobs/"+job.ID+"/progress",
 		map[string]any{"log_tail": "working", "new_attempt": true}); rec.Code != http.StatusNoContent {
 		t.Fatalf("progress: code = %d body = %s", rec.Code, rec.Body)

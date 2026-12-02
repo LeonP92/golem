@@ -24,9 +24,6 @@ import (
 	ws "github.com/leonp92/golem/internal/orchestrator/ws"
 )
 
-// openTestDB opens an in-memory SQLite database with a single connection so all
-// goroutines share the same in-memory state (multiple open connections each get
-// their own empty in-memory database).
 func openTestDB(t *testing.T) *gorm.DB {
 	t.Helper()
 	gdb, err := db.Open(":memory:")
@@ -41,8 +38,6 @@ func openTestDB(t *testing.T) *gorm.DB {
 	return gdb
 }
 
-// seedTestShem creates a Shem row with a bcrypt-hashed API key and returns
-// both the row and the plain-text key.
 func seedTestShem(t *testing.T, gdb *gorm.DB, name, plainKey string) db.Shem {
 	t.Helper()
 	hash, err := bcrypt.GenerateFromPassword([]byte(plainKey), bcrypt.MinCost)
@@ -56,12 +51,9 @@ func seedTestShem(t *testing.T, gdb *gorm.DB, name, plainKey string) db.Shem {
 	return shem
 }
 
-// TestConcurrentClaim_ExactlyOneWinner fires 20 goroutines all trying to claim
-// the same unassigned ticket. Exactly one must succeed; all others must fail.
 func TestConcurrentClaim_ExactlyOneWinner(t *testing.T) {
 	gdb := openTestDB(t)
 
-	// Seed shems (one per goroutine so each has a valid ID).
 	const n = 20
 	shems := make([]db.Shem, n)
 	for i := range shems {
@@ -102,7 +94,6 @@ func TestConcurrentClaim_ExactlyOneWinner(t *testing.T) {
 		t.Errorf("expected exactly 1 winner, got %d", count)
 	}
 
-	// Confirm DB state.
 	var got db.Ticket
 	gdb.First(&got, "id = ?", ticket.ID)
 	if got.Phase != "claimed" {
@@ -113,9 +104,6 @@ func TestConcurrentClaim_ExactlyOneWinner(t *testing.T) {
 	}
 }
 
-// TestHeartbeatMonitor_RequeuesAndNewShemClaims simulates a dead Shem-A that
-// held a ticket. The heartbeat monitor should mark it offline and requeue the
-// ticket. Shem-B can then claim it.
 func TestHeartbeatMonitor_RequeuesAndNewShemClaims(t *testing.T) {
 	gdb := openTestDB(t)
 
@@ -146,11 +134,9 @@ func TestHeartbeatMonitor_RequeuesAndNewShemClaims(t *testing.T) {
 	t.Cleanup(cancel)
 
 	hub := ws.NewHub()
-	// checkInterval=50ms, timeout=60s (shem is 3min stale → already dead).
 	ws.StartHeartbeatMonitor(ctx, gdb, hub, 50*time.Millisecond, 60*time.Second)
 	time.Sleep(200 * time.Millisecond)
 
-	// Ticket should now be unassigned.
 	var got db.Ticket
 	gdb.First(&got, "id = ?", ticket.ID)
 	if got.Phase != "unassigned" {
@@ -160,7 +146,6 @@ func TestHeartbeatMonitor_RequeuesAndNewShemClaims(t *testing.T) {
 		t.Error("expected assigned_shem to be nil after requeue")
 	}
 
-	// Shem-B can now claim the recovered ticket.
 	liveShem := seedTestShem(t, gdb, "live-shem", "livekey")
 	h := api.NewHandlers(gdb, hub, sse.NewBroker())
 	claim, err := h.ClaimTicket(ticket.ID, liveShem.ID)
@@ -170,15 +155,11 @@ func TestHeartbeatMonitor_RequeuesAndNewShemClaims(t *testing.T) {
 	if claim.TicketID != ticket.ID {
 		t.Errorf("expected ticket_id=%s, got %s", ticket.ID, claim.TicketID)
 	}
-	// No checkpoint was posted by the dead shem, so CheckpointPhase must be nil.
 	if claim.CheckpointPhase != nil {
 		t.Errorf("expected nil CheckpointPhase (fresh ticket), got %v", claim.CheckpointPhase)
 	}
 }
 
-// TestLogForwarding_SSEDeliversInSequenceOrder posts three log entries via the
-// HTTP endpoint and asserts the SSE broker delivers them in sequence-number
-// order to a direct subscriber.
 func TestLogForwarding_SSEDeliversInSequenceOrder(t *testing.T) {
 	gdb := openTestDB(t)
 
@@ -199,7 +180,6 @@ func TestLogForwarding_SSEDeliversInSequenceOrder(t *testing.T) {
 	mux := http.NewServeMux()
 	h.RegisterLogRoutes(mux)
 
-	// Subscribe before posting so we don't miss any events.
 	ch, cancel := broker.Subscribe(ticket.ID)
 	defer cancel()
 
@@ -222,7 +202,6 @@ func TestLogForwarding_SSEDeliversInSequenceOrder(t *testing.T) {
 		}
 	}
 
-	// Drain the channel and verify sequence numbers are strictly ascending.
 	received := make([]sse.LogEntryEvent, 0, len(messages))
 	timeout := time.After(2 * time.Second)
 	for len(received) < len(messages) {
@@ -245,19 +224,6 @@ func TestLogForwarding_SSEDeliversInSequenceOrder(t *testing.T) {
 	}
 }
 
-// --- GitHub issue-to-ticket-to-comment end-to-end coverage -----------------
-//
-// The tests below exercise the full issue -> ticket -> phase -> GitHub write
-// loop across package boundaries that no per-package unit test crosses:
-// ghsync.Syncer creates and reconciles tickets, the real api.Handlers HTTP
-// routes (not hand-built transactions) drive the intake-approval release and
-// phase transitions, and ghsync.Syncer.Drain delivers the resulting outbox
-// rows to a fake GitHub. Package-level tests in internal/orchestrator/api
-// stop at "an outbox row was enqueued with the right payload"; package-level
-// tests in internal/orchestrator/ghsync start from a hand-built outbox row.
-// Nothing else proves the handoff between them actually works.
-//
-// githubTestEnv bundles the handlers, mux, and auth material shared by them.
 type githubTestEnv struct {
 	h      *api.Handlers
 	mux    *http.ServeMux
@@ -266,10 +232,6 @@ type githubTestEnv struct {
 	apiKey string
 }
 
-// newGitHubTestEnv wires an api.Handlers with the ticket, human-action, and
-// GitHub routes registered against gdb, plus a session cookie (for the
-// human-facing action dispatcher) and a shem API key (for the shem-facing
-// claim/phase/branch-pushed routes).
 func newGitHubTestEnv(t *testing.T, gdb *gorm.DB) *githubTestEnv {
 	t.Helper()
 	h := api.NewHandlers(gdb, ws.NewHub(), sse.NewBroker())
@@ -296,15 +258,10 @@ func newGitHubTestEnv(t *testing.T, gdb *gorm.DB) *githubTestEnv {
 	return &githubTestEnv{h: h, mux: mux, cookie: cookies[0], shem: shem, apiKey: apiKey}
 }
 
-// doAction POSTs a human ticket action (session-authenticated).
 func (e *githubTestEnv) doAction(t *testing.T, ticketID, action string) int {
 	t.Helper()
 	payload := map[string]string{"action": action}
 	if action == "start" {
-		// The approval control submits the body_hash its page was rendered
-		// from, so actionStart can refuse text the operator never saw (fix
-		// round 1c). Reading it here is the ordinary case: nothing changed
-		// between the render and the click.
 		var shown db.Ticket
 		if err := e.h.DB.First(&shown, "id = ?", ticketID).Error; err != nil {
 			t.Fatalf("read ticket %s as the page would: %v", ticketID, err)
@@ -315,15 +272,12 @@ func (e *githubTestEnv) doAction(t *testing.T, ticketID, action string) int {
 	req := httptest.NewRequest(http.MethodPost, "/api/tickets/"+ticketID+"/actions", bytes.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	req.AddCookie(e.cookie)
-	// The dashboard sends this header on every htmx request (see
-	// layout.html); auth.RequireCSRF refuses the POST without it.
 	req.Header.Set(auth.CSRFHeader, auth.CSRFTokenForSession(e.cookie.Value))
 	w := httptest.NewRecorder()
 	e.mux.ServeHTTP(w, req)
 	return w.Code
 }
 
-// doPhase PATCHes a ticket's phase (shem-authenticated).
 func (e *githubTestEnv) doPhase(t *testing.T, ticketID, phase string) int {
 	t.Helper()
 	body, _ := json.Marshal(map[string]string{"phase": phase})
@@ -336,8 +290,6 @@ func (e *githubTestEnv) doPhase(t *testing.T, ticketID, phase string) int {
 	return w.Code
 }
 
-// doClaim POSTs a ticket claim attempt through the real HTTP endpoint
-// (shem-authenticated) and returns the status code.
 func (e *githubTestEnv) doClaim(t *testing.T, ticketID string) int {
 	t.Helper()
 	req := httptest.NewRequest(http.MethodPost, "/api/tickets/"+ticketID+"/claim", nil)
@@ -348,7 +300,6 @@ func (e *githubTestEnv) doClaim(t *testing.T, ticketID string) int {
 	return w.Code
 }
 
-// doBranchPushed POSTs the branch-pushed callback (shem-authenticated).
 func (e *githubTestEnv) doBranchPushed(t *testing.T, ticketID string) int {
 	t.Helper()
 	req := httptest.NewRequest(http.MethodPost, "/api/tickets/"+ticketID+"/branch-pushed", bytes.NewReader(nil))
@@ -359,18 +310,6 @@ func (e *githubTestEnv) doBranchPushed(t *testing.T, ticketID string) int {
 	return w.Code
 }
 
-// TestGitHubIssueToTicketToComment walks the whole loop against the fake: an
-// issue appears, becomes a ticket, is released by a human past the intake
-// approval gate, is claimed, advances phase, and the label and milestone
-// comment are delivered.
-//
-// This supersedes the plan's original brief for this test, written before
-// the intake-approval gate existed: a newly ingested, GitHub-sourced ticket
-// now starts in "pending-approval" (spec Amendment 1) and is not claimable
-// until a human releases it via the "start" action — see
-// ghsync/ingest.go's createTicketFromIssue and api/human.go's actionStart.
-// This test exercises that gate rather than assuming the old "straight to
-// unassigned" behaviour.
 func TestGitHubIssueToTicketToComment(t *testing.T) {
 	gdb := openTestDB(t)
 
@@ -389,8 +328,6 @@ func TestGitHubIssueToTicketToComment(t *testing.T) {
 	s := ghsync.NewSyncer(gdb, f)
 	ctx := context.Background()
 
-	// Ingest creates the ticket, gated in pending-approval — not claimable
-	// yet, regardless of what phase gymnastics later handlers can do.
 	if err := s.IngestRepo(ctx, &repo); err != nil {
 		t.Fatalf("IngestRepo: %v", err)
 	}
@@ -407,11 +344,6 @@ func TestGitHubIssueToTicketToComment(t *testing.T) {
 
 	env := newGitHubTestEnv(t, gdb)
 
-	// The gate must actually refuse a claim before a human releases the
-	// ticket — asserted through the real claim endpoint, not by reading the
-	// phase column. Going through the gate later without ever trying to go
-	// around it here would not distinguish an enforced gate from one that
-	// merely sets a phase nobody checks.
 	if code := env.doClaim(t, ticket.ID); code != http.StatusConflict {
 		t.Fatalf("claim before start status = %d, want 409 — a pending-approval "+
 			"ticket must not be claimable", code)
@@ -425,8 +357,6 @@ func TestGitHubIssueToTicketToComment(t *testing.T) {
 			stillGated.Phase, stillGated.AssignedShem)
 	}
 
-	// A human releases the ticket through the real HTTP action dispatcher —
-	// the only writer of IntakeApproved.
 	if code := env.doAction(t, ticket.ID, "start"); code != http.StatusNoContent {
 		t.Fatalf("start action status = %d, want 204", code)
 	}
@@ -440,13 +370,10 @@ func TestGitHubIssueToTicketToComment(t *testing.T) {
 		t.Fatal("start must approve the ticket against its current body hash")
 	}
 
-	// Only now — released and approved — can a shem claim it.
 	if _, err := env.h.ClaimTicket(ticket.ID, env.shem.ID); err != nil {
 		t.Fatalf("ClaimTicket: %v", err)
 	}
 
-	// A phase advance, through the real handler, queues the label and the
-	// milestone comment.
 	if code := env.doPhase(t, ticket.ID, "implement"); code != http.StatusNoContent {
 		t.Fatalf("phase update status = %d, want 204", code)
 	}
@@ -466,7 +393,6 @@ func TestGitHubIssueToTicketToComment(t *testing.T) {
 		t.Fatalf("comments = %v, want exactly one", got)
 	}
 
-	// Draining again must not duplicate anything.
 	if err := s.Drain(ctx); err != nil {
 		t.Fatalf("second Drain: %v", err)
 	}
@@ -475,15 +401,6 @@ func TestGitHubIssueToTicketToComment(t *testing.T) {
 	}
 }
 
-// outageClient wraps github.Fake so a test can model a GitHub outage that
-// spans more than one delivery. github.Fake's own FailNext deliberately
-// fails only the single next call before clearing itself — it cannot
-// represent an outage lasting across the several GitHub calls a Drain pass
-// (or several passes) makes while GitHub is unreachable, which is exactly
-// what TestGitHubOutageDoesNotLosePhaseTransitions needs to hold steady
-// across two separate phase transitions. Embedding *github.Fake satisfies
-// github.Client for every method this test does not care about; the six
-// overrides below are the ones Drain's deliver() can reach.
 type outageClient struct {
 	*github.Fake
 	down bool
@@ -533,11 +450,6 @@ func (c *outageClient) CreatePullRequest(ctx context.Context, owner, repo, head,
 	return c.Fake.CreatePullRequest(ctx, owner, repo, head, base, title, body, draft)
 }
 
-// TestGitHubOutageDoesNotLosePhaseTransitions proves that a GitHub outage
-// loses no work: phase transitions keep committing locally, through the real
-// HTTP handler, while GitHub is unreachable; the label and milestone-comment
-// writes they queue accumulate rather than being dropped or retried away;
-// and every one of them lands on the fake exactly once once GitHub recovers.
 func TestGitHubOutageDoesNotLosePhaseTransitions(t *testing.T) {
 	gdb := openTestDB(t)
 	repo := db.GitHubRepo{RepoRemote: "https://github.com/org/repo",
@@ -561,8 +473,6 @@ func TestGitHubOutageDoesNotLosePhaseTransitions(t *testing.T) {
 	s := ghsync.NewSyncer(gdb, client)
 	ctx := context.Background()
 
-	// Two phase transitions happen while GitHub is unreachable — the
-	// ticket's lifecycle does not stall on GitHub's availability.
 	client.down = true
 	for _, phase := range []string{"plan", "implement"} {
 		if code := env.doPhase(t, ticket.ID, phase); code != http.StatusNoContent {
@@ -589,12 +499,10 @@ func TestGitHubOutageDoesNotLosePhaseTransitions(t *testing.T) {
 		Where("ticket_id = ? AND done_at IS NULL", ticket.ID).Count(&pending).Error; err != nil {
 		t.Fatalf("count pending rows: %v", err)
 	}
-	if pending != 4 { // label + milestone comment for each of "plan" and "implement"
+	if pending != 4 {
 		t.Fatalf("pending outbox rows = %d, want 4 — nothing should be lost", pending)
 	}
 
-	// Recovery: GitHub comes back, and the accumulated backlog's backoff is
-	// force-expired (simulating that enough time has passed).
 	client.down = false
 	if err := gdb.Model(&db.GitHubOutbox{}).
 		Where("ticket_id = ? AND done_at IS NULL", ticket.ID).
@@ -625,7 +533,6 @@ func TestGitHubOutageDoesNotLosePhaseTransitions(t *testing.T) {
 		t.Fatalf("done outbox rows = %d, want 4", done)
 	}
 
-	// Draining again after recovery must not duplicate anything.
 	if err := s.Drain(ctx); err != nil {
 		t.Fatalf("second Drain after recovery: %v", err)
 	}
@@ -634,14 +541,6 @@ func TestGitHubOutageDoesNotLosePhaseTransitions(t *testing.T) {
 	}
 }
 
-// TestReadyForReviewWithPushedBranchDeliversPRExactlyOnce closes the one gap
-// neither package's own tests cover for the PR path: internal/orchestrator/api's
-// TestPRQueuedWhenBothConditionsHold stops at "exactly one outbox row was
-// queued"; internal/orchestrator/ghsync's TestDrainPullRequest starts from a
-// hand-built row and never goes through the real handlers. This drives the
-// real phase-update and branch-pushed HTTP endpoints and then drains to the
-// fake, proving the queued row actually becomes one pull request — no more —
-// with its number and URL recorded back onto the ticket.
 func TestReadyForReviewWithPushedBranchDeliversPRExactlyOnce(t *testing.T) {
 	gdb := openTestDB(t)
 	repo := db.GitHubRepo{RepoRemote: "https://github.com/org/repo",
@@ -691,7 +590,6 @@ func TestReadyForReviewWithPushedBranchDeliversPRExactlyOnce(t *testing.T) {
 		t.Error("ticket.PRURL not recorded")
 	}
 
-	// Draining again must not open a second pull request.
 	if err := s.Drain(ctx); err != nil {
 		t.Fatalf("second Drain: %v", err)
 	}

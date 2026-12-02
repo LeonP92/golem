@@ -16,22 +16,12 @@ import (
 	"github.com/leonp92/golem/internal/orchestrator/ui"
 )
 
-// withSession attaches a session cookie AND the CSRF token derived from it,
-// which is what a real browser sends: ui.Handlers.render puts the token in
-// the page and the forms/htmx listener in layout.html put it on the wire.
-// Tests that exercise the absence of a token add the cookie directly.
 func withSession(req *http.Request, cookie *http.Cookie) *http.Request {
 	req.AddCookie(cookie)
 	req.Header.Set(auth.CSRFHeader, auth.CSRFTokenForSession(cookie.Value))
 	return req
 }
 
-// TestPagesPublishCSRFToken proves the token actually reaches the browser on
-// every session-authenticated page — in the meta element layout.html's htmx
-// listener reads, and, for the pages whose forms are submitted by ordinary
-// browser navigation rather than by htmx, as a hidden form field too. A
-// server that enforces a token the page never renders is an outage, not a
-// control.
 func TestPagesPublishCSRFToken(t *testing.T) {
 	gdb, err := db.Open(":memory:")
 	if err != nil {
@@ -97,9 +87,6 @@ func TestPagesPublishCSRFToken(t *testing.T) {
 	}
 }
 
-// TestGitHubSettingsSubmit_RequiresCSRFToken: /settings/github is
-// session-authenticated and state-changing, so it is reachable by the same
-// injected same-origin form as the ticket action dispatcher (finding S1).
 func TestGitHubSettingsSubmit_RequiresCSRFToken(t *testing.T) {
 	const formBody = "repo_remote=https://github.com/org/new&enabled=on&label=evil"
 
@@ -165,16 +152,6 @@ func TestGitHubSettingsSubmit_RequiresCSRFToken(t *testing.T) {
 	}
 }
 
-// TestGitHubSettingsSubmit_RejectsTriggerLabelInGolemNamespace covers finding
-// S7. applyPhaseLabel strips every golem:* label from an issue except the one
-// it is applying, so a trigger label inside that namespace is removed on the
-// first phase transition and the issue silently leaves its own opt-in filter.
-// Verified against the real Drain + applyPhaseLabel at 51d9526:
-// trigger="golem:triage" on [golem:triage bug golem:brainstorm] left
-// [bug golem:implement]. githubSettingsSubmit validated nothing.
-//
-// The default "golem" and every near-miss outside the namespace are correct
-// today and must keep working, so they are in the same table.
 func TestGitHubSettingsSubmit_RejectsTriggerLabelInGolemNamespace(t *testing.T) {
 	tests := []struct {
 		name       string
@@ -235,7 +212,6 @@ func TestGitHubSettingsSubmit_RejectsTriggerLabelInGolemNamespace(t *testing.T) 
 				if len(repos) != 0 {
 					t.Errorf("a rejected label was still persisted: %+v", repos)
 				}
-				// The operator has to be able to see why.
 				if !strings.Contains(w.Body.String(), "namespace Golem uses for phase labels") {
 					t.Error("rejection gives the operator no visible explanation")
 				}
@@ -251,15 +227,6 @@ func TestGitHubSettingsSubmit_RejectsTriggerLabelInGolemNamespace(t *testing.T) 
 	}
 }
 
-// TestLogoutIsNotReachableByGET covers re-review finding F3.
-//
-// /logout cleared the session cookie on a GET. RequireCSRF deliberately lets
-// safe methods through, which is correct — the bug was that logout was not a
-// safe method. <img src> survives the markdown sanitizer by design (img-src
-// https: is deliberate), so `![](/logout)` in an issue body, reaching any
-// .md-content sink, logged the operator out on every page load. Annoyance and
-// denial only: no ticket state changes and no privilege is gained. It is still
-// a state-changing GET reachable from untrusted text.
 func TestLogoutIsNotReachableByGET(t *testing.T) {
 	gdb, err := db.Open(":memory:")
 	if err != nil {
@@ -281,8 +248,6 @@ func TestLogoutIsNotReachableByGET(t *testing.T) {
 	mux := http.NewServeMux()
 	h.RegisterRoutes(mux)
 
-	// clearsSession reports whether the response tells the browser to drop
-	// the session cookie, which is the whole of what logout does.
 	clearsSession := func(w *httptest.ResponseRecorder) bool {
 		for _, c := range w.Result().Cookies() {
 			if c.Name == "golem_session" && c.MaxAge < 0 {
@@ -346,9 +311,6 @@ func TestLogoutIsNotReachableByGET(t *testing.T) {
 	}
 }
 
-// TestLayoutLogoutControlPostsWithAToken keeps the server-side change above
-// from breaking the only way an operator logs out. A plain <a href> can no
-// longer reach the handler, so the nav control has to be a form.
 func TestLayoutLogoutControlPostsWithAToken(t *testing.T) {
 	src, err := os.ReadFile(filepath.Join("templates", "layout.html"))
 	if err != nil {
@@ -358,11 +320,6 @@ func TestLayoutLogoutControlPostsWithAToken(t *testing.T) {
 	if strings.Contains(body, `<a href="/logout"`) {
 		t.Error("the nav still links to /logout with an anchor; a GET no longer logs out")
 	}
-	// Attribute order and case are the template author's business, so match on
-	// the tag's contents rather than one exact spelling — the claim under test
-	// is "logging out is a POST form", not "the attributes appear in this
-	// order". An earlier version pinned the spelling and broke when RBAC
-	// merged a form written the other way round.
 	logoutForm := regexp.MustCompile(`(?is)<form[^>]*action="/logout"[^>]*>`)
 	tag := logoutForm.FindString(body)
 	if tag == "" || !regexp.MustCompile(`(?i)method="post"`).MatchString(tag) {
@@ -370,7 +327,7 @@ func TestLayoutLogoutControlPostsWithAToken(t *testing.T) {
 	}
 	idx := strings.Index(body, `action="/logout"`)
 	if idx == -1 {
-		return // already reported above
+		return
 	}
 	form := body[idx:]
 	if end := strings.Index(form, "</form>"); end != -1 {

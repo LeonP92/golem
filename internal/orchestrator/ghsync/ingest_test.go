@@ -12,7 +12,6 @@ import (
 	"gorm.io/gorm"
 )
 
-// newRepo seeds an enabled GitHubRepo and returns it.
 func newRepo(t *testing.T, gdb *gorm.DB) *db.GitHubRepo {
 	t.Helper()
 	r := db.GitHubRepo{
@@ -125,8 +124,6 @@ func TestIngestIsIdempotentAcrossOverlappingPolls(t *testing.T) {
 	s := ghsync.NewSyncer(gdb, f)
 	ctx := context.Background()
 	for i := 0; i < 3; i++ {
-		// Reset the cursor each pass to force the overlap the real cursor
-		// deliberately creates.
 		repo.LastIssueSync = nil
 		if err := s.IngestRepo(ctx, repo); err != nil {
 			t.Fatalf("IngestRepo pass %d: %v", i, err)
@@ -193,10 +190,6 @@ func TestIngestAdvancesCursorWithOverlap(t *testing.T) {
 	}
 }
 
-// TestIngestRecordsGitHubErrorAndReturnsIt is not part of the task brief's
-// prescribed test list; it was added to exercise the GitHub-error path
-// (IngestRepo's early return and recordRepoError), which the brief's four
-// tests never reach and which otherwise had zero coverage.
 func TestIngestRecordsGitHubErrorAndReturnsIt(t *testing.T) {
 	gdb, err := db.Open(":memory:")
 	if err != nil {
@@ -225,22 +218,6 @@ func TestIngestRecordsGitHubErrorAndReturnsIt(t *testing.T) {
 	}
 }
 
-// TestIngestPartialFailureDoesNotAdvanceCursor covers fix-round-1 item 1: a
-// page with two issues where the older one's ticket write fails must not
-// advance the cursor at all, or the failed issue would be permanently
-// excluded from every future poll (since = max(updated_at) - overlap would
-// sit past it). The failure must also surface in repo.LastError.
-//
-// A SQLite trigger gives a deterministic, non-flaky write failure for one
-// specific issue's ticket insert — the alternative of racing two goroutines
-// against the (repo_remote, issue_number) unique index would be flaky and
-// wasn't attempted.
-//
-// The ETag half of the same guard is asserted here too (mutation survivor
-// M28): storing a fresh ETag on a partial failure makes GitHub answer 304 on
-// the next poll, so the issue that failed is never seen again — the same
-// permanently-dropped-issue defect the cursor half exists to prevent,
-// reached by a second route. Only the cursor half had a test.
 func TestIngestPartialFailureDoesNotAdvanceCursor(t *testing.T) {
 	gdb, err := db.Open(":memory:")
 	if err != nil {
@@ -304,10 +281,6 @@ END;
 	}
 }
 
-// TestIngestSkipsProcessingWhenNotModified covers fix-round-1 item 2: a 304
-// (simulated via github.Fake's ETag field) must create or modify no tickets,
-// must still update LastPolledAt and clear LastError, and — the part that
-// most needs a regression test — must NOT move the cursor.
 func TestIngestSkipsProcessingWhenNotModified(t *testing.T) {
 	gdb, err := db.Open(":memory:")
 	if err != nil {
@@ -325,8 +298,6 @@ func TestIngestSkipsProcessingWhenNotModified(t *testing.T) {
 
 	f := github.NewFake()
 	f.ETag = "match-me"
-	// An issue exists but must never be read: NotModified short-circuits
-	// before any issue is processed.
 	f.AddIssue(github.Issue{Number: 7, Title: "t", State: "open",
 		UpdatedAt: time.Now(), Labels: []string{"golem"}})
 
@@ -357,12 +328,6 @@ func TestIngestSkipsProcessingWhenNotModified(t *testing.T) {
 	}
 }
 
-// TestIngestedTicketIsNotClaimable guards the intake approval gate (spec
-// Amendment 1): an externally-sourced ticket must never land in the
-// claimable phase ("unassigned") on arrival — it must sit in
-// pending-approval until a human releases it. This asserts by counting
-// claimable rows rather than reading back a single phase string, so the
-// assertion still holds even if a future change adds more ingested rows.
 func TestIngestedTicketIsNotClaimable(t *testing.T) {
 	gdb, err := db.Open(":memory:")
 	if err != nil {

@@ -31,7 +31,6 @@ func TestSetApprovalModeOnAnUnclaimedTicket(t *testing.T) {
 func TestSetApprovalModeRequiresAnExplicitValue(t *testing.T) {
 	h, mux, cookie, ticket := setModelsFixture(t)
 	h.DB.Model(&db.Ticket{}).Where("id = ?", ticket.ID).Update("manual_approval", true)
-	// An absent value must not be read as "turn approvals off".
 	w := postModelAction(t, mux, cookie, ticket.ID, url.Values{"action": {"set-approval-mode"}})
 	if w.Code != http.StatusBadRequest {
 		t.Fatalf("status = %d, want 400", w.Code)

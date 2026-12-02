@@ -1,6 +1,7 @@
 backend: claude-code
 gate:
-  commands: []
+  commands:
+    - go run ./cmd/commentlint
 tool_policy:
   allow_network: []
   allow_worktree_only: true

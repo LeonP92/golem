@@ -15,9 +15,6 @@ import (
 	"gorm.io/gorm"
 )
 
-// seedUISessionWithPassword creates a real bcrypt-hashed user (via the
-// admin package, not the "x" dummy hash the plain seedUISession helper uses)
-// so /settings/security/password can verify the "current password" input.
 func seedUISessionWithPassword(t *testing.T, gdb *gorm.DB, mux *http.ServeMux, username, password string, role rbac.Role) (db.User, *http.Cookie) {
 	t.Helper()
 	if err := admin.UsersAddOrUpdate(gdb, username, password, string(role)); err != nil {
@@ -27,7 +24,6 @@ func seedUISessionWithPassword(t *testing.T, gdb *gorm.DB, mux *http.ServeMux, u
 	if err := gdb.Where("username = ?", username).First(&u).Error; err != nil {
 		t.Fatalf("find %s: %v", username, err)
 	}
-	// Sign in via the real /login flow so the cookie is genuine.
 	w := signIn(t, mux, username, password)
 	var session *http.Cookie
 	for _, c := range w.Result().Cookies() {
@@ -41,10 +37,6 @@ func seedUISessionWithPassword(t *testing.T, gdb *gorm.DB, mux *http.ServeMux, u
 	return u, session
 }
 
-// signIn performs the two-step login a browser performs: GET /login to be
-// issued the pre-session CSRF nonce and the token rendered into the form,
-// then POST with both. Posting straight to /login is what a cross-site
-// attacker does, and the server refuses it — see TestLoginRequiresItsOwnCSRFToken.
 func signIn(t *testing.T, mux *http.ServeMux, username, password string) *httptest.ResponseRecorder {
 	t.Helper()
 	pageW := httptest.NewRecorder()
@@ -88,7 +80,6 @@ func TestSettingsIndex_RedirectsToDefaultSection(t *testing.T) {
 
 func TestSettingsSecurity_RendersForAnyAuthenticatedUser(t *testing.T) {
 	_, mux, gdb := newUIMux(t)
-	// A developer (no user:manage permission) must still reach /settings.
 	_, cookie := seedUISessionWithPassword(t, gdb, mux, "leon", "originalpass", rbac.RoleDeveloper)
 
 	w := do(mux, "GET", "/settings/security", cookie, "")
@@ -99,7 +90,6 @@ func TestSettingsSecurity_RendersForAnyAuthenticatedUser(t *testing.T) {
 	if !strings.Contains(body, "Change password") {
 		t.Error("expected the change-password heading in the response")
 	}
-	// The sidebar shell must render around the section so future sections can be added.
 	if !strings.Contains(body, `href="/settings/security"`) {
 		t.Error("expected the Security sidebar link in the response")
 	}
@@ -125,10 +115,6 @@ func TestSettingsChangePassword_HappyPath(t *testing.T) {
 	if !strings.Contains(w.Body.String(), "Password updated.") {
 		t.Errorf("expected success banner, body: %s", w.Body.String())
 	}
-	// A subsequent login with the new password must succeed; the old password
-	// must not. Checked on the SESSION cookie specifically, not on "any cookie
-	// was set" — the login page now also issues a CSRF nonce, so the weaker
-	// check would pass for a refused sign-in.
 	if sessionCookie(signIn(t, mux, "leon", "newerpassword")) == nil {
 		t.Errorf("new password did not take effect (login failed)")
 	}
@@ -174,9 +160,6 @@ func TestLogout_RequiresPost(t *testing.T) {
 	_, mux, gdb := newUIMux(t)
 	_, cookie := seedUISessionWithPassword(t, gdb, mux, "leon", "originalpass", rbac.RoleDeveloper)
 
-	// GET must NOT invoke the logout handler — <img src="/logout"> on a hostile
-	// page would otherwise sign the user out on load. A subsequent authenticated
-	// GET must still succeed, proving the session survived the cross-site probe.
 	do(mux, "GET", "/logout", cookie, "")
 	if w := do(mux, "GET", "/settings/security", cookie, ""); w.Code != http.StatusOK {
 		t.Fatalf("after GET /logout, session was cleared (got %d on /settings/security)", w.Code)
@@ -201,7 +184,6 @@ func TestLogout_RequiresPost(t *testing.T) {
 func TestUsersPage_HidesDeleteButtonOnSelfRow(t *testing.T) {
 	_, mux, gdb := newUIMux(t)
 	me, cookie := seedUISessionWithPassword(t, gdb, mux, "root", "originalpass", rbac.RoleAdmin)
-	// Add a second admin so the "you" row isn't the only row.
 	if err := admin.UsersAddOrUpdate(gdb, "other", "otherpass1", string(rbac.RoleAdmin)); err != nil {
 		t.Fatalf("seed other: %v", err)
 	}
@@ -212,8 +194,6 @@ func TestUsersPage_HidesDeleteButtonOnSelfRow(t *testing.T) {
 	}
 	body := w.Body.String()
 
-	// The self row's delete form must be absent; the other user's must be present.
-	// URL-scoped assertions keep the test independent of daisyUI/Tailwind styling.
 	var other db.User
 	if err := gdb.Where("username = ?", "other").First(&other).Error; err != nil {
 		t.Fatalf("find other: %v", err)

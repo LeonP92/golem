@@ -91,7 +91,6 @@ func revExists(worktreePath, rev string) bool {
 	return err == nil
 }
 
-// revSHA resolves rev to a commit SHA; the ^{commit} peel rejects non-commits.
 func revSHA(dir, rev string) (string, error) {
 	cmd := exec.Command("git", "rev-parse", "--verify", "--quiet", rev+"^{commit}")
 	cmd.Dir = dir
@@ -99,19 +98,11 @@ func revSHA(dir, rev string) (string, error) {
 	return strings.TrimSpace(string(out)), err
 }
 
-// reviewDiff is the one commit when base is empty, and otherwise the whole
-// branch: three dots diffs from the merge-base, so a base that has moved on
-// since the branch was cut contributes nothing of its own.
-//
-// A base this checkout does not have falls back to the one commit, said out
-// loud: a narrower review beats none, and failing here would silently skip
-// every observer on the ticket.
 func reviewDiff(worktreePath, base, commit string, stderr io.Writer) (string, error) {
 	if base == "" {
 		return commitDiff(worktreePath, commit)
 	}
 	if !revExists(worktreePath, base) {
-		// A local:// repository has no origin; its base is the local branch.
 		if local, ok := strings.CutPrefix(base, "origin/"); ok && revExists(worktreePath, local) {
 			base = local
 		}

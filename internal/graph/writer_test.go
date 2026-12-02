@@ -16,9 +16,6 @@ func TestSlug(t *testing.T) {
 	if Slug("test/e2e/dra") == Slug("test/e2e_dra") {
 		t.Error("paths that flatten alike must not share a slug")
 	}
-	// Bound to names rather than compared inline: two identical expressions
-	// either side of != read as a typo to staticcheck (SA4000), though the
-	// intent — that two separate calls agree — is real.
 	first, second := Slug("a/b"), Slug("a/b")
 	if first != second {
 		t.Errorf("Slug must be deterministic: %q then %q", first, second)
@@ -181,7 +178,6 @@ func TestAppendIndexesSourceFiles(t *testing.T) {
 			}
 		}
 	}
-	// Old JSON/name-only records must still render, without invented file paths.
 	if err := AppendSymbols(wiki, ModuleGraph{Module: "old", ExportFns: []string{"Legacy"}}); err != nil {
 		t.Fatal(err)
 	}

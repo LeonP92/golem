@@ -12,24 +12,10 @@ import (
 )
 
 const (
-	// maxLine is the longest line, without its line ending, decoded whole.
-	maxLine = 1 << 20
-	// keepBytes is how much of each end of a longer line is kept. Both ends
-	// and the marker fit the 64 KiB a forwarded entry may carry.
+	maxLine   = 1 << 20
 	keepBytes = 31 << 10
 )
 
-// ForEach calls fn for each line of r in order: with nil, nil for an empty
-// line, otherwise with the entry or its decode error. terminated is false
-// for a last line with no newline, which a writer may still be appending to.
-//
-// A line over maxLine bytes is never held whole. It becomes an entry with
-// the fields written before its message and, as the message, the plain text
-// of the message's start and end behind a "[line truncated: N bytes]"
-// marker, so one huge line cannot fail a read. A long line that does not
-// start as a JSON object is an error, as a short malformed line is; a part
-// that cannot be decoded is kept as its raw bytes. An error from fn stops
-// the read.
 func ForEach(r io.Reader, fn func(e *Entry, err error, terminated bool) error) error {
 	br := bufio.NewReaderSize(r, 64<<10)
 	var line, tail []byte
@@ -44,7 +30,6 @@ func ForEach(r io.Reader, fn func(e *Entry, err error, terminated bool) error) e
 		case size <= maxLine+len("\r\n"):
 			line = append(line, chunk...)
 		case tail == nil:
-			// First overflow: keep the head, start the tail.
 			line = append(line, chunk...)
 			tail = append([]byte{}, line[len(line)-2*keepBytes:]...)
 			line = line[:keepBytes]
@@ -94,14 +79,8 @@ func decodeLine(line, tail []byte, size int) (*Entry, error) {
 	return truncated(line, tail, size)
 }
 
-// messageEnd matches the close of an entry's message: its quote, the
-// optional fields the writer puts after it, and the closing brace.
 var messageEnd = regexp.MustCompile(`"(?:,"(?:commit_sha|model)":"[^"\\]*")*\}$`)
 
-// truncated rebuilds an entry from the head and tail of an over-long line.
-// The fields written before the message (timestamp, role, type, target, id,
-// in_reply_to) are recovered from head. commit_sha and model come after the
-// message and are dropped; no reader of a log needs them from such an entry.
 func truncated(head, tail []byte, size int) (*Entry, error) {
 	dec := json.NewDecoder(bytes.NewReader(head))
 	if t, err := dec.Token(); err != nil || t != json.Delim('{') {
@@ -130,7 +109,7 @@ func truncated(head, tail []byte, size int) (*Entry, error) {
 	}
 	var e Entry
 	if b, err := json.Marshal(fields); err == nil {
-		_ = json.Unmarshal(b, &e) // a mistyped field stays zero
+		_ = json.Unmarshal(b, &e)
 	}
 	tailText := string(tail)
 	if loc := messageEnd.FindIndex(tail); loc != nil && !escaped(tail, loc[0]) {
@@ -140,7 +119,6 @@ func truncated(head, tail []byte, size int) (*Entry, error) {
 	return &e, nil
 }
 
-// escaped reports whether b[i] follows an odd run of backslashes.
 func escaped(b []byte, i int) bool {
 	n := 0
 	for i-n > 0 && b[i-n-1] == '\\' {
@@ -149,12 +127,6 @@ func escaped(b []byte, i int) bool {
 	return n%2 == 1
 }
 
-// unquoteFragment decodes part of a JSON string body. The cut edge (the
-// start when cutStart, else the end) may split a rune, an escape such as
-// \u00e9, or a surrogate pair: the split rune's bytes are dropped, up to six
-// bytes are dropped until it decodes, and a replacement character the split
-// left within six bytes of the edge goes with what precedes or follows it.
-// Raw bytes when it does not decode.
 func unquoteFragment(f []byte, cutStart bool) string {
 	if cutStart {
 		for i := 0; i < utf8.UTFMax-1 && len(f) > 0 && !utf8.RuneStart(f[0]); i++ {

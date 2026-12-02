@@ -52,18 +52,15 @@ func TestPlanJobClaimCompletesAndRejectsStrangers(t *testing.T) {
 	if payload.BranchTarget != "epic/"+e.ID || payload.SpecMarkdown == "" || payload.RepoRemote == "" {
 		t.Errorf("payload wrong: %+v", payload)
 	}
-	// A fresh job is no longer claimable.
 	if _, err := ClaimPlanJob(gdb, job.ID, 8, now); !errors.Is(err, ErrPlanJobNotClaimable) {
 		t.Fatalf("re-claim: err = %v, want ErrPlanJobNotClaimable", err)
 	}
-	// A stranger cannot report progress or complete.
 	if err := PostPlanJobProgress(gdb, job.ID, 8, "x", false, now); !errors.Is(err, ErrPlanJobNotOwned) {
 		t.Fatalf("stranger progress: err = %v", err)
 	}
 	if err := CompletePlanJob(gdb, job.ID, 8, "{}", ""); !errors.Is(err, ErrPlanJobNotOwned) {
 		t.Fatalf("stranger complete: err = %v", err)
 	}
-	// The owner completes with a valid draft; branch targets are filled.
 	plan := validPlan()
 	data, _ := json.Marshal(plan)
 	if err := CompletePlanJob(gdb, job.ID, 7, string(data), ""); err != nil {
@@ -95,7 +92,6 @@ func TestCompletePlanJobRejectsInvalidDraft(t *testing.T) {
 	if _, err := ClaimPlanJob(gdb, job.ID, 7, now); err != nil {
 		t.Fatalf("ClaimPlanJob: %v", err)
 	}
-	// A draft the validator rejects must fail the job, never be stored.
 	if err := CompletePlanJob(gdb, job.ID, 7, `{"requirements":[],"nodes":[],"edges":[]}`, ""); err != nil {
 		t.Fatalf("CompletePlanJob: %v", err)
 	}
@@ -113,7 +109,6 @@ func TestPlanJobStaleLeaseIsReclaimedOnce(t *testing.T) {
 	if _, err := ClaimPlanJob(gdb, job.ID, 7, t0); err != nil {
 		t.Fatalf("ClaimPlanJob: %v", err)
 	}
-	// Two sessions' worth of attempts, then the shem dies.
 	if err := PostPlanJobProgress(gdb, job.ID, 7, "s1", true, t0); err != nil {
 		t.Fatalf("progress 1: %v", err)
 	}
@@ -125,7 +120,6 @@ func TestPlanJobStaleLeaseIsReclaimedOnce(t *testing.T) {
 	if err != nil || len(jobs) != 1 {
 		t.Fatalf("stale job should be available: %v, %v", jobs, err)
 	}
-	// The reclaim fails the job: the attempt budget is gone.
 	if _, err := ClaimPlanJob(gdb, job.ID, 8, later); !errors.Is(err, ErrPlanJobNotClaimable) {
 		t.Fatalf("exhausted reclaim: err = %v", err)
 	}
@@ -136,9 +130,6 @@ func TestPlanJobStaleLeaseIsReclaimedOnce(t *testing.T) {
 }
 
 func TestHandWrittenPlanFlowUntouchedByPlanner(t *testing.T) {
-	// The manual path must work with no plan job ever created: add a
-	// revision, approve it, start the run — exactly as before planner jobs
-	// existed.
 	gdb, _ := db.Open(":memory:")
 	e := createEpic(t, gdb)
 	if _, err := AddRevision(gdb, e.ID, validPlan(), ""); err != nil {
@@ -201,9 +192,6 @@ func TestCompletePlanJobAutoStartWhenOptedIn(t *testing.T) {
 	}
 }
 
-// A failed auto-start must leave no half-done chain: Start refusing after
-// the revision and approval were written would otherwise strand the epic
-// approved but never started.
 func TestCompletePlanJobAutoStartFailureLeavesEpicUntouched(t *testing.T) {
 	gdb, _ := db.Open(":memory:")
 	e, err := Create(gdb, CreateParams{
@@ -213,7 +201,6 @@ func TestCompletePlanJobAutoStartFailureLeavesEpicUntouched(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
-	// Start materializes child tickets; refusing that insert makes the last step fail.
 	if err := gdb.Exec(`CREATE TRIGGER refuse_children BEFORE INSERT ON tickets
 		BEGIN SELECT RAISE(ABORT, 'children refused'); END`).Error; err != nil {
 		t.Fatal(err)

@@ -10,9 +10,6 @@ import (
 	"github.com/leonp92/golem/internal/github"
 )
 
-// routes serves the three endpoints ListFailedChecks reads, with a status
-// code per endpoint so a test can refuse one the way a token without that
-// permission does.
 type routes struct {
 	checkRuns, workflowRuns, statuses string
 	checkRunsCode, workflowRunsCode   int
@@ -53,10 +50,6 @@ const (
 	noStatuses      = `[]`
 )
 
-// A GitHub Actions job is BOTH a check run and a workflow run. Reading both
-// sources — which a token with Checks and Actions does — must report it
-// once, or every Actions failure is listed twice and the "N check(s)
-// failing" count is doubled.
 func TestListFailedChecks_DeduplicatesAcrossSources(t *testing.T) {
 	c := serve(t, routes{checkRuns: failingCheckRun, workflowRuns: failingWorkflow, statuses: noStatuses})
 	got, err := c.ListFailedChecks(context.Background(), "org", "repo", "sha")
@@ -71,11 +64,6 @@ func TestListFailedChecks_DeduplicatesAcrossSources(t *testing.T) {
 	}
 }
 
-// Losing check runs alone loses nothing: workflow runs report the same
-// Actions results. This is the deployed case — the fine-grained token is
-// refused Checks but allowed Actions — and it must come back as a complete
-// answer, not a partial one, or every pass reports reduced visibility that
-// does not exist.
 func TestListFailedChecks_ActionsCoversForRefusedCheckRuns(t *testing.T) {
 	c := serve(t, routes{
 		checkRuns:     `{"message":"Resource not accessible by personal access token"}`,
@@ -91,8 +79,6 @@ func TestListFailedChecks_ActionsCoversForRefusedCheckRuns(t *testing.T) {
 	}
 }
 
-// Losing BOTH views of Actions is a real blind spot and must be reported,
-// while still returning what the remaining source did see.
 func TestListFailedChecks_LosingBothActionsViewsIsPartial(t *testing.T) {
 	forbidden := `{"message":"Resource not accessible by personal access token"}`
 	c := serve(t, routes{

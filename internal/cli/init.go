@@ -13,28 +13,8 @@ import (
 	"github.com/leonp92/golem/internal/roles"
 )
 
-// supportedBackends are the adapters `golem init --backend` accepts, sourced
-// from the agentrunner registry so registering an adapter is the only step
-// needed to make it initialisable. The list used to be a second hardcoded
-// copy here, which rejected new backends even after their adapter was
-// registered.
 var supportedBackends = agentrunner.Names()
 
-// The github: block emits the two keys that are actually REQUIRED (repo and
-// label) alongside write, which is not. It used to emit write alone, which
-// was backwards: nothing reads write, while `golem issue list` straight after
-// `golem init` failed on the missing repo with no hint from the generated
-// file that the key existed at all.
-//
-// repo is empty rather than a placeholder org/repo: an empty value produces
-// the same clear, fail-fast "github.repo must be set" error as a missing one,
-// whereas a plausible-looking placeholder would be sent to GitHub and come
-// back a 404.
-//
-// github.write defaults to true here: a standalone `golem init` repo has no
-// orchestrator, so the CLI is the only possible GitHub writer. The shem
-// flips this to false for any repo it manages (see
-// internal/shem/worker/executor.go's setGitHubWrite) so the two never race.
 const defaultConfigTemplate = `backend: %s
 gate:
   commands: []
@@ -61,9 +41,6 @@ github:
 
 const golemGitignore = "index/\ntickets/\n"
 
-// Init requires an explicit --backend flag; there is no silent default
-// (spec: Distribution & Ownership). A future interactive prompt path
-// belongs to the terminal-attached CLI wrapper, not this testable core.
 func Init(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("init", flag.ContinueOnError)
 	fs.SetOutput(stderr)

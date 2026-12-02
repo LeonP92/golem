@@ -1,11 +1,5 @@
 package worker
 
-// Full-stack epic lane proof: a real orchestrator (HTTP handlers over
-// in-memory SQLite), the real shem executor stages, the real plain-git
-// forge, and the real golem CLI for local ticket scaffolding. The only
-// fake is the model adapter — the agent's model calls — because the merge
-// lane must work with no model vendor and no GitHub in the loop at all.
-
 import (
 	"bytes"
 	"context"
@@ -39,13 +33,9 @@ import (
 	"github.com/leonp92/golem/internal/shem/config"
 )
 
-// laneAdapter stubs the model calls. The tester stage's RunPhase emits a
-// real verdict against the worktree's measured head; anything else (a PR
-// description) answers with an error, which the executor swallows by
-// design — that keeps this test free of vendor behavior it does not test.
 type laneAdapter struct {
 	*agentrunner.Mock
-	verdict string // empty means PASS; tests can exercise the real fail/retest path
+	verdict string
 }
 
 func (a laneAdapter) RunPhase(_ context.Context, worktree, _ string, out io.Writer, _ string) error {
@@ -61,8 +51,6 @@ func (a laneAdapter) RunPhase(_ context.Context, worktree, _ string, out io.Writ
 	return err
 }
 
-// laneStack is the orchestrator half: real handlers, real SQLite, one
-// admin session and one registered shem.
 type laneStack struct {
 	t      *testing.T
 	gdb    *gorm.DB
@@ -124,9 +112,6 @@ func (s *laneStack) human(method, path string, body any) int {
 	return resp.StatusCode
 }
 
-// startLaneEpic drives an epic from create to running with the given plan
-// nodes and edges, returning its ID. Acceptance commands are a no-op: the
-// verdict comes from the tester stage, which the laneAdapter answers.
 func (s *laneStack) startLaneEpic(remote string, nodes []map[string]any, edges []map[string]any) string {
 	s.t.Helper()
 	if code := s.human("POST", "/api/epics", map[string]any{
@@ -163,7 +148,6 @@ func laneNode(key, title string) map[string]any {
 		"acceptance_commands": []string{"true"}, "requirement_ids": []string{"r1"}}
 }
 
-// golemBin builds the real CLI once for the whole package run.
 var golemBin struct {
 	path string
 	err  error
@@ -215,10 +199,6 @@ func laneGit(t *testing.T, dir string, args ...string) string {
 	return strings.TrimSpace(string(out))
 }
 
-// laneRepos builds the two deployment shapes. Push-enabled: a bare remote
-// and a clone the shem works in. Local-only: one working repository with
-// no remote at all. Both are seeded with a main branch. Paths stay
-// lowercase because the orchestrator normalizes remotes by lowercasing.
 func laneRepos(t *testing.T, pushEnabled bool) (remote, repoPath string) {
 	t.Helper()
 	root, err := os.MkdirTemp("", "golem-lane-")
@@ -259,9 +239,6 @@ func laneConfig(remote, repoPath string, noPush bool) *config.Config {
 	}
 }
 
-// laneChildID resolves a child's ticket ID from the run and node key:
-// child IDs are ordinary UUIDs, so tests look them up instead of
-// predicting them.
 func laneChildID(t *testing.T, gdb *gorm.DB, epicID, key string) string {
 	t.Helper()
 	var child db.Ticket
@@ -271,10 +248,6 @@ func laneChildID(t *testing.T, gdb *gorm.DB, epicID, key string) string {
 	return child.ID
 }
 
-// laneChildClaims claims one ready child of the run and scaffolds its
-// local ticket with the real CLI, the way the executor's runGolemTicketNew
-// does, then simulates the agent: one committed file and the review gate
-// passed. Returns the claim and the ticket dir.
 func (s *laneStack) laneChildClaims(t *testing.T, bin, epicID, key, repoPath, baseRef string) (*client.ClaimResponse, string) {
 	t.Helper()
 	ticketID := laneChildID(t, s.gdb, epicID, key)
@@ -304,8 +277,6 @@ func laneExecutor() *GolemExecutor {
 	}
 }
 
-// laneTargetSHA reads the run's target ref where the deployment shape put
-// it: the bare remote when pushes are on, the local repo when they are off.
 func laneTargetSHA(t *testing.T, remote, repoPath, targetRef string, pushEnabled bool) string {
 	t.Helper()
 	if pushEnabled {
@@ -337,10 +308,6 @@ func laneTicketPhase(t *testing.T, gdb *gorm.DB, ticketID string) string {
 	return tk.Phase
 }
 
-// The core proof: a three-node dependent epic runs to awaiting-final-review
-// with lane merging through plain git, plus a standalone ticket alongside —
-// in both deployment shapes. No GitHub token, client, or add-on exists in
-// this stack.
 func testEpicLaneMatrix(t *testing.T, pushEnabled bool) {
 	remote, repoPath := laneRepos(t, pushEnabled)
 	cfg := laneConfig(remote, repoPath, !pushEnabled)
@@ -358,22 +325,17 @@ func testEpicLaneMatrix(t *testing.T, pushEnabled bool) {
 		})
 	targetRef := "epic/" + epicID
 
-	// B must not be claimable before A is integrated.
 	bID := laneChildID(t, stack.gdb, epicID, "B")
 	if _, err := stack.shem.ClaimTicket(bID); err == nil {
 		t.Fatalf("claimed blocked child %s before its predecessor integrated", bID)
 	}
 
-	// A merges first; its target ref does not exist yet anywhere.
 	claimA, dirA := stack.laneChildClaims(t, bin, epicID, "A", repoPath, "main")
 	if err := ex.finishWorkPhase(ctx, cfg, stack.shem, claimA, repoPath, dirA, "Implementation", claimA.Branch); err != nil {
 		t.Fatalf("finish A: %v", err)
 	}
 	laneTargetSHA(t, remote, repoPath, targetRef, pushEnabled)
 
-	// B and C build on the moving target. A pushing shem fetches the
-	// target before pinning the next child's base — exactly what the
-	// executor's resolveBaseSHA does on a real run.
 	for _, key := range []string{"B", "C"} {
 		base := laneTargetSHA(t, remote, repoPath, targetRef, pushEnabled)
 		if pushEnabled {
@@ -389,7 +351,6 @@ func testEpicLaneMatrix(t *testing.T, pushEnabled bool) {
 		t.Fatalf("run state = %q, want awaiting-final-review", got)
 	}
 
-	// The target ref carries every child's commit, in order.
 	show := func(path string) string {
 		if pushEnabled {
 			return laneGit(t, "", "--git-dir", remote, "show", targetRef+":"+path)
@@ -402,8 +363,6 @@ func testEpicLaneMatrix(t *testing.T, pushEnabled bool) {
 		}
 	}
 
-	// The final merge is a human act: the attestation records the SHA of
-	// the integration branch merged to base, and the run completes.
 	if pushEnabled {
 		final := filepath.Join(t.TempDir(), "final")
 		laneGit(t, "", "clone", "-q", remote, final)
@@ -421,8 +380,6 @@ func testEpicLaneMatrix(t *testing.T, pushEnabled bool) {
 		}
 	}
 
-	// A standalone ticket works the same way, merges nowhere, and opens no
-	// pull request without the GitHub add-on.
 	if code := stack.human("POST", "/api/tickets", map[string]any{
 		"repo_remote": remote, "branch": "main", "title": "solo", "description": "standalone",
 	}); code != http.StatusCreated {
@@ -465,8 +422,6 @@ func TestEpicLaneE2E_PushDisabled_LocalOnly(t *testing.T) {
 	testEpicLaneMatrix(t, false)
 }
 
-// A conflicting child is bounced back to revising with the conflict as
-// feedback, and its fixed head merges on the retry.
 func TestEpicLaneE2E_ConflictBounce(t *testing.T) {
 	remote, repoPath := laneRepos(t, true)
 	cfg := laneConfig(remote, repoPath, false)
@@ -480,7 +435,6 @@ func TestEpicLaneE2E_ConflictBounce(t *testing.T) {
 		[]map[string]any{laneNode("X", "one"), laneNode("Y", "two")}, nil)
 	targetRef := "epic/" + epicID
 
-	// Both children touch the same file differently, from the same base.
 	claimX, dirX := stack.laneChildClaims(t, bin, epicID, "X", repoPath, "main")
 	wtX := filepath.Join(dirX, "worktree")
 	if err := os.WriteFile(filepath.Join(wtX, "shared.txt"), []byte("x\n"), 0o644); err != nil {
@@ -510,9 +464,8 @@ func TestEpicLaneE2E_ConflictBounce(t *testing.T) {
 		t.Fatalf("run state during bounce = %q, want running", got)
 	}
 
-	// The revision merges the target into the branch and resolves.
 	laneGit(t, wtY, "fetch", remote, "refs/heads/"+targetRef)
-	mergeCmd := exec.Command("git", "merge", "--no-edit", "FETCH_HEAD") // conflicts, resolved below
+	mergeCmd := exec.Command("git", "merge", "--no-edit", "FETCH_HEAD")
 	mergeCmd.Dir = wtY
 	_ = mergeCmd.Run()
 	if err := os.WriteFile(filepath.Join(wtY, "shared.txt"), []byte("x\ny\n"), 0o644); err != nil {
@@ -531,8 +484,6 @@ func TestEpicLaneE2E_ConflictBounce(t *testing.T) {
 	}
 }
 
-// A shem that dies between the tester verdict and the merge owes the lane;
-// the resume entry (startup sweep, epic_resumed push) runs it again.
 func TestEpicLaneE2E_RestartResume(t *testing.T) {
 	remote, repoPath := laneRepos(t, true)
 	cfg := laneConfig(remote, repoPath, false)
@@ -549,7 +500,6 @@ func TestEpicLaneE2E_RestartResume(t *testing.T) {
 	claim, dir := stack.laneChildClaims(t, bin, epicID, "A", repoPath, "main")
 	worktree := filepath.Join(dir, "worktree")
 
-	// Everything up to the lane, then the "crash": push, phase, verdict.
 	if err := pushTicketBranch(ctx, repoPath, worktree, claim.Branch, claim.RepoRemote); err != nil {
 		t.Fatalf("push: %v", err)
 	}
@@ -566,8 +516,6 @@ func TestEpicLaneE2E_RestartResume(t *testing.T) {
 	if got := laneTicketPhase(t, stack.gdb, aID); got != "ready-for-review" {
 		t.Fatalf("pre-resume phase = %q", got)
 	}
-	// Crash after the remote merge but before posting its receipt. Recovery
-	// must discover the contained head and post the missing receipt.
 	head := laneGit(t, worktree, "rev-parse", "HEAD")
 	gate, err := stack.shem.CheckIntegrationGate(epicID, "A", head)
 	if err != nil {
@@ -580,7 +528,6 @@ func TestEpicLaneE2E_RestartResume(t *testing.T) {
 	if err != nil || merged.Status != forge.Merged {
 		t.Fatalf("merge before crash: %v %v", merged, err)
 	}
-	// The resume entry point runs the lane to completion.
 	ex.IntegrateAssigned(ctx, cfg, stack.shem, claim, repoPath, claim.Branch)
 
 	var child db.Ticket
@@ -598,7 +545,6 @@ func TestEpicLaneE2E_RestartResume(t *testing.T) {
 		t.Fatalf("run state = %q, want awaiting-final-review", got)
 	}
 
-	// The receipt is idempotent: a second resume is a no-op, not an error.
 	ex.IntegrateAssigned(ctx, cfg, stack.shem, claim, repoPath, claim.Branch)
 	var again db.Ticket
 	if err := stack.gdb.First(&again, "id = ?", aID).Error; err != nil {
@@ -609,9 +555,6 @@ func TestEpicLaneE2E_RestartResume(t *testing.T) {
 	}
 }
 
-// The deployment the question came from: a real remote is configured but
-// pushes are off. Children merge into the epic branch locally and the
-// remote stays exactly as it was — no ticket branches, no target ref.
 func TestEpicLaneE2E_PushDisabled_RemoteConfigured(t *testing.T) {
 	remote, repoPath := laneRepos(t, true)
 	cfg := laneConfig(remote, repoPath, true)
@@ -643,7 +586,6 @@ func TestEpicLaneE2E_PushDisabled_RemoteConfigured(t *testing.T) {
 	if body := laneGit(t, repoPath, "show", targetRef+":B.go"); !strings.Contains(body, "// B") {
 		t.Fatalf("local target is missing B's commit: %q", body)
 	}
-	// The remote never saw any of it.
 	out := laneGit(t, "", "ls-remote", remote)
 	for _, line := range strings.Split(out, "\n") {
 		if !strings.HasSuffix(line, "refs/heads/main") && !strings.HasSuffix(line, "\tHEAD") {
@@ -658,8 +600,6 @@ func TestEpicLaneE2E_PushDisabled_RemoteConfigured(t *testing.T) {
 
 }
 
-// Repeated unfixable conflicts stop at the configured attempt cap rather
-// than dispatching an agent forever. This exercises the live result route.
 func TestEpicLaneE2E_ConflictAttemptLimit(t *testing.T) {
 	t.Setenv("GOLEM_FIX_ATTEMPTS", "1")
 	remote := "https://git.example.com/org/repo"
@@ -693,9 +633,6 @@ func TestEpicLaneE2E_ConflictAttemptLimit(t *testing.T) {
 	}
 }
 
-// Model-independent recovery crosses the real HTTP, tester and Git boundaries.
-// Every operational failure is retried by the same assigned reconciliation
-// used by the periodic poll, without restarting or manually resuming the run.
 type recoveryForge struct {
 	forge.Forge
 	fail string
@@ -780,8 +717,6 @@ func TestEpicLaneE2E_OperationalRecovery(t *testing.T) {
 	}
 }
 
-// The tester failure path must work independently of merge conflicts: fail
-// the measured head, revise the same branch, retest the new head, then merge.
 func TestEpicLaneE2E_TesterFailFixRetest(t *testing.T) {
 	remote, repo := laneRepos(t, true)
 	cfg := laneConfig(remote, repo, false)
@@ -840,8 +775,6 @@ func TestEpicLaneE2E_TesterFailFixRetest(t *testing.T) {
 	}
 }
 
-// Pausing an active run must let claimed work finish without integrating
-// the child. Resuming makes it eligible for the existing reconciliation.
 func TestEpicLaneE2E_FinishWhilePausedThenResume(t *testing.T) {
 	remote, repo := laneRepos(t, true)
 	cfg := laneConfig(remote, repo, false)
@@ -884,8 +817,6 @@ func TestEpicLaneE2E_FinishWhilePausedThenResume(t *testing.T) {
 	}
 }
 
-// no_push is a worker-wide setting. A local:// repository remains local
-// when the same worker enables publishing for its other repositories.
 func TestEpicLaneE2E_LocalRepositoryWithPublishingEnabled(t *testing.T) {
 	remote, repo := laneRepos(t, false)
 	cfg := laneConfig(remote, repo, false)

@@ -32,7 +32,6 @@ func setupHumanTest(t *testing.T) (*api.Handlers, *http.ServeMux, db.Ticket) {
 	return h, mux, ticket
 }
 
-// seedShemForHuman creates a Shem with a known API key for Shem-facing endpoint tests.
 func seedShemForHuman(t *testing.T, h *api.Handlers, name, key string) {
 	t.Helper()
 	hash, _ := bcrypt.GenerateFromPassword([]byte(key), bcrypt.MinCost)
@@ -43,12 +42,10 @@ func seedShemForHuman(t *testing.T, h *api.Handlers, name, key string) {
 func TestPendingHumanInput_ReturnsOldest(t *testing.T) {
 	h, mux, ticket := setupHumanTest(t)
 
-	// Seed a shem with an API key for auth.
 	seedShemForHuman(t, h, "shem-human-1", "humankey1")
 	assignTicketToShem(t, h, ticket.ID, "shem-human-1")
 
 	now := time.Now()
-	// Seed two unresolved inputs (oldest first).
 	old := db.HumanInput{
 		TicketID:  ticket.ID,
 		Kind:      "question_answer",
@@ -63,7 +60,6 @@ func TestPendingHumanInput_ReturnsOldest(t *testing.T) {
 		CreatedAt: now,
 	}
 	h.DB.Create(&newer)
-	// Seed one resolved input — must not appear in results.
 	resolved := db.HumanInput{
 		TicketID:   ticket.ID,
 		Kind:       "question_answer",
@@ -98,14 +94,9 @@ func TestPendingHumanInput_ReturnsOldest(t *testing.T) {
 func TestAckHumanInput(t *testing.T) {
 	h, mux, ticket := setupHumanTest(t)
 
-	// Seed a shem with an API key for auth.
 	seedShemForHuman(t, h, "shem-human-2", "humankey2")
 	assignTicketToShem(t, h, ticket.ID, "shem-human-2")
 
-	// feedback, because that is the only kind a shem key may resolve: the
-	// shem's one use of this endpoint is consumeFeedback acking what it has
-	// read. The subject of this test is that the ack succeeds at all, not
-	// which kind it carries.
 	input := db.HumanInput{
 		TicketID:  ticket.ID,
 		Kind:      "feedback",
@@ -127,7 +118,6 @@ func TestAckHumanInput(t *testing.T) {
 		t.Fatalf("expected 204, got %d: %s", w.Code, w.Body.String())
 	}
 
-	// Verify resolved.
 	var updated db.HumanInput
 	h.DB.First(&updated, input.ID)
 	if updated.ResolvedAt == nil {

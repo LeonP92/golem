@@ -6,14 +6,11 @@ import (
 	sitter "github.com/tree-sitter/go-tree-sitter"
 )
 
-// extractPython walks a parsed Python module. Docstrings (leading string
-// literal in a module/function/class body) are used as doc text.
 func extractPython(source []byte, root *sitter.Node) *StructuralData {
 	d := &StructuralData{}
 	docSeen := false
 	for i := uint(0); i < root.NamedChildCount(); i++ {
 		c := root.NamedChild(i)
-		// Module docstring: first statement after any shebang/comments.
 		if !docSeen && c.Kind() != "comment" {
 			docSeen = true
 			d.PackageDoc = pythonDocstring(source, c)
@@ -41,8 +38,6 @@ func extractPython(source []byte, root *sitter.Node) *StructuralData {
 	return d
 }
 
-// pythonDocstring returns the string value of an expression_statement that
-// contains only a string literal, or "" otherwise.
 func pythonDocstring(source []byte, stmt *sitter.Node) string {
 	if stmt == nil || stmt.Kind() != "expression_statement" || stmt.NamedChildCount() != 1 {
 		return ""
@@ -59,7 +54,6 @@ func pythonDocstring(source []byte, stmt *sitter.Node) string {
 	return strings.Trim(strings.TrimSpace(nodeText(source, child)), `"'`)
 }
 
-// pyBodyDocstring returns the docstring of a function/class body, or "".
 func pyBodyDocstring(source []byte, body *sitter.Node) string {
 	if body == nil || body.NamedChildCount() == 0 {
 		return ""
@@ -68,7 +62,6 @@ func pyBodyDocstring(source []byte, body *sitter.Node) string {
 }
 
 func extractPyImportSimple(source []byte, decl *sitter.Node, d *StructuralData) {
-	// import a, b.c
 	for i := uint(0); i < decl.NamedChildCount(); i++ {
 		child := decl.NamedChild(i)
 		if child.Kind() == "dotted_name" || child.Kind() == "aliased_import" {
@@ -121,7 +114,6 @@ func extractPyTopLevelAssign(source []byte, stmt *sitter.Node, d *StructuralData
 		return
 	}
 	nm := nodeText(source, left)
-	// Only ALL_CAPS module-level names are treated as consts.
 	if !isPrivatePython(nm) && strings.ToUpper(nm) == nm {
 		d.Consts = append(d.Consts, nm)
 	}

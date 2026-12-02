@@ -1,10 +1,3 @@
-// Package boundctx keeps an agent prompt under a model's context window.
-//
-// A ticket log, a command's output or a diff can be megabytes; one such prompt
-// was rejected as "~1241087 tokens (limit 1000000)". A Set bounds each input:
-// one that fits is passed through untouched, one that does not is written in
-// full to a file and replaced by a head and tail excerpt, the path, and a line
-// saying the agent may read the file.
 package boundctx
 
 import (
@@ -20,33 +13,20 @@ import (
 )
 
 const (
-	// DefaultPerInput bounds one log entry or output in the prompt.
-	DefaultPerInput = 24 << 10
-	// DefaultTotal bounds all log entries together. The diff is bounded
-	// separately by its own limit.
-	DefaultTotal = 128 << 10
-	// DefaultDiffLimit bounds a diff in the prompt unless the caller says more.
+	DefaultPerInput  = 24 << 10
+	DefaultTotal     = 128 << 10
 	DefaultDiffLimit = 100 << 10
-	// MaxRolePrompt is the ceiling on the instruction part of a prompt.
-	MaxRolePrompt = 64 << 10
+	MaxRolePrompt    = 64 << 10
 
-	// minExcerpt is the least worth showing; below it an input is a pointer.
 	minExcerpt = 1 << 10
 	topFiles   = 15
-	// pruneAfter is how long spilled files stay.
 	pruneAfter = 7 * 24 * time.Hour
 )
 
-// Set bounds the inputs of one prompt. The zero value uses the defaults and
-// writes no files, so an overflow leaves only the excerpt.
 type Set struct {
-	// Dir is where full inputs go. Files are named by content, so building the
-	// same prompt again reuses them. Empty means do not write files.
-	Dir      string
-	PerInput int
-	Total    int
-	// Unreadable means the agent has no tools: files are saved for the operator
-	// and the prompt does not point the agent at them.
+	Dir        string
+	PerInput   int
+	Total      int
 	Unreadable bool
 
 	used   int
@@ -67,12 +47,8 @@ func (s *Set) total() int {
 	return DefaultTotal
 }
 
-// Item is one named input of a sequence.
 type Item struct{ Name, Text string }
 
-// Bound returns text when it fits the per-input limit and the remaining
-// total. Otherwise it saves text under name and returns an excerpt with a
-// pointer, or only the pointer when little room is left.
 func (s *Set) Bound(name, text string) string {
 	room := s.total() - s.used
 	if len(text) <= s.perInput() && len(text) <= room {
@@ -90,14 +66,9 @@ func (s *Set) Bound(name, text string) string {
 	return out
 }
 
-// BoundSeq bounds items, oldest first, spending the budget on the newest. When
-// the budget runs out the older items are replaced by a single note at the
-// front, with their full text in one file; the result then has one more
-// element than the kept items. The total stays within the Set's Total plus
-// that one note.
 func (s *Set) BoundSeq(items []Item) []string {
 	out := make([]string, len(items))
-	cut := 0 // items[:cut] are omitted
+	cut := 0
 	for i := len(items) - 1; i >= 0; i-- {
 		room := s.total() - s.used
 		it := items[i]
@@ -126,9 +97,6 @@ func (s *Set) BoundSeq(items []Item) []string {
 	return append([]string{note}, out[cut:]...)
 }
 
-// BoundDiff returns diff when it is at most limit bytes. A larger diff becomes
-// a per-file summary, an excerpt, a statement of what was not seen, and the
-// path of the full diff.
 func (s *Set) BoundDiff(name, diff string, limit int) string {
 	if limit <= 0 {
 		limit = DefaultDiffLimit
@@ -149,7 +117,6 @@ func (s *Set) BoundDiff(name, diff string, limit int) string {
 		excerpt + "\n"
 }
 
-// pointer replaces text entirely.
 func (s *Set) pointer(name, text string) string {
 	path, err := s.write(name, text)
 	if err == nil && s.Unreadable {
@@ -161,7 +128,6 @@ func (s *Set) pointer(name, text string) string {
 	return fmt.Sprintf("[%s: %d bytes omitted; the full text is in %s, which you may read with your file or shell tools]", name, len(text), path)
 }
 
-// saved is the line after an excerpt; empty when there is nowhere to write.
 func (s *Set) saved(name, text string) string {
 	path, err := s.write(name, text)
 	switch {
@@ -175,9 +141,6 @@ func (s *Set) saved(name, text string) string {
 	return ""
 }
 
-// write saves text under a name derived from its content and returns the path.
-// Writing the same text again changes nothing, so repeated prompts for one
-// ticket do not grow the directory.
 func (s *Set) write(name, text string) (string, error) {
 	if s.Dir == "" {
 		return "", fmt.Errorf("no directory")
@@ -199,7 +162,6 @@ func (s *Set) write(name, text string) (string, error) {
 	return path, os.WriteFile(path, []byte(text), 0o644)
 }
 
-// prune removes spilled files nobody has asked for in a week.
 func prune(dir string) {
 	entries, _ := os.ReadDir(dir)
 	for _, e := range entries {
@@ -222,10 +184,6 @@ func safeName(name string) string {
 	return string(b)
 }
 
-// Excerpt returns text unchanged when it fits max bytes, and otherwise its
-// first and last halves around a marker saying how much was left out. Cuts
-// move to the nearest rune start, so a multi-byte character is dropped whole
-// rather than split; bytes that were never valid UTF-8 are left alone.
 func Excerpt(text string, max int) string {
 	if len(text) <= max {
 		return text
@@ -275,7 +233,6 @@ func diffStats(diff string) []*fileStat {
 	return files
 }
 
-// diffFiles names the files whose header appears in a piece of diff.
 func diffFiles(excerpt string) []string {
 	var names []string
 	for _, f := range diffStats(excerpt) {
@@ -287,8 +244,6 @@ func diffFiles(excerpt string) []string {
 	return names
 }
 
-// DiffSummary lists the files, line counts and largest files of a unified
-// diff, marking generated and fixture files.
 func DiffSummary(diff string) string {
 	files := diffStats(diff)
 	var add, del int
@@ -322,7 +277,6 @@ func generatedPath(p string) bool {
 	return false
 }
 
-// safeByte reports whether c may appear in a spill file name as is.
 func safeByte(c byte) bool {
 	return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '-' || c == '_' || c == '.'
 }

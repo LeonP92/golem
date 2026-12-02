@@ -13,10 +13,6 @@ import (
 	"github.com/leonp92/golem/internal/orchestrator/ui"
 )
 
-// The activity log is the only live part of the ticket page; it streams over
-// a WebSocket. The rest of the page must NOT be polled: #ticket-live holds the
-// Request Changes form, and a timed swap of it replaced the textarea every few
-// seconds, discarding whatever the operator was in the middle of typing.
 func TestTicketPageStreamsOnlyTheLog(t *testing.T) {
 	gdb, err := db.Open(":memory:")
 	if err != nil {
@@ -71,12 +67,6 @@ func TestTicketPageStreamsOnlyTheLog(t *testing.T) {
 		t.Error("#log-feed carries no data-log-ws endpoint; the activity log would only update on a poll")
 	}
 
-	// The feed must NOT go back to SSE. It held one HTTP connection open per
-	// ticket tab, and browsers allow six per origin on HTTP/1.1, so six open
-	// tabs consumed the entire pool and every subsequent request — including
-	// an ordinary page navigation — queued behind them and never completed.
-	// The whole UI stopped loading while the server stayed perfectly healthy,
-	// which is why this is pinned rather than left to review.
 	if strings.Contains(feed[1], "sse-connect=") || strings.Contains(body, "htmx-ext-sse") {
 		t.Error("the activity log is back on SSE: six open ticket tabs will exhaust " +
 			"the browser's six-connection-per-origin limit and wedge the entire UI")

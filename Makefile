@@ -2,6 +2,7 @@
 check:
 	test -z "$$(gofmt -l .)" || (gofmt -l . && exit 1)
 	go vet ./...
+	go run ./cmd/commentlint
 	@# v2 is required: v1.64.8's bundled type-checker predates Go 1.27's export
 	@# data and reports phantom "undefined method" errors rather than real
 	@# findings, which is why lint had never actually run here. The install is

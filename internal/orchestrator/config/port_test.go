@@ -6,9 +6,6 @@ import (
 	"github.com/leonp92/golem/internal/orchestrator/config"
 )
 
-// ListenPort resolves the same way TriggerLabel does, and for the same
-// reason: orchestrator.yaml is bind-mounted read-only in the Docker stack,
-// so .env is the only file an operator can actually edit to move the port.
 func TestListenPort(t *testing.T) {
 	cases := []struct {
 		name string
@@ -23,9 +20,6 @@ func TestListenPort(t *testing.T) {
 		{"blank env falls through to yaml", "", 9000, 9000},
 		{"whitespace env is blank", "   ", 9000, 9000},
 
-		// A port that cannot be listened on must not be silently accepted.
-		// ":0" binds a RANDOM free port, which starts cleanly and then is
-		// not where anybody is looking — the worst of both outcomes.
 		{"non-numeric env falls back", "not-a-port", 9000, 9000},
 		{"zero env falls back", "0", 9000, 9000},
 		{"negative env falls back", "-1", 9000, 9000},

@@ -10,15 +10,6 @@ import (
 	"github.com/leonp92/golem/internal/graph"
 )
 
-// Discover returned git's error bare, so a directory with no repository in it
-// produced only
-//
-//	discovering modules: exit status 128
-//
-// 128 is git's code for "not a git repository", and the message saying so was
-// already captured on the *exec.ExitError by cmd.Output() — it was simply
-// never read. The same opaque line appeared in the shem's logs as a repo
-// pre-flight warning, where it gave no hint that the repository was missing.
 func TestDiscoverNamesAMissingRepository(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("git not available")

@@ -21,8 +21,6 @@ func envMap(t *testing.T, env []string) map[string]string {
 	return m
 }
 
-// A tester run holds nothing Golem-owned and none of the credentials or
-// egress settings the agent allow-list passes through for the agent itself.
 func TestEnvStripsSecretsAndEgress(t *testing.T) {
 	t.Setenv("GOLEM_GITHUB_TOKEN", "secret")
 	t.Setenv("ANTHROPIC_API_KEY", "secret")
@@ -45,8 +43,6 @@ func TestEnvStripsSecretsAndEgress(t *testing.T) {
 	}
 }
 
-// The sandbox keeps what a build needs: stripping the environment down to
-// nothing would make every scenario fail for the wrong reason.
 func TestEnvKeepsToolchain(t *testing.T) {
 	t.Setenv("PATH", os.Getenv("PATH"))
 	m := envMap(t, Env())
@@ -66,12 +62,9 @@ func TestCommandUsesSandboxEnv(t *testing.T) {
 	}
 }
 
-// Where unshare exists, a scenario command must actually be wrapped in a
-// network namespace, and networkIsolated must say so — a scenario run
-// without isolation has to be readable as such, never mistaken for one.
 func TestCommandReportsNetworkIsolation(t *testing.T) {
 	_, isolated := Command(context.Background(), t.TempDir(), "true")
-	_, lookErr := os.Stat("/proc/self/ns/net") // Linux: unshare should exist
+	_, lookErr := os.Stat("/proc/self/ns/net")
 	if lookErr == nil && !isolated {
 		t.Log("unshare not available on this host; env-only isolation (acceptable, recorded)")
 	}
@@ -84,8 +77,6 @@ func TestCommandReportsNetworkIsolation(t *testing.T) {
 	}
 }
 
-// A scenario that leaves a server running in the background must not hang
-// the run on the output pipe it still holds, and still counts as passed.
 func TestRunDoesNotWaitOnABackgroundChild(t *testing.T) {
 	cmd, _ := Command(context.Background(), t.TempDir(), "sh", "-c", "sleep 60 & echo booted")
 	start := time.Now()

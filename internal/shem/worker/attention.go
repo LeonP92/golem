@@ -24,22 +24,19 @@ import (
 	"github.com/leonp92/golem/internal/ticket"
 )
 
-// Diagnoser returns a second opinion. Routing and dispatch remain worker-owned;
-// a diagnosis cannot override the host policy or the server state guards.
+// Decision: routing and dispatch stay worker-owned; a diagnosis cannot
+// override host policy or the server's state guards.
 type Diagnoser interface {
 	Diagnose(context.Context, *client.ClaimResponse, string, string) (Diagnosis, error)
 }
 
-// Diagnosis is the sole structured output the routing policy accepts.
 type Diagnosis struct {
-	Route    string `json:"route"`
-	Reason   string `json:"reason"`
-	Feedback string `json:"feedback"`
-	// Decision is set only on route "decide".
+	Route    string    `json:"route"`
+	Reason   string    `json:"reason"`
+	Feedback string    `json:"feedback"`
 	Decision *Decision `json:"decision,omitempty"`
 }
 
-// Decision is what the diagnoser decided instead of asking a human.
 type Decision struct {
 	Question string `json:"question"`
 	Choice   string `json:"choice"`
@@ -47,7 +44,6 @@ type Decision struct {
 	Basis    string `json:"basis"`
 }
 
-// ModelDiagnoser uses the configured backend's one-shot role runner.
 var _ Diagnoser = ModelDiagnoser{}
 
 type ModelDiagnoser struct {
@@ -60,13 +56,11 @@ func (d ModelDiagnoser) Diagnose(ctx context.Context, claim *client.ClaimRespons
 	if err != nil {
 		return Diagnosis{}, fmt.Errorf("reading failure evidence: %w", err)
 	}
-	// Keep the last 80 entries, including the gate and reviewer evidence.
 	if len(entries) > 80 {
 		entries = entries[len(entries)-80:]
 	}
 	entries = append(entries, blog.NewEntry("shem", blog.TypeBlocker, reason))
 	statePath := filepath.Join(ticketDir, "worktree")
-	// Include committed work too when the pinned base is available.
 	diffArgs := []string{"diff", "HEAD"}
 	if state, err := loadDiagnosisBase(ticketDir); err == nil && state != "" {
 		diffArgs = []string{"diff", state, "--"}
@@ -83,8 +77,6 @@ func (d ModelDiagnoser) Diagnose(ctx context.Context, claim *client.ClaimRespons
 		}
 	}
 	entries = append(entries, blog.NewEntry("ticket", blog.TypeStatus, claim.Description))
-	// One more session when the output is not a valid diagnosis: an empty or
-	// malformed answer is usually a one-off, and parking costs a human.
 	var parseErr error
 	for range 2 {
 		result, err := d.Runner.RunAgent(ctx, "diagnoser", agentrunner.Context{RolePrompt: diagnoseContract + decideContract(claim), LogSlice: entries, Diff: string(diff), SpillDir: filepath.Join(ticketDir, "context")}, d.Model)
@@ -108,8 +100,6 @@ Choose human for usage/quota/billing limits, auth or missing permissions, missin
 A reviewer/validator failing to run is not a passing verdict. Never bypass gates, weaken checks, change acceptance criteria, switch models/backends, or request credentials.
 If a tester is inconclusive, retry only when its evidence identifies a concrete in-scope repair. Do not invent a fix.`
 
-// decideContract adds the decide route unless the ticket has AskDecisions,
-// which gets the contract above unchanged.
 func decideContract(claim *client.ClaimResponse) string {
 	if claim.AskDecisions {
 		return ""
@@ -126,9 +116,6 @@ Decision guidance:
 Never decide, always choose human: weakening a stated invariant, security property or gate; editing files the repo marks protected (a binding spec or reference docs); effects involving real money or real external providers; contradicting an explicit owner instruction that is buildable.`
 }
 
-// parseDiagnosis takes the one JSON object in output. Prose or a markdown
-// fence around it is tolerated (models add them despite the contract); a
-// second object is not, since it would make the route ambiguous.
 func parseDiagnosis(output string) (Diagnosis, error) {
 	var d Diagnosis
 	start := strings.Index(output, "{")
@@ -152,11 +139,7 @@ func parseDiagnosis(output string) (Diagnosis, error) {
 	return d, nil
 }
 
-// Known operational stops take precedence over every model opinion. Match
-// actual error evidence, not the ticket's requested work or arbitrary prose.
 func humanOnlyFailure(reason string) bool {
-	// A failed review gate appends reviewer and gate output after its first
-	// line; that is test output, not an operational stop.
 	if gate.EnvironmentOutput(reason) {
 		return true
 	}
@@ -172,8 +155,6 @@ func humanOnlyFailure(reason string) bool {
 	return false
 }
 
-// pollAttention shares startup and steady-state recovery, reporting transport
-// failures rather than making an unavailable server look like an empty queue.
 func (w *Worker) pollAttention() {
 	tickets, err := w.client.GetAttention()
 	if err != nil {
@@ -190,8 +171,6 @@ func (w *Worker) recoverAttention(tickets []client.AttentionTicket) {
 		if !enabled {
 			continue
 		}
-		// A held backend cannot run a diagnosis. Limit and transient waits need
-		// no model call, so those still proceed.
 		if held && failure.Classify(t.Reason) == "" {
 			continue
 		}
@@ -226,8 +205,6 @@ func (w *Worker) tryAttention(id, remote string, max int) {
 	kind := failure.Classify(leased.Reason)
 	switch {
 	case leased.WaitResume:
-		// The wait elapsed; the failure evidence is stale by design. Resume
-		// the failed step without spending a diagnosis on it.
 		result.Retry = true
 		result.Reason = "Resuming after the supervisor's wait."
 		result.Feedback = "The earlier stop was a recognized transient or usage-limit fault and its wait elapsed; retry the failed step as saved."
@@ -239,7 +216,6 @@ func (w *Worker) tryAttention(id, remote string, max int) {
 			}
 		}
 	case !humanOnlyFailure(leased.Reason):
-		// Diagnosis has a shorter deadline than its server-side dispatch lease.
 		diagnoseCtx, done := context.WithTimeout(ctx, 8*time.Minute)
 		d, err := w.diagnoserFor(leased.Claim).Diagnose(diagnoseCtx, leased.Claim, leased.Reason,
 			filepath.Join(repoLocalPath(w.cfg, remote), ".golem", "tickets", id))
@@ -267,8 +243,6 @@ func (w *Worker) tryAttention(id, remote string, max int) {
 	}
 	next, err := w.client.ResolveAttention(id, result)
 	if errors.Is(err, client.ErrNotAvailable) && result.Wait != "" {
-		// The server refused the wait budget. Escalate once; the park is the
-		// single deduplicated ask for this issue.
 		next, err = w.client.ResolveAttention(id, client.AttentionResult{Token: leased.Token,
 			Reason: "Fault persisted beyond the supervisor's wait budget; human attention required.\n\n" + leased.Reason})
 	}
@@ -285,8 +259,6 @@ func (w *Worker) tryAttention(id, remote string, max int) {
 		worktree := filepath.Join(repoLocalPath(w.cfg, remote), ".golem", "tickets", id, "worktree")
 		before, _ := codeProgress(ctx, worktree)
 		if err := w.executor.RunTicket(ctx, w.cfg, w.client, next); err != nil && ctx.Err() == nil {
-			// A resumed wait that stops again unchanged is the same fault, not a
-			// failed repair: the wait budget decides, not code progress.
 			if !leased.WaitResume && (next.RetryPhase == "implement" || next.RetryPhase == "revising") {
 				after, checkErr := codeProgress(ctx, worktree)
 				if checkErr == nil && before != "" && before == after {
@@ -319,8 +291,6 @@ func loadDiagnosisBase(ticketDir string) (string, error) {
 	return state.BranchBaseSHA, nil
 }
 
-// HEAD plus the tracked working diff measures actual code progress without
-// requiring a commit. Document phases are deliberately excluded by the caller.
 func codeProgress(ctx context.Context, worktree string) (string, error) {
 	head, err := worktreeHead(ctx, worktree)
 	if err != nil {
@@ -332,8 +302,6 @@ func codeProgress(ctx context.Context, worktree string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	// New untracked files may be useful repair work. Without hashing their
-	// bytes, do not claim that an otherwise unchanged tree made no progress.
 	status := asAgent(exec.CommandContext(ctx, "git", "ls-files", "--others", "--exclude-standard"))
 	status.Dir = worktree
 	untracked, err := status.Output()

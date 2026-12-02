@@ -11,8 +11,6 @@ import (
 	"github.com/leonp92/golem/internal/agentrunner"
 )
 
-// fakeClaude puts a `claude` on PATH that writes the given text to each
-// stream and exits non-zero, so the test exercises the real RunAgent.
 func fakeClaude(t *testing.T, stdout, stderr string) string {
 	t.Helper()
 	if runtime.GOOS == "windows" {
@@ -20,7 +18,7 @@ func fakeClaude(t *testing.T, stdout, stderr string) string {
 	}
 	dir := t.TempDir()
 	script := "#!/bin/sh\n" +
-		"cat > /dev/null\n" + // consume the prompt on stdin
+		"cat > /dev/null\n" +
 		"printf '%s' " + shellQuote(stdout) + "\n" +
 		"printf '%s' " + shellQuote(stderr) + " 1>&2\n" +
 		"exit 1\n"
@@ -33,12 +31,6 @@ func fakeClaude(t *testing.T, stdout, stderr string) string {
 
 func shellQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
 
-// A failed agent run used to report only stderr. Claude Code puts most of
-// what goes wrong on stdout — "Not logged in · Please run /login", an
-// unreadable setting, a refused tool — so the reason was discarded while an
-// unrelated line on the other stream was presented as the explanation. That
-// is exactly what happened in practice: stderr held one line about a
-// SessionEnd hook, and the actual cause was never printed.
 func TestFailedAgentRunReportsBothStreams(t *testing.T) {
 	t.Run("stdout reaches the error", func(t *testing.T) {
 		dir := fakeClaude(t, "Not logged in · Please run /login", "SessionEnd hook failed: not found")
@@ -75,8 +67,6 @@ func TestFailedAgentRunReportsBothStreams(t *testing.T) {
 	})
 
 	t.Run("a long stream is truncated to its tail", func(t *testing.T) {
-		// The tail is what carries the failure; the head of a long answer is
-		// not worth putting in an error.
 		long := strings.Repeat("a", 3000) + "THE-ACTUAL-FAILURE"
 		dir := fakeClaude(t, long, "")
 		cc, _ := agentrunner.New("claude-code", agentrunner.Options{RepoRoot: dir})
