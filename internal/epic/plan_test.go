@@ -73,12 +73,10 @@ func TestValidateRejectsDuplicateKeysAndBadIDs(t *testing.T) {
 	}
 }
 
-// Coverage runs both ways: no requirement without a node, no node without
-// a requirement.
 func TestValidateRejectsCoverageGaps(t *testing.T) {
 	p := validPlan()
-	p.Nodes[2].RequirementIDs = []string{"R9"} // unknown + leaves R3 uncovered
-	p.Nodes[0].RequirementIDs = nil            // orphan node
+	p.Nodes[2].RequirementIDs = []string{"R9"}
+	p.Nodes[0].RequirementIDs = nil
 	errs := Validate(p)
 	for _, want := range []string{"unknown requirement", "covered by no node", "no ticket without a reason"} {
 		if !hasError(errs, want) {
@@ -112,8 +110,6 @@ func TestValidateRejectsOversizedPlans(t *testing.T) {
 	}
 }
 
-// The hash is the approval anchor: identical plans hash identically, and
-// any edit changes it.
 func TestHashChangesOnAnyEdit(t *testing.T) {
 	p := validPlan()
 	h1, err := Hash(p)
@@ -140,7 +136,6 @@ func hasError(errs []error, substr string) bool {
 	return false
 }
 
-// Ticket IDs lower-case the key, so keys equal up to case would collide.
 func TestValidateRejectsCaseInsensitiveDuplicateKeys(t *testing.T) {
 	p := validPlan()
 	p.Nodes[2].Key = "t1"

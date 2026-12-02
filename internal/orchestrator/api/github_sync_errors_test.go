@@ -11,19 +11,6 @@ import (
 	"github.com/leonp92/golem/internal/orchestrator/rbac"
 )
 
-// TestManualSyncFailuresAreJSON pins every refusal manualSync can produce to
-// the one shape its only caller can read.
-//
-// The Sync now button is a hand-written fetch() that guards on content-type
-// before calling r.json(). Every failure the server answered in text/plain
-// therefore fell into the same catch and rendered the same "Failed — retry?",
-// so a 503 (sync not running), a 404 (repo removed) and a 409 (sync disabled
-// for this repo) were indistinguishable — and the two a first-time operator
-// actually hits were the two with no usable message.
-//
-// The status codes are unchanged; only the body is. Each error string must
-// also be distinct, because identical text would collapse the cases again at
-// the only place the operator can see them.
 func TestManualSyncFailuresAreJSON(t *testing.T) {
 	tests := []struct {
 		name       string
@@ -105,9 +92,6 @@ func TestManualSyncFailuresAreJSON(t *testing.T) {
 	}
 }
 
-// TestManualSyncNamesTheConfiguredTokenVariable: github.token_env is
-// configurable, so a deployment that renamed it must not be told to set
-// GOLEM_GITHUB_TOKEN, which nothing would read.
 func TestManualSyncNamesTheConfiguredTokenVariable(t *testing.T) {
 	tests := []struct {
 		name     string
@@ -121,7 +105,7 @@ func TestManualSyncNamesTheConfiguredTokenVariable(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			h, mux := setupGitHubSyncTest(t)
-			h.GitHubTokenEnv = tc.tokenEnv // h.Sync stays nil: sync is not running
+			h.GitHubTokenEnv = tc.tokenEnv
 			h.ManualSyncCooldown = time.Minute
 			_, cookie := seedSessionUser(t, h.DB, "sync-admin", string(rbac.RoleAdmin))
 			repo := seedSyncRepo(t, h, true, nil)
@@ -150,8 +134,6 @@ func TestManualSyncNamesTheConfiguredTokenVariable(t *testing.T) {
 	}
 }
 
-// TestManualSyncInvalidIDIsJSON covers the one refusal that never reaches a
-// repo lookup.
 func TestManualSyncInvalidIDIsJSON(t *testing.T) {
 	h, mux := setupGitHubSyncTest(t)
 	h.Sync = &fakeTrigger{ret: true}

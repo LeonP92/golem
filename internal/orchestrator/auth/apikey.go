@@ -13,9 +13,6 @@ import (
 
 const shemKey contextKey = "shem"
 
-// RequireAPIKey middleware: reads "X-Shem-Name" and "Authorization: Bearer <key>"
-// headers, looks up the shem by name, verifies the key, and stores *db.Shem in
-// the request context. Returns 401 on any failure.
 func RequireAPIKey(gdb *gorm.DB) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -44,8 +41,6 @@ func RequireAPIKey(gdb *gorm.DB) func(http.Handler) http.Handler {
 	}
 }
 
-// ShemFromRequest extracts *db.Shem from context (set by RequireAPIKey).
-// Returns nil if not present.
 func ShemFromRequest(r *http.Request) *db.Shem {
 	s, _ := r.Context().Value(shemKey).(*db.Shem)
 	return s

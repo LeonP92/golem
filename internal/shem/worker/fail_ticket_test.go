@@ -19,22 +19,12 @@ import (
 
 var errShemSetup = errors.New("golem ticket new: exit status 1")
 
-// failingExecutor stands in for a ticket that cannot start — the shape the
-// operator hit, where `golem ticket new` failed during "Initializing
-// repository…".
 type failingExecutor struct{ err error }
 
 func (f failingExecutor) RunTicket(_ context.Context, _ *config.Config, _ *client.Client, _ *client.ClaimResponse) error {
 	return f.err
 }
 
-// A ticket parked in needs-attention has to say why, on the ticket.
-//
-// Before this the reason went to the shem's stdout and nowhere else, so the
-// dashboard showed a red badge above an activity log whose last line was the
-// step that had been announced before the failure. The phase claimed there
-// was a problem and the log offered no evidence of one, which is exactly the
-// combination that reads as a bug in Golem rather than a failure in the work.
 func TestFailedTicketRecordsWhyBeforeNeedsAttention(t *testing.T) {
 	var mu sync.Mutex
 	var logged []string

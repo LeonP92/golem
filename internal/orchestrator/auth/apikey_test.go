@@ -60,7 +60,6 @@ func TestAPIKeyAuth_MissingName(t *testing.T) {
 
 	req := httptest.NewRequest("PUT", "/api/shems/me", nil)
 	req.Header.Set("Authorization", "Bearer secret")
-	// No X-Shem-Name header
 	w := httptest.NewRecorder()
 
 	auth.RequireAPIKey(gdb)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

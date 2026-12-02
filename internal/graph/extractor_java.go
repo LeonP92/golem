@@ -6,8 +6,6 @@ import (
 	sitter "github.com/tree-sitter/go-tree-sitter"
 )
 
-// javaDoc accepts only `/** */` Javadoc blocks, so license headers and
-// plain comments are never attached to declarations.
 var javaDoc = docStyle{line: func(kind, text string) (string, bool) {
 	if kind != "block_comment" || !strings.HasPrefix(text, "/**") {
 		return "", false
@@ -15,9 +13,6 @@ var javaDoc = docStyle{line: func(kind, text string) (string, bool) {
 	return stripJSDoc(text), true
 }}
 
-// extractJava walks a parsed Java compilation unit. PackageDoc is the
-// Javadoc on the package declaration (package-info.java) or, failing that,
-// the Javadoc of the first public top-level type.
 func extractJava(source []byte, root *sitter.Node) *StructuralData {
 	d := &StructuralData{}
 	for i := uint(0); i < root.NamedChildCount(); i++ {
@@ -42,16 +37,13 @@ func extractJava(source []byte, root *sitter.Node) *StructuralData {
 	return d
 }
 
-// extractJavaType records a public class/interface/enum/record with its
-// public fields (interface: method signatures; enum: constants; record:
-// components) and adds its public methods to ExportedFuncs.
 func extractJavaType(source []byte, decl *sitter.Node, d *StructuralData) {
 	nm := fieldText(source, decl, "name")
 	if nm == "" || !javaHasModifier(source, decl, "public") {
 		return
 	}
 	var fields []string
-	if params := decl.ChildByFieldName("parameters"); params != nil { // record components
+	if params := decl.ChildByFieldName("parameters"); params != nil {
 		for i := uint(0); i < params.NamedChildCount(); i++ {
 			fields = append(fields, collapse(nodeText(source, params.NamedChild(i))))
 		}

@@ -8,7 +8,6 @@ import (
 	"github.com/leonp92/golem/internal/config"
 )
 
-// outsideOf returns a path next to root, never inside it.
 func outsideOf(root string) string {
 	return filepath.Join(filepath.Dir(root), "elsewhere", "file")
 }

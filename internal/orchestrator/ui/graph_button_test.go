@@ -59,9 +59,6 @@ func postBuild(t *testing.T, mux *http.ServeMux, cookie *http.Cookie, remote str
 	return w
 }
 
-// The button exists so a graph build does not need a `docker compose exec`.
-// What it must not do is claim to have started something it did not, or leave
-// a row reading "building…" that nothing will ever finish.
 func TestGraphBuildButton(t *testing.T) {
 	t.Run("starts a build and records that it is running", func(t *testing.T) {
 		mux, gdb, cookie := newGraphEnv(t)
@@ -121,15 +118,12 @@ func TestGraphBuildButton(t *testing.T) {
 	})
 
 	t.Run("with no hub the build is failed rather than left running", func(t *testing.T) {
-		// Otherwise the row reads "building…" for the whole timeout while
-		// nothing is going to pick it up.
 		_, gdb, cookie := newGraphEnv(t)
-		// Rebuilt with Hub left nil.
 		tmpls, err := ui.LoadTemplates()
 		if err != nil {
 			t.Fatalf("LoadTemplates: %v", err)
 		}
-		h := ui.NewHandlersWithMap(gdb, tmpls, false) // Hub left nil
+		h := ui.NewHandlersWithMap(gdb, tmpls, false)
 		mux := http.NewServeMux()
 		h.RegisterRoutes(mux)
 

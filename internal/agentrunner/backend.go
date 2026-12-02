@@ -11,10 +11,8 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// DefaultAdapter is the adapter a backend block with none named runs.
 const DefaultAdapter = "claude-code"
 
-// BackendConfig is a shem.yaml `backend:` block.
 type BackendConfig struct {
 	Adapter        string            `yaml:"adapter"`
 	Command        string            `yaml:"command"`
@@ -22,8 +20,6 @@ type BackendConfig struct {
 	Env            map[string]string `yaml:"env"`
 	models.Catalog `yaml:",inline"`
 
-	// set holds the keys the block declared, so an explicit
-	// `supports_selection: false` differs from an absent one.
 	set map[string]bool
 }
 
@@ -32,8 +28,6 @@ var backendKeys = map[string]bool{
 	"supports_selection": true, "tiers": true, "models": true, "stage_defaults": true,
 }
 
-// UnmarshalYAML decodes the block, rejecting unknown keys so a misspelling
-// fails at startup instead of silently taking the default.
 func (b *BackendConfig) UnmarshalYAML(n *yaml.Node) error {
 	type plain BackendConfig
 	if err := n.Decode((*plain)(b)); err != nil {
@@ -43,8 +37,6 @@ func (b *BackendConfig) UnmarshalYAML(n *yaml.Node) error {
 	return b.markKeys(n)
 }
 
-// markKeys records n's mapping keys, following `<<:` merges, and rejects
-// unknown ones.
 func (b *BackendConfig) markKeys(n *yaml.Node) error {
 	if n.Kind == yaml.AliasNode {
 		n = n.Alias
@@ -86,7 +78,6 @@ type backendDoc struct {
 	Backend BackendConfig `yaml:"backend"`
 }
 
-// LoadBackendConfig reads a {backend: {...}} document and validates it.
 func LoadBackendConfig(path string) (BackendConfig, error) {
 	data, err := os.ReadFile(path) //nolint:gosec // an operator-supplied config path
 	if err != nil {
@@ -103,12 +94,10 @@ func LoadBackendConfig(path string) (BackendConfig, error) {
 	return b, nil
 }
 
-// MarshalDocument renders b as a {backend: {...}} YAML document.
 func (b BackendConfig) MarshalDocument() ([]byte, error) {
 	return yaml.Marshal(backendDoc{Backend: b})
 }
 
-// Write emits b as a {backend: {...}} document at mode 0o644.
 func (b BackendConfig) Write(path string) error {
 	data, err := b.MarshalDocument()
 	if err != nil {
@@ -117,13 +106,9 @@ func (b BackendConfig) Write(path string) error {
 	if err := os.WriteFile(path, data, 0o644); err != nil { //nolint:gosec // read by the agent account
 		return err
 	}
-	// WriteFile's mode is masked by the umask.
 	return os.Chmod(path, 0o644)
 }
 
-// ResolveBackend fills b from its adapter's default catalog. A block that
-// declares models is used as written; otherwise only the catalog keys it
-// declares override the defaults. A nil block is the default adapter's.
 func ResolveBackend(b *BackendConfig) BackendConfig {
 	var out BackendConfig
 	var set map[string]bool
@@ -139,7 +124,7 @@ func ResolveBackend(b *BackendConfig) BackendConfig {
 	}
 	a, err := New(out.Adapter, Options{})
 	if err != nil {
-		return out // Validate reports the unknown adapter.
+		return out
 	}
 	def := a.DefaultCatalog()
 	if !set["supports_selection"] {
@@ -155,9 +140,6 @@ func ResolveBackend(b *BackendConfig) BackendConfig {
 	return out
 }
 
-// Validate reports the first problem in b: an unknown adapter, an extra_args
-// token the adapter sets itself, an env name golem owns, or a structural
-// fault in the catalog.
 func (b BackendConfig) Validate() error {
 	a, err := New(b.Adapter, b.Options(""))
 	if err != nil {
@@ -184,7 +166,6 @@ func (b BackendConfig) Validate() error {
 	return b.Catalog.Validate()
 }
 
-// NewAdapter builds b's adapter.
 func (b BackendConfig) NewAdapter(repoRoot string) (Adapter, error) {
 	return New(b.Adapter, b.Options(repoRoot))
 }

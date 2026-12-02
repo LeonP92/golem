@@ -15,8 +15,6 @@ func readyKeys(m map[string]bool) []string {
 	return out
 }
 
-// Only an integrated predecessor unblocks; integrating T1 releases both
-// successors; an integrated node is never ready again.
 func TestReady(t *testing.T) {
 	p := validPlan()
 	for _, tc := range []struct {

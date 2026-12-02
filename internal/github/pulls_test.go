@@ -11,11 +11,6 @@ import (
 	"github.com/leonp92/golem/internal/github"
 )
 
-// TestCreatePullRequestClassifiesUnprocessable pins the 422 detection that
-// makes a redelivered KindPR row converge instead of parking (finding I2).
-// The classification is by status code, not by message text, so the table
-// covers a 422 that does not say "already exists" and a non-422 failure that
-// does.
 func TestCreatePullRequestClassifiesUnprocessable(t *testing.T) {
 	cases := []struct {
 		name             string
@@ -75,9 +70,6 @@ func TestCreatePullRequestClassifiesUnprocessable(t *testing.T) {
 	}
 }
 
-// TestFindPullRequest covers the lookup a 422 falls back to: the head filter
-// is qualified with the owner the way GitHub requires, and an empty list is
-// reported as "not found" rather than as an error.
 func TestFindPullRequest(t *testing.T) {
 	cases := []struct {
 		name      string
@@ -127,11 +119,6 @@ func TestFindPullRequest(t *testing.T) {
 	}
 }
 
-// TestMergePullRequest covers the pinned-head merge: the SHA pin goes in the
-// request body, a 409 maps to ErrMergeConflictHead (stale validation — the
-// caller must re-read), 403 maps to ErrMergeForbidden, a 405 (not mergeable
-// right now, e.g. checks pending) stays retryable, and a successful merge
-// returns the merge commit SHA.
 func TestMergePullRequest(t *testing.T) {
 	cases := []struct {
 		name      string
@@ -191,8 +178,6 @@ func TestMergePullRequest(t *testing.T) {
 	}
 }
 
-// TestFakeMergePullRequest pins the fake to the same contract so lane tests
-// can exercise the stale-head path without a server.
 func TestFakeMergePullRequest(t *testing.T) {
 	f := github.NewFake()
 	f.PRStatuses = map[int]github.PullRequestStatus{7: github.PullRequestStatus{Number: 7, State: "open", HeadSHA: "oldsha"}}

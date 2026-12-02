@@ -93,7 +93,6 @@ func TestSearchRanksSimilarDocAboveUnrelatedDoc(t *testing.T) {
 		t.Fatalf("top match = %q, want modules/phone.md (the actual similar doc), matches=%+v", matches[0].Path, matches)
 	}
 
-	// The unrelated billing doc should score below both validators.
 	var billingScore, phoneScore float64
 	for _, m := range matches {
 		if m.Path == "modules/billing.md" {
@@ -108,10 +107,6 @@ func TestSearchRanksSimilarDocAboveUnrelatedDoc(t *testing.T) {
 	}
 }
 
-// TestSearchFindsNearDuplicateWithDifferentWording is the actual dedup
-// use case this feature exists for: two independently-written functions
-// doing the same thing under different names, not two obviously
-// different topics.
 func TestSearchFindsNearDuplicateWithDifferentWording(t *testing.T) {
 	docs := []Doc{
 		{Path: "modules/validate_us_phone.md", Content: "ValidateUSPhone checks a phone string matches NANP format and returns an error if not"},

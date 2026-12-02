@@ -11,11 +11,6 @@ import (
 	"github.com/leonp92/golem/internal/roles"
 )
 
-// golem init only unpacks role files into a repository that has no .golem at
-// all, so a repository initialised before this role shipped would never
-// receive it — and the pull request description would silently fall back to
-// the minimal body on exactly the repositories already in use. The embedded
-// default covers that; a repository that has customised the role still wins.
 func TestPRDescriptionRoleIsShippedAndFallsBack(t *testing.T) {
 	t.Run("the role is in the shipped set", func(t *testing.T) {
 		found := false
@@ -38,8 +33,6 @@ func TestPRDescriptionRoleIsShippedAndFallsBack(t *testing.T) {
 			t.Fatalf("read default: %v", err)
 		}
 		body := string(b)
-		// These are the constraints that make a generated description
-		// trustworthy rather than plausible-sounding.
 		for _, want := range []string{
 			"Never invent a number",
 			"Screenshots",

@@ -10,8 +10,6 @@ import (
 	"github.com/leonp92/golem/internal/shem/worker"
 )
 
-// TestPostCheckpointWithRetry_RetriesAndSucceeds verifies that the function
-// retries on 5xx responses and eventually succeeds.
 func TestPostCheckpointWithRetry_RetriesAndSucceeds(t *testing.T) {
 	attempts := 0
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -36,8 +34,6 @@ func TestPostCheckpointWithRetry_RetriesAndSucceeds(t *testing.T) {
 	}
 }
 
-// TestPostCheckpointWithRetry_ExhaustsRetries verifies an error is returned
-// when all attempts are consumed.
 func TestPostCheckpointWithRetry_ExhaustsRetries(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "err", http.StatusInternalServerError)
@@ -54,8 +50,6 @@ func TestPostCheckpointWithRetry_ExhaustsRetries(t *testing.T) {
 	}
 }
 
-// Check the shared settings while the request is in flight: restoring them on
-// return still races with other tickets and changes their retry budgets.
 func TestPostCheckpointWithRetry_PreservesSharedRetryAttempts(t *testing.T) {
 	entered := make(chan struct{})
 	release := make(chan struct{})

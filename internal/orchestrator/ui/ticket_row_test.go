@@ -13,19 +13,6 @@ import (
 	"github.com/leonp92/golem/internal/orchestrator/ui"
 )
 
-// The dashboard's per-row "Open ticket" button opens in a new tab.
-//
-// The dashboard is a worklist an operator reads down, and it refreshes
-// itself on a timer; following a ticket in the same tab loses that place and
-// the scroll position, and coming back re-renders from the top. The button
-// already used the arrow-out-of-a-box icon, which promises a new tab, so the
-// markup was contradicting its own affordance.
-//
-// rel="noopener" travels with it. These are same-origin links so there is no
-// window.opener risk today, but the pairing is the convention everywhere
-// else in these templates (the repository, issue and pull request links in
-// ticket_detail.html), and a target="_blank" without it is the shape that
-// becomes a problem the first time one points somewhere else.
 func TestDashboardOpenTicketButtonOpensInANewTab(t *testing.T) {
 	gdb, err := db.Open(":memory:")
 	if err != nil {
@@ -62,10 +49,6 @@ func TestDashboardOpenTicketButtonOpensInANewTab(t *testing.T) {
 		t.Fatalf("GET /dashboard = %d: %s", w.Code, w.Body.String())
 	}
 
-	// A row has two links to the same ticket: the title, which is the
-	// primary in-place click target, and this icon button. Pick the button
-	// by its title attribute — matching on the href alone finds the title
-	// link first and would assert against the wrong element.
 	var attrs string
 	for _, m := range regexp.MustCompile(`(?s)<a href="/tickets/`+ticket.ID+`"(.*?)>`).
 		FindAllStringSubmatch(w.Body.String(), -1) {

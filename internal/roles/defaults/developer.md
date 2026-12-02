@@ -86,3 +86,15 @@ If the entry has `[Lstart-Lend]`, read that line range first and expand only as
 needed. Ranges come from the last indexed commit; if the code there doesn't
 match, or the symbol isn't listed, fall back to grep. The graph has module
 imports, not a call graph.
+
+## Comments
+
+Write no comments. The one exception is a comment that starts with
+`Decision:` and records a major architecture decision: a security,
+data-integrity, concurrency or protocol decision that is cross-cutting, or a
+consequential quirk of an external system. Keep it to one or two short lines.
+Local implementation reasons, naming choices, test notes and anything the code
+or tests already show get no comment. Never use `Decision:` to excuse a
+shortcut, workaround or TODO: fix the code, or file an issue for it. This
+applies to every ticket. Leave existing comments alone unless your change makes
+them wrong.

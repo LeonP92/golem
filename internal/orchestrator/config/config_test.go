@@ -71,11 +71,6 @@ func TestGitHubConfigOverrides(t *testing.T) {
 	}
 }
 
-// TestGitHubConfigInvalidDurationFallsBack covers fix-round-1's judgment-call
-// item: parseDurationOr must not silently swallow an unparseable or
-// non-positive duration string — it logs the bad value and falls back to the
-// documented default, which is the behavior asserted here. (The log line
-// itself isn't captured; this pins the observable fallback value.)
 func TestGitHubConfigInvalidDurationFallsBack(t *testing.T) {
 	tests := []struct {
 		name string
@@ -110,13 +105,6 @@ func TestGitHubConfigInvalidDurationFallsBack(t *testing.T) {
 	}
 }
 
-// TestCSPMode covers config.Load's csp.mode validation: an empty value
-// defaults to "enforce" (a policy that protects nothing by default is not
-// protection), the three documented values pass through unchanged, and any
-// other value falls back to "enforce" rather than being silently accepted
-// or silently dropped. (The warning log itself isn't captured; this pins
-// the observable fallback value, matching the existing pattern for
-// TestGitHubConfigInvalidDurationFallsBack above.)
 func TestCSPMode(t *testing.T) {
 	tests := []struct {
 		name string

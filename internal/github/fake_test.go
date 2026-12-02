@@ -9,7 +9,6 @@ import (
 	"github.com/leonp92/golem/internal/github"
 )
 
-// The fake must satisfy the same interface the real client does.
 var _ github.Client = github.NewFake()
 
 func TestFakeBehaviour(t *testing.T) {
@@ -37,9 +36,6 @@ func TestFakeBehaviour(t *testing.T) {
 		t.Error("AddLabel did not stick")
 	}
 
-	// AddLabel must be idempotent: adding a label the issue already carries
-	// does not duplicate it. The real client is naturally idempotent here
-	// (GitHub's add-labels endpoint is a set union); the fake must match.
 	if err := f.AddLabel(ctx, "o", "r", 7, "golem:plan"); err != nil {
 		t.Fatalf("AddLabel (repeat): %v", err)
 	}
@@ -54,9 +50,6 @@ func TestFakeBehaviour(t *testing.T) {
 		t.Error("RemoveLabel did not stick")
 	}
 
-	// FailNext returns the injected error exactly once and then clears,
-	// regardless of which method consumes it — record() is a single shared
-	// helper, but verify the contract holds for more than one call site.
 	boom := errors.New("boom")
 
 	f.FailNext = boom
@@ -84,12 +77,6 @@ func TestFakeBehaviour(t *testing.T) {
 	}
 }
 
-// TestFakeListIssuesSinceCutoff verifies ListIssuesSince's since filter,
-// including the exact boundary. This matters beyond this package: Task 5's
-// sync cursor advances since to max(updated_at) minus a one-minute overlap
-// and re-polls, relying on an issue updated at exactly that cutoff still
-// coming back — since the fake's filter (i.UpdatedAt.Before(since)) is
-// strict, "equal to since" must be included, not excluded.
 func TestFakeListIssuesSinceCutoff(t *testing.T) {
 	ctx := context.Background()
 	f := github.NewFake()
@@ -108,8 +95,6 @@ func TestFakeListIssuesSinceCutoff(t *testing.T) {
 		t.Fatalf("got %+v, want only issue 2 (newer than since)", page.Issues)
 	}
 
-	// Now add an issue updated at exactly the cutoff and confirm it is
-	// included, not excluded.
 	f.AddIssue(github.Issue{Number: 3, Title: "boundary", State: "open",
 		UpdatedAt: since})
 
@@ -132,9 +117,6 @@ func TestFakeListIssuesSinceCutoff(t *testing.T) {
 	}
 }
 
-// TestFakeCreateAndState exercises CreateIssue, SetIssueState,
-// CreatePullRequest, and DefaultBranch, plus the not-found error paths that
-// TestFakeBehaviour does not reach.
 func TestFakeCreateAndState(t *testing.T) {
 	ctx := context.Background()
 	f := github.NewFake()
@@ -165,11 +147,9 @@ func TestFakeCreateAndState(t *testing.T) {
 		t.Error("GetIssue on missing issue: want error, got nil")
 	}
 
-	// RemoveLabel on a missing issue is a no-op, not an error.
 	if err := f.RemoveLabel(ctx, "o", "r", 999, "golem"); err != nil {
 		t.Errorf("RemoveLabel on missing issue: %v", err)
 	}
-	// AddLabel on a missing issue is an error.
 	if err := f.AddLabel(ctx, "o", "r", 999, "golem"); err == nil {
 		t.Error("AddLabel on missing issue: want error, got nil")
 	}

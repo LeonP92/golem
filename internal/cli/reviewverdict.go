@@ -2,8 +2,6 @@ package cli
 
 import "strings"
 
-// reviewerVerdictContract is appended to every reviewer invocation, so an
-// old or customized reviewer.md still yields a parseable verdict.
 const reviewerVerdictContract = `
 
 ## Output contract
@@ -21,8 +19,6 @@ configured is not a failure by itself: judge correctness from the diff.
 Do not paraphrase the line.
 `
 
-// parseReviewerVerdict reads the reviewer's `VERDICT: PASS|FAIL` line. The
-// last one wins; markdown emphasis around it is ignored.
 func parseReviewerVerdict(output string) (pass, found bool) {
 	for _, line := range strings.Split(output, "\n") {
 		fields := strings.Fields(strings.Trim(strings.TrimSpace(line), "*_`>#"))

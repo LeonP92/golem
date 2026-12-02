@@ -5,6 +5,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 )
 
 func envMap(t *testing.T, env []string) map[string]string {
@@ -20,8 +21,6 @@ func envMap(t *testing.T, env []string) map[string]string {
 	return m
 }
 
-// A tester run holds nothing Golem-owned and none of the credentials or
-// egress settings the agent allow-list passes through for the agent itself.
 func TestEnvStripsSecretsAndEgress(t *testing.T) {
 	t.Setenv("GOLEM_GITHUB_TOKEN", "secret")
 	t.Setenv("ANTHROPIC_API_KEY", "secret")
@@ -44,8 +43,6 @@ func TestEnvStripsSecretsAndEgress(t *testing.T) {
 	}
 }
 
-// The sandbox keeps what a build needs: stripping the environment down to
-// nothing would make every scenario fail for the wrong reason.
 func TestEnvKeepsToolchain(t *testing.T) {
 	t.Setenv("PATH", os.Getenv("PATH"))
 	m := envMap(t, Env())
@@ -65,12 +62,9 @@ func TestCommandUsesSandboxEnv(t *testing.T) {
 	}
 }
 
-// Where unshare exists, a scenario command must actually be wrapped in a
-// network namespace, and networkIsolated must say so — a scenario run
-// without isolation has to be readable as such, never mistaken for one.
 func TestCommandReportsNetworkIsolation(t *testing.T) {
 	_, isolated := Command(context.Background(), t.TempDir(), "true")
-	_, lookErr := os.Stat("/proc/self/ns/net") // Linux: unshare should exist
+	_, lookErr := os.Stat("/proc/self/ns/net")
 	if lookErr == nil && !isolated {
 		t.Log("unshare not available on this host; env-only isolation (acceptable, recorded)")
 	}
@@ -80,5 +74,30 @@ func TestCommandReportsNetworkIsolation(t *testing.T) {
 		if err != nil {
 			t.Fatalf("sandboxed `true` failed: %v\n%s", err, out)
 		}
+	}
+}
+
+func TestRunDoesNotWaitOnABackgroundChild(t *testing.T) {
+	cmd, _ := Command(context.Background(), t.TempDir(), "sh", "-c", "sleep 60 & echo booted")
+	start := time.Now()
+	out, exit := Run(cmd)
+	if d := time.Since(start); d > 30*time.Second {
+		t.Fatalf("run waited %v on a background child", d)
+	}
+	if exit != 0 || !strings.Contains(string(out), "booted") {
+		t.Errorf("exit %d output %q, want 0 and booted", exit, out)
+	}
+}
+
+func TestRunTimeoutIsAFailure(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	cmd, _ := Command(ctx, t.TempDir(), "sh", "-c", "sleep 60")
+	start := time.Now()
+	if _, exit := Run(cmd); exit == 0 {
+		t.Error("a timed-out scenario passed")
+	}
+	if d := time.Since(start); d > 30*time.Second {
+		t.Fatalf("timeout took %v", d)
 	}
 }

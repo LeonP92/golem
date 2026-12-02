@@ -14,7 +14,6 @@ import (
 	"github.com/leonp92/golem/internal/orchestrator/ghsync"
 )
 
-// postModelAction submits one form-encoded action with a valid CSRF token.
 func postModelAction(t *testing.T, mux *http.ServeMux, cookie *http.Cookie, ticketID string, form url.Values) *httptest.ResponseRecorder {
 	t.Helper()
 	form.Set(auth.CSRFFormField, auth.CSRFTokenForSession(cookie.Value))
@@ -27,8 +26,6 @@ func postModelAction(t *testing.T, mux *http.ServeMux, cookie *http.Cookie, tick
 	return w
 }
 
-// setModelsFixture is a handlers set with the human routes, a session, two
-// reported backends, and one unclaimed ticket.
 func setModelsFixture(t *testing.T) (*api.Handlers, *http.ServeMux, *http.Cookie, db.Ticket) {
 	t.Helper()
 	h, mux, cookie := setupActionTest(t)
@@ -121,8 +118,6 @@ func TestSetModelsRequiresCSRFAndPermission(t *testing.T) {
 
 	t.Run("without PermTicketManage", func(t *testing.T) {
 		h, mux, _, ticket := setModelsFixture(t)
-		// rolePermissions denies by default, so a role absent from it has no
-		// permissions at all.
 		_, viewerCookie := seedSessionUser(t, h.DB, "viewer", "no-such-role")
 		w := postModelAction(t, mux, viewerCookie, ticket.ID, url.Values{
 			"action": {"set-models"}, "model_backend": {"claude-code"}, "model_brainstorm": {"opus"},
@@ -366,7 +361,6 @@ func TestRequestChangesFromReviewMergesTheReviseStage(t *testing.T) {
 
 	t.Run("the phase guard writes nothing", func(t *testing.T) {
 		h, mux, cookie, ticket := fixture(t, "ready-for-review")
-		// Move it out from under the transaction's WHERE clause.
 		h.DB.Model(&ticket).Update("phase", "implement")
 		w := postModelAction(t, mux, cookie, ticket.ID, url.Values{
 			"action": {"request-changes"}, "feedback": {"please fix"},
@@ -461,8 +455,6 @@ func TestATierOnlySubmissionBindsNoBackend(t *testing.T) {
 	})
 }
 
-// A revision runs on the assigned shem, so its model is checked against that
-// shem's own catalog, not the fleet's.
 func TestRequestChangesChecksTheAssignedShemsCatalog(t *testing.T) {
 	h, mux, cookie := setupActionTest(t)
 	seedShemWithCatalog(t, h.DB, "node-a", "key1", "claude-code", modelCatalog("haiku"))
@@ -495,8 +487,6 @@ func TestRequestChangesChecksTheAssignedShemsCatalog(t *testing.T) {
 	}
 }
 
-// A stored size the assigned shem lacks does not block choosing a revision
-// model it has.
 func TestRequestChangesKeepsAStoredSizeTheShemLacks(t *testing.T) {
 	h, mux, cookie := setupActionTest(t)
 	seedShemWithCatalog(t, h.DB, "node-a", "key1", "claude-code", modelCatalog("haiku"))
@@ -519,8 +509,6 @@ func TestRequestChangesKeepsAStoredSizeTheShemLacks(t *testing.T) {
 	}
 }
 
-// A reaped ticket's shem is still running it on the old models, so new
-// selections end the reaped record: the next claim runs the new ones.
 func TestSetModelsEndsTheReapedRecord(t *testing.T) {
 	h, mux, cookie, ticket := setModelsFixture(t)
 	var shem db.Shem

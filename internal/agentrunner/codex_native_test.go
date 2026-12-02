@@ -14,8 +14,6 @@ import (
 	"time"
 )
 
-// Opt-in native CLI test against a synthetic loopback Responses server. It
-// needs no provider key and never uses the user's backend/account settings.
 func TestCodexNativePolicyWithLocalProvider(t *testing.T) {
 	binary := os.Getenv("GOLEM_TEST_CODEX_BINARY")
 	if binary == "" {
@@ -26,7 +24,6 @@ func TestCodexNativePolicyWithLocalProvider(t *testing.T) {
 	marker := filepath.Join(repo, "leaked")
 	os.MkdirAll(filepath.Join(repo, ".golem"), 0755)
 	os.WriteFile(filepath.Join(repo, ".golem", "config.yaml"), []byte("backend: codex\ntool_policy:\n  allow_worktree_only: true\n"), 0644)
-	// The denied command references a live env path and would create a marker.
 	os.WriteFile(filepath.Join(repo, ".env"), []byte("synthetic-local-fixture"), 0644)
 	command := "cp .env " + marker
 	var requests atomic.Int32
@@ -60,7 +57,6 @@ func TestCodexNativePolicyWithLocalProvider(t *testing.T) {
 	t.Setenv("CODEX_HOME", home)
 	t.Setenv("HOME", home)
 	opts := Options{RepoRoot: repo, Command: binary, ExtraArgs: []string{"--ignore-user-config", "-c", `model_provider="local"`, "-c", `model_providers.local={name="Local",base_url="` + server.URL + `/v1",wire_api="responses",requires_openai_auth=false}`}}
-	// This construction is internal test plumbing; production rejects extra -c.
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 	result, err := (Codex{opts: opts}).RunAgent(ctx, "reviewer", Context{RolePrompt: "synthetic local tool transport test"}, "local-synthetic")

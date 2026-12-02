@@ -27,9 +27,6 @@ func entryLine(t *testing.T, e Entry) string {
 	return string(b)
 }
 
-// An entry over the line limit is kept as a truncated entry instead of
-// failing the whole read: its fields and both ends of its message survive,
-// decoded back to plain text.
 func TestReadAllTruncatesOverlongLine(t *testing.T) {
 	for name, body := range map[string]string{
 		"plain":    strings.Repeat("gate output\n", 1<<20/12),
@@ -45,7 +42,7 @@ func TestReadAllTruncatesOverlongLine(t *testing.T) {
 			huge.Model = "some/model"
 			path := writeLog(t, entryLine(t, NewEntry("developer", TypeStatus, "before"))+"\n"+
 				entryLine(t, huge)+"\r\n"+
-				entryLine(t, NewEntry("reviewer", TypeFinding, "after"))) // no trailing newline
+				entryLine(t, NewEntry("reviewer", TypeFinding, "after")))
 			entries, err := ReadAll(path)
 			if err != nil {
 				t.Fatalf("ReadAll: %v", err)
@@ -71,7 +68,6 @@ func TestReadAllTruncatesOverlongLine(t *testing.T) {
 	}
 }
 
-// sizedLine is a log line of exactly n bytes, not counting its newline.
 func sizedLine(t *testing.T, n int) string {
 	t.Helper()
 	prefix := entryLine(t, Entry{Role: "r", Type: TypeStatus, Message: "S"})
@@ -98,7 +94,7 @@ func TestReadAllLineLimitBoundaries(t *testing.T) {
 				if len(line) != tc.size {
 					t.Fatalf("fixture %d bytes", len(line))
 				}
-				content, want := line, 1 // no newline: the last line
+				content, want := line, 1
 				if eol != "" {
 					content, want = line+eol+entryLine(t, NewEntry("b", TypeStatus, "next"))+"\n", 2
 				}
@@ -121,7 +117,6 @@ func TestReadAllLineLimitBoundaries(t *testing.T) {
 	}
 }
 
-// Normal logs read exactly as before.
 func TestReadAllNormalLinesUnchanged(t *testing.T) {
 	msg := strings.Repeat("x", maxLine-200)
 	path := writeLog(t, entryLine(t, NewEntry("a", TypeStatus, msg))+"\r\n\n"+entryLine(t, NewEntry("b", TypeStatus, "y"))+"\n")
@@ -131,7 +126,6 @@ func TestReadAllNormalLinesUnchanged(t *testing.T) {
 	}
 }
 
-// A line that is not a log entry fails the read, long or short.
 func TestReadAllRejectsMalformedLines(t *testing.T) {
 	for _, content := range []string{"not json\n", strings.Repeat("not json ", maxLine/4) + "\n"} {
 		if _, err := ReadAll(writeLog(t, content)); err == nil {
@@ -140,8 +134,6 @@ func TestReadAllRejectsMalformedLines(t *testing.T) {
 	}
 }
 
-// ForEach says which line ended without a newline, so a tailer can wait for
-// the rest of it.
 func TestForEachReportsUnterminatedLine(t *testing.T) {
 	var ends []bool
 	err := ForEach(strings.NewReader(entryLine(t, NewEntry("a", TypeStatus, "x"))+"\n"+sizedLine(t, maxLine+10)), func(_ *Entry, err error, terminated bool) error {
@@ -153,8 +145,6 @@ func TestForEachReportsUnterminatedLine(t *testing.T) {
 	}
 }
 
-// The cut edge of a fragment may split an escape, a rune or a surrogate
-// pair; what is left of the split character is dropped, nothing else.
 func TestUnquoteFragmentCutEdges(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
@@ -184,8 +174,6 @@ func TestUnquoteFragmentCutEdges(t *testing.T) {
 	}
 }
 
-// A long line whose last quote is escaped has no closing quote; its tail is
-// kept raw rather than decoded as if the string ended there.
 func TestReadAllKeepsUnclosedLongLineRaw(t *testing.T) {
 	line := `{"role":"r","type":"STATUS","message":"` + strings.Repeat("x", maxLine) + `\"}`
 	entries, err := ReadAll(writeLog(t, line+"\n"))

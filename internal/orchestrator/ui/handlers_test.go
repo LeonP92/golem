@@ -105,7 +105,6 @@ func TestDashboard_RequiresSession(t *testing.T) {
 	w := httptest.NewRecorder()
 	mux.ServeHTTP(w, req)
 
-	// No session cookie → redirect to /login.
 	if w.Code != http.StatusFound {
 		t.Errorf("expected redirect, got %d", w.Code)
 	}

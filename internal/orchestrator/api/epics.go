@@ -24,7 +24,6 @@ import (
 	"gorm.io/gorm/clause"
 )
 
-// RegisterEpicRoutes adds the Epic Run routes.
 func (h *Handlers) RegisterEpicRoutes(mux *http.ServeMux) {
 	session := func(p rbac.Permission, f http.HandlerFunc) http.Handler {
 		return auth.RequireSession(h.DB)(rbac.Require(p)(f))
@@ -43,16 +42,11 @@ func (h *Handlers) RegisterEpicRoutes(mux *http.ServeMux) {
 	mux.Handle("POST /api/epics/{id}/pause", write(rbac.PermTicketManage, h.pauseEpic))
 	mux.Handle("POST /api/epics/{id}/resume", write(rbac.PermTicketManage, h.resumeEpic))
 	mux.Handle("POST /api/epics/{id}/cancel", write(rbac.PermTicketManage, h.cancelEpic))
-	// Shem-authenticated: the tester posts verdicts for the child it holds,
-	// and the shem that did a child's work runs the integration lane through
-	// the gate check and the result receipt.
 	mux.Handle("POST /api/epics/{id}/verdicts", auth.RequireAPIKey(h.DB)(http.HandlerFunc(h.postEpicVerdict)))
 	mux.Handle("POST /api/epics/{id}/nodes/{key}/integrate-check", auth.RequireAPIKey(h.DB)(http.HandlerFunc(h.integrateCheckEpicNode)))
 	mux.Handle("POST /api/epics/{id}/nodes/{key}/integrate-result", auth.RequireAPIKey(h.DB)(http.HandlerFunc(h.integrateEpicNodeResult)))
 }
 
-// writeEpicResult maps the epics package's errors to HTTP statuses, or
-// writes body (204 when nil).
 func writeEpicResult(w http.ResponseWriter, status int, body any, err error) {
 	switch {
 	case errors.Is(err, epics.ErrNotFound), errors.Is(err, epics.ErrRevisionMissing):
@@ -75,7 +69,6 @@ func writeEpicResult(w http.ResponseWriter, status int, body any, err error) {
 	}
 }
 
-// actor names the session user on approvals (same as the UI form).
 func actor(r *http.Request) string {
 	if u := auth.SessionUser(r); u != nil {
 		return u.Username
@@ -92,8 +85,6 @@ func (h *Handlers) resumeEpic(w http.ResponseWriter, r *http.Request) {
 		writeEpicResult(w, 0, nil, err)
 		return
 	}
-	// Children whose integration-lane wait spanned the pause are owed
-	// another pass; their shems re-run the lane on this push.
 	var e db.Epic
 	if err := h.DB.Select("repo_remote").First(&e, "id = ?", r.PathValue("id")).Error; err == nil {
 		h.Hub.Broadcast(e.RepoRemote, ws.WSMessage{Type: "epic_resumed", Repo: e.RepoRemote})
@@ -101,12 +92,8 @@ func (h *Handlers) resumeEpic(w http.ResponseWriter, r *http.Request) {
 	writeEpicResult(w, 0, nil, nil)
 }
 
-// maxCancelReason bounds the reason copied onto the run and every child log.
 const maxCancelReason = 500
 
-// cancelEpic abandons a run and closes its open children through the ticket
-// close path, in one transaction. The body is optional: JSON {"reason"} or
-// the page's form field. Branches and receipts stay.
 func (h *Handlers) cancelEpic(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Reason string `json:"reason"`
@@ -137,7 +124,7 @@ func (h *Handlers) cancelEpic(w http.ResponseWriter, r *http.Request) {
 	changed, err := epics.Cancel(h.DB, r.PathValue("id"), body.Reason, who, func(tx *gorm.DB, child db.Ticket) error {
 		fresh, err := closeTicketTx(tx, child.ID)
 		if errors.Is(err, errAlreadyClosed) {
-			return nil // a human closed it while the cancel ran
+			return nil
 		}
 		if err != nil {
 			return err
@@ -154,8 +141,7 @@ func (h *Handlers) cancelEpic(w http.ResponseWriter, r *http.Request) {
 	writeEpicResult(w, http.StatusOK, map[string]int{"closed": len(closed)}, err)
 }
 
-// mergeFinalEpic records the human final merge: the caller attests the
-// integration branch is on base and names the resulting head SHA. Golem
+// Decision: the human attests the integration branch is merged to base; Golem
 // never merges to base itself.
 func (h *Handlers) mergeFinalEpic(w http.ResponseWriter, r *http.Request) {
 	var body struct {
@@ -261,7 +247,6 @@ func (h *Handlers) startEpic(w http.ResponseWriter, r *http.Request) {
 	writeEpicResult(w, http.StatusOK, map[string]int{"created": created}, err)
 }
 
-// integrateEpicNode records a receipt by hand (repos without GitHub sync).
 func (h *Handlers) integrateEpicNode(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		SHA string `json:"sha"`
@@ -288,8 +273,8 @@ func (h *Handlers) postEpicVerdict(w http.ResponseWriter, r *http.Request) {
 	}
 	v = db.TesterVerdict{EpicID: r.PathValue("id"), EpicNodeKey: v.EpicNodeKey, HeadSHA: v.HeadSHA, BaseSHA: v.BaseSHA,
 		Verdict: v.Verdict, Scenarios: v.Scenarios, Evidence: v.Evidence, Backend: v.Backend}
-	// A shem vouches only for the child it holds; the final candidate
-	// (empty key) is never a shem's to pass.
+	// Decision: a shem vouches only for the child it holds; the final
+	// candidate is never a shem's to pass.
 	if v.EpicNodeKey == "" {
 		http.Error(w, "epic_node_key is required", http.StatusBadRequest)
 		return
@@ -305,7 +290,6 @@ func (h *Handlers) postEpicVerdict(w http.ResponseWriter, r *http.Request) {
 	}
 	revise := false
 	err := h.DB.Transaction(func(tx *gorm.DB) error {
-		// Serialize tester decisions with gate and receipt writes on the run.
 		if err := tx.Model(&db.Epic{}).Where("id = ?", v.EpicID).Update("updated_at", time.Now()).Error; err != nil {
 			return err
 		}
@@ -319,8 +303,6 @@ func (h *Handlers) postEpicVerdict(w http.ResponseWriter, r *http.Request) {
 		if err := epics.RecordVerdict(tx, v); err != nil {
 			return err
 		}
-		// Retain late evidence for audit without moving a newer candidate or a
-		// child already integrated. The saved checkpoint names the worker's head.
 		if fresh.EpicIntegratedSHA != "" || (fresh.CheckpointSHA != nil && *fresh.CheckpointSHA != v.HeadSHA) {
 			return nil
 		}
@@ -342,10 +324,6 @@ func (h *Handlers) postEpicVerdict(w http.ResponseWriter, r *http.Request) {
 	writeEpicResult(w, http.StatusCreated, v, err)
 }
 
-// integrateCheckEpicNode is the shem side of the merge lane's gate: the
-// shem that finished a child asks whether it may merge the tested head into
-// the run's target ref, and the answer carries the per-run slot that
-// serializes those merges.
 func (h *Handlers) integrateCheckEpicNode(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		HeadSHA string `json:"head_sha"`
@@ -379,12 +357,6 @@ func (h *Handlers) integrateCheckEpicNode(w http.ResponseWriter, r *http.Request
 	writeEpicResult(w, http.StatusOK, resp, nil)
 }
 
-// integrateEpicNodeResult is the receipt end of the lane: the shem reports
-// what its merge into the target ref did, pinned to the head the gate
-// granted. A merge (or a head already contained) records the integration
-// receipt; a conflict sends the child back to revising with the conflicted
-// files as feedback; a moved head frees the slot for a fresh gate check;
-// anything else parks the child for a human.
 func (h *Handlers) integrateEpicNodeResult(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		LocalOnly bool   `json:"local_only"`
@@ -432,7 +404,7 @@ func (h *Handlers) integrateEpicNodeResult(w http.ResponseWriter, r *http.Reques
 			return err
 		case "error":
 			return scoped.parkEpicChild(fresh, "Integrating this branch into the run's integration branch failed: "+body.Detail, false)
-		default: // moved: the lease is consumed; polling retries the new head.
+		default:
 			return nil
 		}
 	})
@@ -445,8 +417,6 @@ func (h *Handlers) integrateEpicNodeResult(w http.ResponseWriter, r *http.Reques
 	writeEpicResult(w, 0, nil, err)
 }
 
-// epicChildForShem loads the child the request names and checks the calling
-// shem holds it — the same rule the verdict endpoint follows.
 func (h *Handlers) epicChildForShem(w http.ResponseWriter, r *http.Request) (db.Ticket, bool) {
 	var child db.Ticket
 	if err := h.DB.Where("epic_id = ? AND epic_node_key = ?", r.PathValue("id"), r.PathValue("key")).
@@ -457,10 +427,6 @@ func (h *Handlers) epicChildForShem(w http.ResponseWriter, r *http.Request) (db.
 	return child, h.writeTicketOwnership(w, r, child.ID)
 }
 
-// bounceIntegration sends a child whose integration failed as code back to
-// revising with the failure as feedback — the same transition a human's
-// request-changes performs, with the same attempt cap the add-on's monitor
-// applies, so an unfixable conflict cannot loop an agent forever.
 func (h *Handlers) bounceIntegrationTx(tx *gorm.DB, child db.Ticket, headSHA, feedback string) (bool, error) {
 	scoped := *h
 	scoped.DB = tx
@@ -493,9 +459,6 @@ func (h *Handlers) pushIntegrationRevision(child db.Ticket) {
 	h.Hub.Push(*child.AssignedShem, ws.WSMessage{Type: "ticket_revise", TicketID: &child.ID, Repo: child.RepoRemote}) //nolint:errcheck
 }
 
-// notifyIntegratedChildClosed releases the shem's worktree after a receipt or
-// a run cancel made the child terminal. The phase is committed before this
-// notification is sent.
 func (h *Handlers) notifyIntegratedChildClosed(child db.Ticket) {
 	if child.AssignedShem == nil || h.Hub == nil {
 		return
@@ -503,9 +466,6 @@ func (h *Handlers) notifyIntegratedChildClosed(child db.Ticket) {
 	h.Hub.Push(*child.AssignedShem, ws.WSMessage{Type: "ticket_closed", TicketID: &child.ID, Repo: child.RepoRemote}) //nolint:errcheck
 }
 
-// parkEpicChild moves a child to needs-attention with the reason on the
-// activity log: the integration lane could not land it and a human has to
-// look. A recoverable park also marks the ticket for automatic diagnosis.
 func (h *Handlers) parkEpicChild(child db.Ticket, message string, recoverable bool) error {
 	return h.DB.Transaction(func(tx *gorm.DB) error {
 		updates := db.PhaseUpdates("needs-attention")
@@ -532,11 +492,6 @@ func (h *Handlers) parkEpicChild(child db.Ticket, message string, recoverable bo
 	})
 }
 
-// --- Plan-generation jobs -----------------------------------------------
-
-// RegisterEpicPlanJobRoutes adds the plan-generation job routes. The
-// generate/status pair is session-authenticated for the page; the rest are
-// shem-authenticated, mirroring the ticket claim pattern.
 func (h *Handlers) RegisterEpicPlanJobRoutes(mux *http.ServeMux) {
 	session := func(p rbac.Permission, f http.HandlerFunc) http.Handler {
 		return auth.RequireSession(h.DB)(rbac.Require(p)(f))
@@ -552,9 +507,6 @@ func (h *Handlers) RegisterEpicPlanJobRoutes(mux *http.ServeMux) {
 	mux.Handle("POST /api/epics/plan-jobs/{id}/result", auth.RequireAPIKey(h.DB)(http.HandlerFunc(h.resultPlanJob)))
 }
 
-// writePlanJobResult maps plan-job errors to statuses; like the ticket
-// claim handlers, ownership and availability conflicts are 409s, never
-// disguised as server failures.
 func writePlanJobResult(w http.ResponseWriter, status int, body any, err error) {
 	switch {
 	case errors.Is(err, epics.ErrNotFound), errors.Is(err, epics.ErrPlanJobNotFound):

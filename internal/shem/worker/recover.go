@@ -19,10 +19,6 @@ import (
 	"github.com/leonp92/golem/internal/ticket"
 )
 
-// RecoverTicket ensures the local repo is in the correct state for resuming a
-// checkpointed ticket, then reconstructs the ticket's local state files.
-// setup is the adapter's WorktreeSetup, run on a newly created worktree.
-// Idempotent: safe to call on an already-present worktree.
 func RecoverTicket(ctx context.Context, claim *client.ClaimResponse, cfg *config.Config, setup func(string) error) error {
 	if claim.CheckpointPhase == nil || claim.CheckpointSHA == nil {
 		return fmt.Errorf("RecoverTicket: claim has no checkpoint data")
@@ -43,7 +39,6 @@ func RecoverTicket(ctx context.Context, claim *client.ClaimResponse, cfg *config
 
 	created := false
 	if _, err := os.Stat(worktreePath); os.IsNotExist(err) {
-		// Fetch in case the branch was pushed; ignore errors (no_push mode has no remote branch).
 		_ = fetchBranchForAgent(ctx, repoPath, claim.RepoRemote, worktreeBranch)
 		if err := ensureWorktree(ctx, repoPath, worktreePath, worktreeBranch); err != nil {
 			return fmt.Errorf("RecoverTicket: worktree: %w", err)
@@ -57,7 +52,6 @@ func RecoverTicket(ctx context.Context, claim *client.ClaimResponse, cfg *config
 		}
 	}
 
-	// After the reset, which would otherwise undo it.
 	if created {
 		if err := setup(worktreePath); err != nil {
 			return fmt.Errorf("RecoverTicket: worktree setup: %w", err)
@@ -75,9 +69,6 @@ func RecoverTicket(ctx context.Context, claim *client.ClaimResponse, cfg *config
 	return nil
 }
 
-// RecoverTicketForRetry keeps an existing worktree's uncommitted edits when it
-// is already on this ticket's branch. If the retry lands on another shem with
-// no matching worktree, it falls back to the saved commit checkpoint.
 func RecoverTicketForRetry(ctx context.Context, claim *client.ClaimResponse, cfg *config.Config, setup func(string) error) error {
 	if claim.CheckpointPhase == nil || claim.CheckpointSHA == nil {
 		return fmt.Errorf("RecoverTicketForRetry: claim has no checkpoint data")
@@ -100,9 +91,6 @@ func RecoverTicketForRetry(ctx context.Context, claim *client.ClaimResponse, cfg
 		}
 		return nil
 	} else if _, statErr := os.Stat(worktreePath); statErr == nil {
-		// An existing but detached or unreadable worktree may contain edits.
-		// RecoverTicket hard-resets existing worktrees, so do not fall through
-		// and risk discarding those edits when branch inspection failed.
 		return fmt.Errorf("RecoverTicketForRetry: existing worktree branch is unreadable; refusing to reset it: %w", err)
 	} else if !os.IsNotExist(statErr) {
 		return fmt.Errorf("RecoverTicketForRetry: inspect worktree: %w", statErr)
@@ -119,9 +107,6 @@ func currentBranch(ctx context.Context, worktreePath string) (string, error) {
 	return strings.TrimSpace(string(out)), nil
 }
 
-// fetchBranchForAgent updates origin/<branch> in the agent's repo without
-// handing it the token: root fetches into the push mirror, then the agent
-// fetches from a bundle of that branch.
 func fetchBranchForAgent(ctx context.Context, repoPath, remote, branch string) error {
 	mirror := pushMirrorPath(repoPath)
 	if err := ensurePushMirror(ctx, mirror, remote); err != nil {
@@ -150,8 +135,6 @@ func fetchBranchForAgent(ctx context.Context, repoPath, remote, branch string) e
 	return gitRun(ctx, repoPath, "fetch", bundle, "+"+ref+":refs/remotes/origin/"+branch)
 }
 
-// ensureWorktree adds a git worktree at worktreePath on branch, preferring the
-// local branch (covers no_push mode) and falling back to origin/<branch>.
 func ensureWorktree(ctx context.Context, repoPath, worktreePath, branch string) error {
 	if gitRun(ctx, repoPath, "rev-parse", "--verify", branch) == nil {
 		return gitRun(ctx, repoPath, "worktree", "add", worktreePath, branch)
@@ -162,7 +145,6 @@ func ensureWorktree(ctx context.Context, repoPath, worktreePath, branch string) 
 	return fmt.Errorf("branch %q not found locally or on origin", branch)
 }
 
-// blogEntryJSON matches the JSON schema written by blog.Writer (base golem).
 type blogEntryJSON struct {
 	Role      string    `json:"role"`
 	Type      string    `json:"type"`
@@ -170,9 +152,6 @@ type blogEntryJSON struct {
 	Timestamp time.Time `json:"timestamp"`
 }
 
-// ReconstructState writes state.json and log.jsonl into ticketDir from the
-// data carried in the ClaimResponse. The directory is created if absent.
-// worktreePath is the expected worktree path for the ticket (used by ticket.Load).
 func ReconstructState(ticketDir, worktreePath string, claim *client.ClaimResponse) error {
 	if err := os.MkdirAll(ticketDir, 0o755); err != nil {
 		return err
@@ -186,14 +165,10 @@ func ReconstructState(ticketDir, worktreePath string, claim *client.ClaimRespons
 		return err
 	}
 
-	// Write log.jsonl — one JSON blog.Entry line per log entry so blog.ReadAll can parse them.
 	f, err := os.Create(filepath.Join(ticketDir, "log.jsonl")) //nolint:gosec
 	if err != nil {
 		return err
 	}
-	// Closed explicitly at the end rather than deferred: this file is being
-	// written, so a close error means the recovered log is incomplete and
-	// the caller must hear about it.
 	enc := json.NewEncoder(f)
 	for _, e := range claim.LogEntries {
 		entry := blogEntryJSON{
@@ -203,37 +178,13 @@ func ReconstructState(ticketDir, worktreePath string, claim *client.ClaimRespons
 			Timestamp: e.CreatedAt,
 		}
 		if err := enc.Encode(entry); err != nil {
-			_ = f.Close() // the encode error is the one worth reporting
+			_ = f.Close()
 			return err
 		}
 	}
 	return f.Close()
 }
 
-// RestoreDesignDocuments makes the design documents a resumed ticket's
-// remaining phases read from disk — spec.md for the plan phase, plan.md and
-// spec.md for implementation — exist on this host. A design phase writes its
-// document only into the ticket directory of the host that ran it, so a
-// checkpoint resume on a fresh shem or container used to skip the design
-// phases and implement from a plan that was not there: the implement prompt
-// cats .golem/tickets/<id>/plan.md, gets nothing, and the reviewer later
-// finds no plan.
-//
-// The orchestrator keeps a copy of each document: the phase posts it as a
-// SPEC/PLAN log entry before validation runs, and every claim carries the
-// ticket's full log. A missing local file is restored from that copy — in
-// manual-approval mode, exactly the text the human approved. A present local
-// file always wins: it is what validation actually ran against. Restored or
-// present, every required document is re-checked for content, the same floor
-// requireDesignDocument applies after a phase.
-//
-// A required document that exists in neither place fails the resume for
-// brainstorm and plan checkpoints: the next phase exists only to produce or
-// consume that document, and continuing is the silent plan-free run this
-// function exists to remove. Later checkpoints (a crashed implementation or
-// review) restore what they can and only log a gap — those resumes ran
-// without the documents before, and the tickets are already past the phases
-// that read them.
 func RestoreDesignDocuments(ticketDir string, claim *client.ClaimResponse) error {
 	checkpoint := safeDeref(claim.CheckpointPhase)
 	documents, strict := designDocsForCheckpoint(checkpoint, claim.RetryPhase)
@@ -260,15 +211,8 @@ func RestoreDesignDocuments(ticketDir string, claim *client.ClaimResponse) error
 	return nil
 }
 
-// designDocsForCheckpoint returns the design documents the phases after a
-// checkpoint read, and whether a document missing everywhere must fail the
-// resume. Brainstorm and plan are strict: their successor phases exist to
-// produce or consume those files. Later checkpoints restore best-effort.
 func designDocsForCheckpoint(checkpoint, retryPhase string) (documents []string, strict bool) {
 	spec, plan := designPhases["brainstorm"].document, designPhases["plan"].document
-	// A retry checkpoint marks where the failed phase stopped, so that phase's
-	// output may not exist yet. Restore only its inputs; requiring plan.md while
-	// retrying plan would reject the very retry that is meant to create it.
 	switch retryPhase {
 	case "brainstorm":
 		return nil, false
@@ -289,11 +233,6 @@ func designDocsForCheckpoint(checkpoint, retryPhase string) (documents []string,
 	}
 }
 
-// latestDocumentEntry returns the content of the most recent document entry
-// for document (SPEC for spec.md, PLAN for plan.md) in entries. Documents
-// are singletons per ticket on the orchestrator — re-posts upsert — so at
-// most one entry per kind exists; scanning from the end tolerates history
-// from before that invariant.
 func latestDocumentEntry(entries []db.LogEntry, document string) (string, bool) {
 	kind := ""
 	for _, dp := range designPhases {
@@ -309,8 +248,6 @@ func latestDocumentEntry(entries []db.LogEntry, document string) (string, bool) 
 	return "", false
 }
 
-// Retain the pinned base and local metadata through a revision or restart.
-// On a new host, derive the original base from the fetched branch history.
 func restoredTicketState(ticketDir, worktreePath string, claim *client.ClaimResponse) (*ticket.State, error) {
 	state, err := ticket.Load(ticketDir)
 	if os.IsNotExist(err) {
@@ -347,25 +284,6 @@ func restoredTicketState(ticketDir, worktreePath string, claim *client.ClaimResp
 	return state, nil
 }
 
-// CloneIfMissing clones remote into repoPath when there is no git repository
-// there yet. Only http/https/ssh/git URL schemes are permitted, to prevent git
-// ext:: injection.
-//
-// "Missing" means no git repository, not merely no directory. The earlier
-// os.IsNotExist check was wrong in a way that produced a baffling failure: a
-// directory that exists but is not a repository — an empty volume mount, or
-// one where a previous run's `golem init` had already created .golem —
-// silently skipped the clone, and the first git command to follow died with
-//
-//	creating worktree: git worktree add: exit status 128
-//	fatal: not a git repository (or any of the parent directories): .git
-//
-// several steps away from the actual cause.
-//
-// A directory that already contains something other than a git repository is
-// reported rather than cloned into: git clone refuses a non-empty target, and
-// working around that with init-plus-fetch would be operating on a directory
-// whose contents nobody has explained.
 func CloneIfMissing(ctx context.Context, repoPath, remote string) error {
 	if isGitRepo(repoPath) {
 		return nil
@@ -373,7 +291,6 @@ func CloneIfMissing(ctx context.Context, repoPath, remote string) error {
 	entries, err := os.ReadDir(repoPath)
 	switch {
 	case os.IsNotExist(err):
-		// Nothing there at all: the ordinary first-clone case.
 	case err != nil:
 		return fmt.Errorf("inspecting %s: %w", repoPath, err)
 	case len(entries) > 0:
@@ -395,10 +312,6 @@ func plural(n int) string {
 	return "ies"
 }
 
-// isGitRepo reports whether repoPath is the root of a git repository. Checks
-// for .git rather than running git, so it cannot be confused by a parent
-// directory that happens to be a repository — which is exactly what the old
-// failure message ("or any of the parent directories") was complaining about.
 func isGitRepo(repoPath string) bool {
 	_, err := os.Stat(filepath.Join(repoPath, ".git"))
 	return err == nil
@@ -413,9 +326,6 @@ func isSafeRemote(remote string) bool {
 	return false
 }
 
-// gitRun runs a git sub-command in dir (empty string means no Dir override).
-// Inside a repo it runs as the agent (asAgent); only the clone, with no dir,
-// runs as root.
 func gitRun(ctx context.Context, dir string, args ...string) error {
 	cmd := exec.CommandContext(ctx, "git", args...) //nolint:gosec
 	if dir != "" {

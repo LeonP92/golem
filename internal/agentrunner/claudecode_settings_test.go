@@ -9,8 +9,6 @@ import (
 	"testing"
 )
 
-// settingsWriters are the two code paths that write .claude/settings.json.
-// Both must merge into what is already there, never overwrite it.
 var settingsWriters = []struct {
 	name  string
 	write func(t *testing.T, root string) error
@@ -92,8 +90,6 @@ func assertGolemRules(t *testing.T, p parsedSettings) {
 	}
 }
 
-// The committed file grants the project's gate
-// scripts and carries other fields; a ticket worktree must keep all of it.
 func TestSettingsWritersPreserveCommittedSettings(t *testing.T) {
 	committed := `{
   "permissions": {
@@ -126,7 +122,6 @@ func TestSettingsWritersPreserveCommittedSettings(t *testing.T) {
 			if !slices.Contains(p.deny, "Bash(curl *)") {
 				t.Error("committed deny entry was dropped")
 			}
-			// Existing order first, golem's additions after.
 			if p.allow[1] != "Bash(sh scripts/*)" {
 				t.Errorf("existing allow order not kept: %v", p.allow[:3])
 			}
@@ -143,15 +138,13 @@ func TestSettingsWritersPreserveCommittedSettings(t *testing.T) {
 			if data[len(data)-1] != '\n' {
 				t.Error("settings.json has no trailing newline")
 			}
-			if escapedAmp := []byte{92 /* backslash */, 'u', '0', '0', '2', '6'}; bytes.Contains(data, escapedAmp) {
+			if escapedAmp := []byte{92, 'u', '0', '0', '2', '6'}; bytes.Contains(data, escapedAmp) {
 				t.Errorf("a rule containing && was HTML-escaped:\n%s", data)
 			}
 		})
 	}
 }
 
-// With nothing committed the output is exactly what WorktreeSetup always
-// wrote (golem's two lists), now with a trailing newline.
 func TestSettingsWritersWithoutExistingFile(t *testing.T) {
 	var doc struct {
 		Permissions struct {
@@ -180,8 +173,6 @@ func TestSettingsWritersWithoutExistingFile(t *testing.T) {
 	}
 }
 
-// A file the agent could not parse either is replaced with golem's defaults
-// rather than failing worktree creation; `golem init` has always done this.
 func TestSettingsWritersReplaceUnusableFile(t *testing.T) {
 	cases := []struct{ name, content string }{
 		{"malformed", `{"permissions": {"allow": [`},
@@ -202,7 +193,6 @@ func TestSettingsWritersReplaceUnusableFile(t *testing.T) {
 			})
 		}
 	}
-	// What is still usable around the broken part survives.
 	root := t.TempDir()
 	writeSettings(t, root, `{"permissions": {"allow": "Bash(*)", "deny": ["Bash(curl *)"]}, "env": {"A": "1"}}`)
 	if err := (ClaudeCode{}).WorktreeSetup(root); err != nil {
@@ -217,8 +207,6 @@ func TestSettingsWritersReplaceUnusableFile(t *testing.T) {
 	}
 }
 
-// A second run changes nothing, and a committed file that already carries
-// golem's rules is not rewritten at all, so the worktree stays clean.
 func TestSettingsWritersAreIdempotent(t *testing.T) {
 	for _, w := range settingsWriters {
 		t.Run(w.name, func(t *testing.T) {
@@ -237,10 +225,9 @@ func TestSettingsWritersAreIdempotent(t *testing.T) {
 		})
 	}
 
-	// Already complete, in a layout golem would not produce itself: untouched.
 	allow, _ := json.Marshal(append([]string{"Bash(gofmt *)"}, claudeCodeAllowList...))
 	deny, _ := json.Marshal(claudeCodeDenyList)
-	committed := `{"permissions": {"allow": ` + string(allow) + `, "deny": ` + string(deny) + `}}` // no newline
+	committed := `{"permissions": {"allow": ` + string(allow) + `, "deny": ` + string(deny) + `}}`
 	root := t.TempDir()
 	writeSettings(t, root, committed)
 	if err := (ClaudeCode{}).WorktreeSetup(root); err != nil {
@@ -251,11 +238,6 @@ func TestSettingsWritersAreIdempotent(t *testing.T) {
 	}
 }
 
-// The Edit rule must be anchored to the settings file's directory. Claude Code
-// resolves an unanchored pattern against the session's current directory, so
-// with "Edit(**)" an agent that cd's into its worktree can no longer write the
-// ticket's spec.md or plan.md one level up, and --print cannot answer the
-// permission prompt that follows.
 func TestEditRuleIsAnchoredToSettingsRoot(t *testing.T) {
 	if !slices.Contains(claudeCodeAllowList, "Edit(/**)") {
 		t.Errorf("allow list lacks the anchored Edit(/**) rule: %v", claudeCodeAllowList)

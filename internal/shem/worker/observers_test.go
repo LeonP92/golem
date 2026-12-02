@@ -12,12 +12,6 @@ import (
 	"github.com/leonp92/golem/internal/models"
 )
 
-// The observers used to be an instruction in the developer role, run by the
-// agent from its own shell. Claude Code strips CLAUDE_CODE_OAUTH_TOKEN from
-// that shell, so the nested `claude` every observer needs reported "Not
-// logged in" on every ticket and nothing was ever observed. These pin that
-// the shem runs them itself, the way it runs the review gate.
-
 func TestRunObserversDispatchesEachRoleOverTheWholeBranch(t *testing.T) {
 	repo, worktree, head := observerFixture(t, "convention-enforcer", "spec-adherence")
 	calls, envDump := fakeGolemOnPath(t)
@@ -48,8 +42,6 @@ func TestRunObserversDispatchesEachRoleOverTheWholeBranch(t *testing.T) {
 	}
 }
 
-// A repository opts out of an observer by deleting its role file; the shem
-// has no other way to know which watchers a repository wants.
 func TestRunObserversSkipsARoleTheRepositoryRemoved(t *testing.T) {
 	repo, worktree, _ := observerFixture(t, "spec-adherence")
 	calls, _ := fakeGolemOnPath(t)
@@ -95,8 +87,6 @@ func TestPromptsLeaveTheObserversToTheShem(t *testing.T) {
 	}
 }
 
-// observerFixture builds a repository with the given observer role files and
-// a worktree holding one commit, and returns that commit.
 func observerFixture(t *testing.T, roles ...string) (repo, worktree, head string) {
 	t.Helper()
 	repo = t.TempDir()
@@ -125,8 +115,6 @@ func observerFixture(t *testing.T, roles ...string) (repo, worktree, head string
 	return repo, worktree, git("rev-parse", "HEAD")
 }
 
-// fakeGolemOnPath puts a `golem` on PATH that appends its arguments to one
-// file and its environment to another, and returns both paths.
 func fakeGolemOnPath(t *testing.T) (calls, env string) {
 	t.Helper()
 	dir := t.TempDir()

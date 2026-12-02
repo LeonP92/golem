@@ -5,16 +5,6 @@ import (
 	"testing"
 )
 
-// TestGitHubSyncPlan pins the startup decision, whose defect was that it was
-// made once and never revisited: a fresh install has zero enabled repos, so
-// the worker was never constructed, so enabling the first repository through
-// the UI did nothing until someone restarted the orchestrator. The settings
-// page meanwhile says "Golem polls every 15 minutes".
-//
-// The fix is the third row: a token is enough to start the worker, and
-// Worker.ingestAll re-reads the enabled repos on every pass, so a repo
-// enabled at runtime is picked up by the next poll — or immediately by
-// Sync now, which resolves the repo by ID at trigger time.
 func TestGitHubSyncPlan(t *testing.T) {
 	tests := []struct {
 		name         string
@@ -69,8 +59,6 @@ func TestGitHubSyncPlan(t *testing.T) {
 	}
 }
 
-// TestGitHubSyncPlanNeverMentionsTheTokenValue guards the one thing this
-// function must not do with the argument it is handed.
 func TestGitHubSyncPlanNeverMentionsTheTokenValue(t *testing.T) {
 	const secret = "ghp_thisisasecretvalue"
 	for _, repos := range []int64{0, 1} {

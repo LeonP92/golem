@@ -62,6 +62,9 @@ jobs:
       - name: go vet
         run: go vet ./...
 
+      - name: comment ratchet
+        run: go run ./cmd/commentlint
+
       - name: go build
         run: go build ./...
 

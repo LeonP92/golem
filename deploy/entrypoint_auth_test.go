@@ -8,13 +8,6 @@ import (
 	"testing"
 )
 
-// runEntrypoint runs the shem entrypoint against a throwaway HOME, with the
-// final `exec golem-shem` replaced so it returns instead of starting a shem.
-// It runs as GOLEM_BACKEND=claude-code with a stub claude CLI on PATH — the
-// valid container setup these bootstrap assertions build on. seedCreds adds
-// the .credentials.json a logged-in CLAUDE_HOME mount carries. Returns the
-// combined output, exit code and the contents of $HOME/.claude.json, or ""
-// when that file does not exist.
 func runEntrypoint(t *testing.T, env map[string]string, seedBackup string, seedCreds bool) (string, int, string) {
 	t.Helper()
 	if _, err := exec.LookPath("sh"); err != nil {
@@ -82,15 +75,6 @@ func runEntrypoint(t *testing.T, env map[string]string, seedBackup string, seedC
 	return string(out), code, claudeJSON
 }
 
-// The backup restore is a CLAUDE_HOME affordance — its own comment says so —
-// but the condition never checked CLAUDE_HOME.
-//
-// With CLAUDE_HOME unset, /root/.claude is the throwaway shem-claude volume,
-// which keeps whatever an earlier run left in it. So switching from
-// CLAUDE_HOME to a headless token restored a STALE session on the next start,
-// and because the bootstrap below only runs when .claude.json is ABSENT, the
-// token never got its clean config. A container with a perfectly good
-// CLAUDE_CODE_OAUTH_TOKEN then reports "Not logged in".
 func TestEntrypointAuthBootstrap(t *testing.T) {
 	const staleSession = `{"oauthAccount":{"emailAddress":"stale@example.com"},"projects":{}}`
 
@@ -118,9 +102,6 @@ func TestEntrypointAuthBootstrap(t *testing.T) {
 	})
 
 	t.Run("CLAUDE_HOME still gets its backup restored", func(t *testing.T) {
-		// The affordance this block exists for, unchanged. The seeded
-		// .credentials.json is what a logged-in mount carries; without it the
-		// startup credential check now refuses the container.
 		out, code, cfg := runEntrypoint(t, map[string]string{
 			"CLAUDE_HOME": "/some/host/path",
 		}, staleSession, true)

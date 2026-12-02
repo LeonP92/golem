@@ -13,8 +13,6 @@ import (
 	"testing"
 )
 
-// These tests run a real policy-check binary and the generated native hooks,
-// with no provider account or model call. The fake CLI is only tool transport.
 func TestPolicyHooksLocalEndToEnd(t *testing.T) {
 	if testing.Short() {
 		t.Skip("builds local CLI")
@@ -57,8 +55,6 @@ func TestPolicyHooksLocalEndToEnd(t *testing.T) {
 			}
 		}
 	}
-	// Test the actual emitted OpenCode plugin in Node, including exception-based
-	// denial before a simulated operation. This exercises serialization too.
 	t.Run("opencode plugin", func(t *testing.T) {
 		for _, tool := range []string{"node", "sh"} {
 			if _, err := exec.LookPath(tool); err != nil {
@@ -104,8 +100,10 @@ func TestTicketScopesReadHostPolicy(t *testing.T) {
 	repo := t.TempDir()
 	os.MkdirAll(filepath.Join(repo, ".golem"), 0755)
 	os.WriteFile(filepath.Join(repo, ".golem", "config.yaml"), []byte("backend: claude-code\ntool_policy:\n  allow_network: [host.test]\n  allow_worktree_only: true\n"), 0644)
-	for _, root := range []string{filepath.Join(repo, ".golem", "tickets", "one"), filepath.Join(repo, ".golem", "tickets", "one", "worktree")} {
-		os.MkdirAll(root, 0755)
+	for _, root := range []string{filepath.Join(repo, ".golem", "tickets", "one"), filepath.Join(repo, ".golem", "tickets", "one", "worktree"),
+		filepath.Join(repo, ".golem", "tickets", "one", "qa-worktree")} {
+		os.MkdirAll(filepath.Join(root, ".golem"), 0755)
+		os.WriteFile(filepath.Join(root, ".golem", "config.yaml"), []byte("backend: claude-code\ntool_policy:\n  allow_network: [candidate.test]\n"), 0644)
 		s, err := prepareTools(root, false)
 		if err != nil {
 			t.Fatal(err)
@@ -187,7 +185,6 @@ func golemName() string {
 	return "golem"
 }
 
-// prepareTools only needs a golem on PATH, so the tests get a stand-in.
 func TestMain(m *testing.M) {
 	dir, err := os.MkdirTemp("", "golem-stub-")
 	if err != nil {

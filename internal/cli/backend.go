@@ -9,7 +9,6 @@ import (
 	"github.com/leonp92/golem/internal/models"
 )
 
-// RunnerSource is everything that decides which adapter a command builds.
 type RunnerSource struct {
 	Config        *config.Config
 	WorktreeRoot  string
@@ -17,8 +16,6 @@ type RunnerSource struct {
 	Backend       string
 }
 
-// NewRunner builds the adapter from --backend-config, else --backend, else
-// .golem/config.yaml.
 func NewRunner(src RunnerSource) (agentrunner.Adapter, error) {
 	if src.BackendConfig != "" {
 		b, err := agentrunner.LoadBackendConfig(src.BackendConfig)
@@ -56,9 +53,8 @@ func (m modelFlags) runner(cfg *config.Config, worktreeRoot string) (agentrunner
 	})
 }
 
-// resolve returns the --model value, else role_models[role], else
-// role_models[stage], else "". role_models is ignored with --backend-config
-// because .golem/config.yaml is agent-writable.
+// Decision: role_models is ignored with --backend-config because
+// .golem/config.yaml is agent-writable.
 func (m modelFlags) resolve(cfg *config.Config, role string, stage models.Stage) (string, error) {
 	id := *m.model
 	switch {
@@ -76,7 +72,6 @@ func (m modelFlags) resolve(cfg *config.Config, role string, stage models.Stage)
 	return id, nil
 }
 
-// validate reports a bad --model, --backend or --backend-config.
 func (m modelFlags) validate(cfg *config.Config) error {
 	if _, err := m.resolve(cfg, "", ""); err != nil {
 		return err

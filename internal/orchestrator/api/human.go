@@ -20,10 +20,7 @@ import (
 	"gorm.io/gorm"
 )
 
-// RegisterHumanRoutes adds human-input management and ticket action routes to mux.
 func (h *Handlers) RegisterHumanRoutes(mux *http.ServeMux) {
-	// Shem-facing: CRUD for human inputs (API key auth, scoped to the
-	// calling shem's own ticket — see writeTicketOwnership).
 	mux.Handle("POST /api/tickets/{id}/human-inputs",
 		auth.RequireAPIKey(h.DB)(http.HandlerFunc(h.createHumanInput)))
 	mux.Handle("GET /api/tickets/{id}/human-inputs",
@@ -31,31 +28,14 @@ func (h *Handlers) RegisterHumanRoutes(mux *http.ServeMux) {
 	mux.Handle("PATCH /api/tickets/{id}/human-inputs/{inputID}",
 		auth.RequireAPIKey(h.DB)(http.HandlerFunc(h.resolveHumanInput)))
 
-	// Human-facing: single action dispatcher (session auth + CSRF).
-	// RequireCSRF sits INSIDE RequireSession because it reads the expected
-	// token out of the context RequireSession populates. Without it, markup
-	// injected into the dashboard's markdown sink can make the operator's
-	// own browser POST here — same origin, so SameSite=Lax does not help —
-	// and "start" is the sole writer of intake_approved (finding S1).
+	// Decision: RequireCSRF sits inside RequireSession because it reads the
+	// expected token from the context RequireSession populates.
 	mux.Handle("POST /api/tickets/{id}/actions",
 		auth.RequireSession(h.DB)(auth.RequireCSRF(rbac.Require(rbac.PermTicketManage)(http.HandlerFunc(h.ticketAction)))))
 }
 
-// maxActionFormBytes caps the in-memory portion of a multipart action
-// submission. The dashboard only ever sends urlencoded bodies; multipart is
-// accepted for hand-written clients, and does not need to be large.
 const maxActionFormBytes = 1 << 20
 
-// ticketAction is the single dispatcher for all human-initiated ticket actions.
-// Body: {"action": "approve"|"requeue"|"close"|"needs-attention"|"request-changes"|"answer"|"start",
-//
-//	"feedback": "...",   (requeue / request-changes)
-//	"input_id": 123,     (answer)
-//	"response": "..."}   (answer)
-//
-// Also accepts application/x-www-form-urlencoded for browser form submissions.
-// Every parameter is read from the request BODY only; nothing is taken from
-// the URL query string (see the r.PostForm comment below).
 func (h *Handlers) ticketAction(w http.ResponseWriter, r *http.Request) {
 	id, err := parseIDFromPath(r)
 	if err != nil {
@@ -64,30 +44,20 @@ func (h *Handlers) ticketAction(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var body struct {
-		Action   string `json:"action"`
-		Feedback string `json:"feedback"`
-		InputID  uint   `json:"input_id"`
-		Response string `json:"response"`
-		// ReviewedBodyHash is the ticket's body_hash as it was when the
-		// page carrying this control was rendered — i.e. the fingerprint
-		// of the description the operator actually read. Only "start"
-		// uses it; see actionStart.
+		Action           string            `json:"action"`
+		Feedback         string            `json:"feedback"`
+		InputID          uint              `json:"input_id"`
+		Response         string            `json:"response"`
 		ReviewedBodyHash string            `json:"reviewed_body_hash"`
 		Models           map[string]string `json:"models"`
 		Backend          string            `json:"backend"`
-		// ManualApproval is read by set-approval-mode only. A pointer so an
-		// absent value is refused rather than read as "turn approvals off".
-		ManualApproval *bool `json:"manual_approval"`
+		ManualApproval   *bool             `json:"manual_approval"`
 	}
 
 	ct := r.Header.Get("Content-Type")
 	isURLEncoded := strings.HasPrefix(ct, "application/x-www-form-urlencoded")
 	isMultipart := strings.HasPrefix(ct, "multipart/form-data")
 	if isURLEncoded || isMultipart {
-		// ParseForm alone does not read a multipart body into PostForm —
-		// only ParseMultipartForm does — so dispatch on the content type
-		// rather than relying on r.FormValue to do it lazily (it would also
-		// re-introduce the query-string merge described below).
 		var parseErr error
 		if isMultipart {
 			parseErr = r.ParseMultipartForm(maxActionFormBytes)
@@ -98,16 +68,9 @@ func (h *Handlers) ticketAction(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "bad request", http.StatusBadRequest)
 			return
 		}
-		// r.PostForm, not r.FormValue: ParseForm merges the URL query into
-		// r.Form, so r.FormValue("action") would accept an action supplied
-		// entirely in the query string of an otherwise empty POST. That is
-		// what lets an injected <form action="/api/tickets/X/actions?action=
-		// start"> work with no form fields of its own — DOMPurify strips
-		// name= from <input> (DOM-clobbering defence), so carrying the
-		// parameters in the form's own URL is the attacker's whole trick
-		// (finding S1). The dashboard's own controls put every parameter in
-		// the body: htmx serializes hx-vals and <input name=...> into the
-		// request body for a POST.
+		// Decision: r.PostForm, not r.FormValue: ParseForm merges the URL
+		// query into r.Form, so an action in the query of an empty POST (an
+		// injected form) would be honoured.
 		body.Action = r.PostForm.Get("action")
 		body.Feedback = r.PostForm.Get("feedback")
 		body.Response = r.PostForm.Get("response")
@@ -169,11 +132,6 @@ func (h *Handlers) ticketAction(w http.ResponseWriter, r *http.Request) {
 		}
 		h.actionAnswer(w, r, id, body.InputID, body.Response)
 	case "start":
-		// Validated here, alongside the dispatcher's other per-action
-		// required parameters. An absent hash is not "no opinion" — it is
-		// exactly the shape a page cached from before this check produces,
-		// and the shape any caller wanting to skip the check would use, so
-		// it is refused rather than waved through.
 		if body.ReviewedBodyHash == "" {
 			http.Error(w, "reviewed_body_hash is required for start; "+
 				"reload the ticket page and read the description again", http.StatusBadRequest)
@@ -216,12 +174,6 @@ func (h *Handlers) actionApprove(w http.ResponseWriter, r *http.Request, id stri
 		return
 	}
 
-	// The phase change and its GitHub label write commit together, like
-	// every other transition (finding I4, round 1c). Before this, approve
-	// was a bare Update that queued nothing, so a linked ticket advancing
-	// brainstorm -> plan -> implement kept whatever golem:* label it had
-	// until some later reconcile pass noticed — and reconcile is skipped on
-	// a 304, which is what a quiet repository answers.
 	if err := h.DB.Transaction(func(tx *gorm.DB) error {
 		if err := tx.Model(&db.Ticket{}).Where("id = ?", id).
 			Update("phase", nextPhase).Error; err != nil {
@@ -254,25 +206,12 @@ func (h *Handlers) actionApprove(w http.ResponseWriter, r *http.Request, id stri
 }
 
 func (h *Handlers) actionRequeue(w http.ResponseWriter, r *http.Request, id string, feedback string, raw map[string]string, backend string) {
-	// Read before clearing so we can notify the currently-assigned shem.
 	var ticket db.Ticket
 	if err := h.DB.First(&ticket, "id = ?", id).Error; err != nil {
 		http.Error(w, "ticket not found", http.StatusNotFound)
 		return
 	}
 
-	// pending-approval is deliberately excluded alongside unassigned/closed:
-	// re-queue is a generic "unstick it" action for a ticket a shem has
-	// already touched, not a substitute for the human review that "start"
-	// performs on a never-run, externally-sourced ticket (spec Amendment 1).
-	// The phase change and its GitHub label write commit together, the same
-	// way updatePhase's do. Before fix round 1b this was a bare Update that
-	// queued nothing, so a linked ticket dropped back to unassigned kept
-	// whatever golem:* label it was last given until some later reconcile
-	// pass happened to notice — and on a quiet repo the poll answers 304 and
-	// reconcile does not run at all (finding I4). The WHERE clause is
-	// unchanged.
-	// The submitted default replaces the stored set, so merge is false.
 	cols, ok := h.selectionColumns(w, ticket, raw, backend, false, nil)
 	if !ok {
 		return
@@ -322,7 +261,6 @@ func (h *Handlers) actionRequeue(w http.ResponseWriter, r *http.Request, id stri
 		}
 	}
 
-	// Tell the currently-running shem to stop (context cancel, no worktree cleanup).
 	if ticket.AssignedShem != nil {
 		h.Hub.Push(*ticket.AssignedShem, ws.WSMessage{ //nolint:errcheck
 			Type:     "ticket_requeued",
@@ -331,7 +269,6 @@ func (h *Handlers) actionRequeue(w http.ResponseWriter, r *http.Request, id stri
 		})
 	}
 
-	// Broadcast availability to all shems watching this repo.
 	h.Hub.Broadcast(ticket.RepoRemote, ws.WSMessage{
 		Type:     "ticket_available",
 		TicketID: strPtr(id),
@@ -340,10 +277,6 @@ func (h *Handlers) actionRequeue(w http.ResponseWriter, r *http.Request, id stri
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// actionRetryCurrentStep releases a needs-attention ticket back to the pool
-// while retaining its committed checkpoint and the worker phase that failed.
-// Unlike requeue, this action must have a recoverable SHA so another shem can
-// reconstruct the same branch state before retrying it.
 func (h *Handlers) actionRetryCurrentStep(w http.ResponseWriter, r *http.Request, id, feedback string, raw map[string]string, backend string) {
 	var ticket db.Ticket
 	if err := h.DB.First(&ticket, "id = ?", id).Error; err != nil {
@@ -356,7 +289,6 @@ func (h *Handlers) actionRetryCurrentStep(w http.ResponseWriter, r *http.Request
 		return
 	}
 	if ticket.Phase == "needs-attention" && (ticket.CheckpointSHA == nil || strings.TrimSpace(*ticket.CheckpointSHA) == "") {
-		// Nothing was saved, so the current step is the first one: a requeue is the same restart.
 		h.actionRequeue(w, r, id, feedback, raw, backend)
 		return
 	}
@@ -438,9 +370,6 @@ func retryPhaseForTicket(ticket db.Ticket) string {
 	if phase := retryWorkerPhase(ticket.RetryPhase); phase != "" {
 		return phase
 	}
-	// Older needs-attention tickets predate RetryPhase. Their latest saved
-	// checkpoint identifies the next step; a failed work/review gate at the
-	// attention phase itself retries implementation against the saved head.
 	if ticket.CheckpointPhase != nil {
 		switch *ticket.CheckpointPhase {
 		case "brainstorm":
@@ -461,17 +390,6 @@ func (h *Handlers) actionClose(w http.ResponseWriter, r *http.Request, id string
 		return
 	}
 
-	// The close transition and its GitHub close-issue write commit together,
-	// so a close can never be recorded without its follow-up queued.
-	//
-	// The issue-linkage decision below is made from a row re-read inside
-	// this transaction, not from the pre-transaction read above (fix round
-	// 1b, minor m11 — the same defect class as I5). Ingest does not
-	// currently link an already-existing ticket to an issue, so no writer
-	// moves issue_number from NULL to non-NULL today, but deciding a
-	// follow-up write from a snapshot this transaction has already
-	// superseded is the pattern that produced I5, and it is applied
-	// family-wide here rather than left as the one remaining instance.
 	txErr := h.DB.Transaction(func(tx *gorm.DB) error {
 		_, err := closeTicketTx(tx, id)
 		return err
@@ -495,9 +413,6 @@ func (h *Handlers) actionClose(w http.ResponseWriter, r *http.Request, id string
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// closeTicketTx moves a ticket to closed and queues its linked issue's
-// close in tx, dropping its open questions, returning the closed row;
-// errAlreadyClosed when it was.
 func closeTicketTx(tx *gorm.DB, id string) (db.Ticket, error) {
 	var fresh db.Ticket
 	result := tx.Model(&db.Ticket{}).
@@ -529,29 +444,15 @@ func closeTicketTx(tx *gorm.DB, id string) (db.Ticket, error) {
 	return fresh, nil
 }
 
-// errAlreadyClosed signals that the ticket was already in the closed phase
-// when a close action was attempted.
 var errAlreadyClosed = errors.New("ticket already closed")
 
-// errNotRequeueable signals that the ticket was unassigned, closed, or still
-// awaiting intake approval when a requeue action was attempted.
 var errNotRequeueable = errors.New("ticket is not requeueable")
 
-// errNotFlaggable signals that the ticket did not exist, or was still
-// awaiting intake approval, when a needs-attention action was attempted.
 var errNotFlaggable = errors.New("ticket is not flaggable")
 
-// errNotInReview signals that the ticket left ready-for-review before a
-// request-changes submitted from the review screen could move it to revising.
 var errNotInReview = errors.New("ticket is not in ready-for-review")
 
 func (h *Handlers) actionNeedsAttention(w http.ResponseWriter, r *http.Request, id string) {
-	// pending-approval is excluded for the same reason requeue excludes it:
-	// flagging a never-run, externally-sourced ticket moves it into a phase
-	// that requeue *does* release, routing around the intake review
-	// (spec Amendment 1).
-	// As in actionRequeue, the phase change and its GitHub label write commit
-	// together (finding I4). The WHERE clause is unchanged.
 	txErr := h.DB.Transaction(func(tx *gorm.DB) error {
 		result := tx.Model(&db.Ticket{}).
 			Where("id = ? AND phase != 'pending-approval'", id).
@@ -598,8 +499,6 @@ func (h *Handlers) actionRequestChanges(w http.ResponseWriter, r *http.Request, 
 		h.requestChangesFromReview(w, r, ticket, feedback, raw, backend)
 		return
 	}
-	// The pending-approval path reruns brainstorm or plan on an already-claimed
-	// ticket and never reaches the revise stage, so it writes no selections.
 
 	var hi db.HumanInput
 	if err := h.DB.
@@ -636,19 +535,11 @@ func (h *Handlers) actionRequestChanges(w http.ResponseWriter, r *http.Request, 
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// requestChangesFromReview handles request-changes submitted while a ticket
-// is in ready-for-review: it moves the ticket to revising and wakes the
-// assigned shem, instead of resolving a (nonexistent) pending approval.
 func (h *Handlers) requestChangesFromReview(w http.ResponseWriter, r *http.Request, ticket db.Ticket, feedback string, raw map[string]string, backend string) {
 	if ticket.AssignedShem == nil {
 		http.Error(w, "ticket has no assigned shem; use requeue instead", http.StatusConflict)
 		return
 	}
-	// As in actionApprove and actionRequeue, the phase change and its GitHub
-	// label write commit together (finding I4, round 1c). The WHERE clause is
-	// unchanged.
-	// merge: a revise-stage override leaves the other stages alone. Pinned to
-	// the assigned shem, which is the one that runs the revision.
 	var pinned *db.Shem
 	if len(raw) > 0 {
 		shem, err := h.shemRow(*ticket.AssignedShem)
@@ -768,7 +659,6 @@ func (h *Handlers) actionAnswer(w http.ResponseWriter, r *http.Request, id strin
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// nextApprovalPhase returns the next phase for an approval transition.
 func nextApprovalPhase(current string) (string, bool) {
 	switch current {
 	case "brainstorm":
@@ -779,7 +669,6 @@ func nextApprovalPhase(current string) (string, bool) {
 	return "", false
 }
 
-// appendLog inserts a LogEntry for the given ticket, assigning the next sequence_num.
 func (h *Handlers) appendLog(ticketID string, entryType, fromRole, toRole, message string) error {
 	var maxSeq struct{ Max *uint }
 	h.DB.Model(&db.LogEntry{}).

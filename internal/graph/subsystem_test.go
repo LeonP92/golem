@@ -17,7 +17,6 @@ func TestSubsystemForPath(t *testing.T) {
 		{"", "misc"},
 		{"internal", "misc"},
 		{"internal\\graph", "graph"},
-		// Vendored-source conventions land on the meaningful segment.
 		{"staging/src/example.com/api/core/v1", "api"},
 		{"staging/src/example.com/apimachinery/pkg/util/errors", "apimachinery"},
 		{"third_party/protobuf/src/google", "protobuf"},
@@ -31,8 +30,6 @@ func TestSubsystemForPath(t *testing.T) {
 	}
 }
 
-// Oversized single-bucket case: 400 modules pre-tagged as one cluster
-// should redistribute across their natural next-level segments.
 func TestCoarsenSubsystems_oversizedVendorRoot(t *testing.T) {
 	graphs := make([]ModuleGraph, 0, 400)
 	orgs := []string{"api", "apimachinery", "client-go", "kubectl"}
@@ -59,7 +56,6 @@ func TestCoarsenSubsystems_oversizedVendorRoot(t *testing.T) {
 	}
 }
 
-// Clusters already under the cap are untouched.
 func TestCoarsenSubsystems_noOversizedNoop(t *testing.T) {
 	graphs := []ModuleGraph{
 		{Module: "internal/graph", Subsystem: "graph"},
@@ -78,7 +74,6 @@ func TestCoarsenSubsystems_noOversizedNoop(t *testing.T) {
 	}
 }
 
-// Shallow paths that can't descend further terminate cleanly.
 func TestCoarsenSubsystems_shallowPathsAccepted(t *testing.T) {
 	graphs := make([]ModuleGraph, 300)
 	for i := range graphs {

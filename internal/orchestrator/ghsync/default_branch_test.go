@@ -12,10 +12,6 @@ import (
 	"github.com/leonp92/golem/internal/orchestrator/ghsync"
 )
 
-// failingDefaultBranchGH answers DefaultBranch with an error (or an empty
-// name) for the first n calls, then behaves like the wrapped fake. The fake's
-// own FailNext lever cannot be used here: it fires on whichever method is
-// called first, which for an ingest pass is ListIssuesSince.
 type failingDefaultBranchGH struct {
 	*github.Fake
 	remaining int
@@ -36,16 +32,6 @@ func (g *failingDefaultBranchGH) DefaultBranch(ctx context.Context, owner, repo 
 	return g.Fake.DefaultBranch(ctx, owner, repo)
 }
 
-// TestCreateTicketUsesTheRepositoryDefaultBranch is the evidence that
-// DefaultBranch is consulted at all. Mutation M21 — deleting the call and
-// hardcoding "main" — passed the entire suite, because nothing anywhere
-// asserted a ticket's base_branch against a repository whose default is not
-// "main".
-//
-// base_branch is not cosmetic: enqueuePRIfReady takes it verbatim into the
-// pull request, so a wrong value either 422s every attempt until the outbox
-// row parks, or opens the pull request into a non-default branch where
-// "Closes #N" silently never fires.
 func TestCreateTicketUsesTheRepositoryDefaultBranch(t *testing.T) {
 	for _, defaultBranch := range []string{"main", "master", "develop", "trunk"} {
 		t.Run(defaultBranch, func(t *testing.T) {
@@ -75,20 +61,6 @@ func TestCreateTicketUsesTheRepositoryDefaultBranch(t *testing.T) {
 	}
 }
 
-// TestCreateTicketRetriesWhenDefaultBranchFails covers carry-forward item 5.
-// createTicketFromIssue silently fell back to "main" on any DefaultBranch
-// failure, so one transient 403 or secondary rate limit at the moment an
-// issue was first ingested permanently pinned that ticket's base_branch to
-// "main" — with the error not logged, not recorded on the repo row, not
-// retried and not surfaced anywhere.
-//
-// The failure now propagates into the existing partial-failure guard, which
-// leaves the cursor and the ETag where they are, so the next poll retries the
-// issue and gets the right branch. It costs one poll interval for that one
-// issue, which is the correct price for a transient API error.
-//
-// Verified against HEAD f834145 before the fix: a ticket was created
-// immediately with base_branch="main" and repo.LastError was empty.
 func TestCreateTicketRetriesWhenDefaultBranchFails(t *testing.T) {
 	cases := []struct {
 		name  string
@@ -115,9 +87,6 @@ func TestCreateTicketRetriesWhenDefaultBranchFails(t *testing.T) {
 			}
 
 			s := ghsync.NewSyncer(gdb, gh)
-			// The pass itself is not an error to the caller — one bad issue
-			// must not abandon the rest of the page — but it must be
-			// recorded and the cursor must not move.
 			if err := s.IngestRepo(context.Background(), repo); err != nil {
 				t.Fatalf("IngestRepo: %v", err)
 			}
@@ -143,7 +112,6 @@ func TestCreateTicketRetriesWhenDefaultBranchFails(t *testing.T) {
 					*after.LastIssueSync)
 			}
 
-			// The next poll retries the issue and gets the real branch.
 			if err := s.IngestRepo(context.Background(), repo); err != nil {
 				t.Fatalf("second IngestRepo: %v", err)
 			}

@@ -1,0 +1,68 @@
+{{define "command_center"}}{{with .CC}}
+<section class="mb-8 space-y-6" id="command-center">
+  <div class="flex flex-wrap gap-2">
+    <div class="flex items-baseline gap-2 px-4 py-2 rounded-full bg-base-100 shadow-sm"><span class="text-xl font-semibold {{if .Cards}}text-warning{{end}}">{{len .Cards}}</span><span class="text-xs text-base-content/60">need you</span></div><div class="flex items-baseline gap-2 px-4 py-2 rounded-full bg-base-100 shadow-sm"><span class="text-xl font-semibold ">{{len $.Tickets}}</span><span class="text-xs text-base-content/60">active</span></div><div class="flex items-baseline gap-2 px-4 py-2 rounded-full bg-base-100 shadow-sm"><span class="text-xl font-semibold ">{{.Recovering}}</span><span class="text-xs text-base-content/60">recovering</span></div><div class="flex items-baseline gap-2 px-4 py-2 rounded-full bg-base-100 shadow-sm"><span class="text-xl font-semibold ">{{len .Quiet}}</span><span class="text-xs text-base-content/60">quiet 6h+</span></div><div class="flex items-baseline gap-2 px-4 py-2 rounded-full bg-base-100 shadow-sm"><span class="text-xl font-semibold ">{{.ShemsOnline}}<span class="text-base-content/40 text-base"> / {{len .Shems}}</span></span><span class="text-xs text-base-content/60">shems online</span></div><div class="flex items-baseline gap-2 px-4 py-2 rounded-full bg-base-100 shadow-sm"><span class="text-xl font-semibold ">{{len .Epics}}</span><span class="text-xs text-base-content/60">epics</span></div>
+  </div>
+
+  {{if .Cards}}
+  <div>
+    <h2 class="font-semibold mb-2">Needs your eyes</h2>
+    <div class="grid gap-3 md:grid-cols-2">
+      {{range .Cards}}<div class="card bg-base-100 shadow-sm p-4 flex flex-col gap-2 border-l-4 border-{{if eq .Kind "blocker"}}error{{else if eq .Kind "review"}}success{{else}}warning{{end}}">
+        <div class="flex justify-between items-start gap-3"><div class="min-w-0"><div class="text-xs font-semibold uppercase tracking-wide text-{{if eq .Kind "blocker"}}error{{else if eq .Kind "review"}}success{{else}}warning{{end}}">{{if eq .Kind "blocker"}}Needs attention{{else if eq .Kind "question"}}Question{{else if eq .Kind "approval"}}Pending approval{{else}}Ready for review{{end}}</div><div class="font-medium truncate">{{displayTitle .Ticket.Title .Ticket.Description}}</div></div><div class="text-right shrink-0"><a class="link text-xs text-base-content/60" href="/tickets/{{.Ticket.ID}}">#{{slice .Ticket.ID 0 8}}</a><div class="text-xs text-base-content/40">{{.When}}</div></div></div>
+        <p class="text-sm text-base-content/70 break-words">{{truncate 160 .Text}}</p>
+        <div class="mt-auto">      <div class="flex flex-wrap gap-2 mt-auto">
+        {{if eq .Kind "blocker"}}
+        <button class="btn btn-xs" hx-post="/api/tickets/{{.Ticket.ID}}/actions" hx-vals='{"action":"requeue"}' hx-confirm="Start this ticket over from brainstorm? The existing branch is kept, but completed stages may run again." hx-on::after-request="if(event.detail.successful) window.location.reload()">Requeue</button>
+        <a class="btn btn-xs" href="/tickets/{{.Ticket.ID}}">Request changes</a>
+        <button class="btn btn-xs btn-ghost" hx-post="/api/tickets/{{.Ticket.ID}}/actions" hx-vals='{"action":"close"}' hx-confirm="Close this ticket? This marks the work as done." hx-on::after-request="if(event.detail.successful) window.location.reload()">Close</button>
+        {{else if eq .Kind "question"}}
+        <a class="btn btn-xs btn-primary" href="/tickets/{{.Ticket.ID}}">Answer</a>
+        {{else if eq .Kind "approval"}}
+        <button class="btn btn-xs btn-success" hx-post="/api/tickets/{{.Ticket.ID}}/actions" hx-vals='{"action":"approve"}' hx-confirm="Approve this step? The shem continues immediately." hx-on::after-request="if(event.detail.successful) window.location.reload()">Approve</button>
+        <a class="btn btn-xs" href="/tickets/{{.Ticket.ID}}">Request changes</a>
+        {{else}}
+        {{if .Ticket.PRURL}}<a class="btn btn-xs" href="{{.Ticket.PRURL}}" target="_blank" rel="noopener">Open PR</a>{{end}}
+        <a class="btn btn-xs" href="/tickets/{{.Ticket.ID}}">Open ticket</a>
+        <button class="btn btn-xs btn-primary" title="Marks the ticket closed. It does not merge anything." hx-post="/api/tickets/{{.Ticket.ID}}/actions" hx-vals='{"action":"close"}' hx-confirm="Close this ticket? This marks the work as done." hx-on::after-request="if(event.detail.successful) window.location.reload()">Close (mark done)</button>
+        {{end}}
+      </div></div>
+      </div>{{end}}
+    </div>
+  </div>
+  {{end}}
+
+  <div class="grid gap-6 lg:grid-cols-3">
+    <div class="lg:col-span-2 space-y-6">
+      <div class="card bg-base-100 shadow-sm">
+        <div class="px-5 pt-4 pb-2"><h2 class="font-semibold">Live agents</h2></div>
+        <div class="divide-y divide-base-200">
+          {{range .Agents}}<div class="px-5 py-3">
+            <div class="flex items-start justify-between gap-3"><div class="min-w-0"><div class="text-sm font-medium truncate">{{displayTitle .Ticket.Title .Ticket.Description}}</div><div class="text-xs text-base-content/50"><a class="link" href="/tickets/{{.Ticket.ID}}">#{{slice .Ticket.ID 0 8}}</a>{{if .Shem}} · {{.Shem}}{{end}}</div></div><span class="badge badge-sm shrink-0 phase-{{.Ticket.DisplayPhase}}">{{template "phase_label" .Ticket.DisplayPhase}}</span></div>
+            <div class="mt-2"><div class="flex gap-1">{{range .Steps}}<div class="h-1 flex-1 rounded-full {{if .Current}}bg-primary{{else if .Done}}bg-success/60{{else}}bg-base-300{{end}}" title="{{.Role}}"></div>{{end}}</div></div>
+            <div class="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs"><span>{{range .Steps}}{{if .Current}}<span class="font-medium text-base-content">{{.Role}}</span>{{end}}{{end}} <span class="text-base-content/40">· step {{.StepNum}} of {{len .Steps}}</span></span>{{if .StepFor}}<span class="rounded-full bg-base-200 px-2 py-0.5 text-base-content/60" title="From the ticket log: golem stores no phase timestamp">{{.StepLabel}} {{.StepFor}}</span>{{end}}{{if .RunningFor}}<span class="rounded-full bg-base-200 px-2 py-0.5 text-base-content/60" title="Since the oldest scanned log entry">running {{.RunningFor}}</span>{{end}}</div>
+            {{if .LastLine}}<div class="mt-1 font-mono text-xs text-base-content/50 truncate">{{.LastLine}}</div>{{end}}
+          </div>{{else}}<p class="px-5 py-4 text-sm text-base-content/50">No ticket is being worked on.</p>{{end}}
+        </div>
+      </div>
+
+      <div class="card bg-base-100 shadow-sm"><div class="px-5 pt-4 pb-1 font-semibold">Activity</div><div class="px-5 pb-2 divide-y divide-base-200 max-h-80 overflow-y-auto">{{range .Activity}}<div class="flex gap-2 py-2"><span class="mt-1.5 w-1.5 h-1.5 rounded-full shrink-0 {{if eq .Type "BLOCKER"}}bg-error{{else if eq .Type "FINDING"}}bg-warning{{else}}bg-info{{end}}"></span><div class="min-w-0"><div class="text-xs text-base-content/50 truncate">{{.When}} · {{.Role}} · <a class="link" href="/tickets/{{.TicketID}}" title="{{displayTitle .Ticket.Title .Ticket.Description}}">#{{slice .TicketID 0 8}}{{if or .Ticket.Title .Ticket.Description}} {{truncate 48 (displayTitle .Ticket.Title .Ticket.Description)}}{{end}}</a></div><div class="text-sm break-words cursor-help" title="{{.Full}}">{{truncate 110 .Message}}</div></div></div>{{else}}<div class="text-sm text-base-content/50">No log entries yet.</div>{{end}}</div></div>
+
+      <div class="card bg-base-100 shadow-sm p-5">
+        <h2 class="font-semibold mb-3">Ticket pipeline</h2>
+        <div class="flex h-2.5 rounded-full overflow-hidden bg-base-200 mb-4">
+          {{range .Columns}}{{if .Tickets}}<div class="phase-{{.Phase}}" style="flex:{{len .Tickets}}" title="{{template "phase_label" .Phase}}"></div>{{end}}{{end}}
+        </div>
+        <div class="grid sm:grid-cols-2 gap-x-6 gap-y-3">
+          {{range .Columns}}<div><div class="flex items-center justify-between text-sm"><span class="badge badge-sm whitespace-nowrap phase-{{.Phase}}">{{template "phase_label" .Phase}}</span><span class="font-semibold">{{len .Tickets}}</span></div>
+            {{range .Tickets}}<a href="/tickets/{{.ID}}" class="block text-xs text-base-content/60 truncate hover:underline mt-1">#{{slice .ID 0 8}} {{truncate 44 (displayTitle .Title .Description)}}</a>{{end}}</div>{{end}}
+        </div>
+      </div>
+    </div>
+    <aside class="space-y-5 lg:space-y-0 lg:relative lg:min-h-[26rem]"><div class="space-y-5 lg:space-y-0 lg:absolute lg:inset-0 lg:flex lg:flex-col lg:gap-5">
+      <div class="card bg-base-100 shadow-sm lg:min-h-0 lg:flex-1"><div class="px-4 pt-3 font-semibold text-sm">Shems</div><div class="px-4 pb-2 divide-y divide-base-200 max-h-80 overflow-y-auto lg:max-h-none lg:flex-1 lg:min-h-0">{{range .Shems}}<div class="flex items-center gap-3 py-2"><span class="w-2 h-2 rounded-full {{if eq .Shem.Status "online"}}bg-success{{else}}bg-base-300{{end}}"></span><div class="min-w-0 flex-1"><div class="text-sm font-medium truncate">{{.Shem.Name}}</div><div class="text-xs text-base-content/50">{{if .Shem.Backend}}{{.Shem.Backend}} · {{end}}{{if .Heartbeat}}seen {{.Heartbeat}}{{else}}offline{{end}}</div></div><span class="text-xs text-base-content/50">{{len .ActiveTickets}} active</span></div>{{else}}<p class="text-sm text-base-content/50">No shems registered.</p>{{end}}</div></div>
+      <div class="card bg-base-100 shadow-sm lg:min-h-0 lg:flex-1"><div class="px-4 pt-3 font-semibold text-sm">Epics</div><div class="px-4 pb-2 divide-y divide-base-200 max-h-80 overflow-y-auto lg:max-h-none lg:flex-1 lg:min-h-0">{{range .Epics}}<div class="py-2"><div class="flex justify-between text-sm"><a class="link font-medium" href="/epics/{{.Epic.ID}}">{{.Epic.Title}}</a><span class="text-xs text-base-content/50">{{.Closed}}/{{.Children}}</span></div><progress class="progress progress-primary w-full h-1.5 mt-1" value="{{.Closed}}" max="{{if .Children}}{{.Children}}{{else}}1{{end}}"></progress>{{if eq .Epic.State "awaiting-final-review"}}<div class="text-xs text-base-content/50 mt-1">"Mark completed" on the epic page records the base head SHA you merged. It does not run the merge.</div>{{end}}</div>{{else}}<p class="text-sm text-base-content/50">No epics in flight.</p>{{end}}</div></div>
+    </div></aside>
+  </div>
+</section>
+{{end}}{{end}}

@@ -13,8 +13,6 @@ import (
 	"github.com/leonp92/golem/internal/ticket"
 )
 
-// The reviewer used to get an empty <diff>, and models took that literally:
-// "the provided diff is empty, I cannot attest correctness".
 func TestTicketReviewGivesTheReviewerTheBranchDiff(t *testing.T) {
 	repo, worktree, ticketID := setUpTicketForStepTest(t)
 	writeReviewerSetup(t, repo)
@@ -50,8 +48,6 @@ func main() {
 	}
 }
 
-// A local:// repository has no origin, so origin/<base> falls back to the
-// local branch rather than to the last commit alone.
 func TestReviewDiffFallsBackToLocalBase(t *testing.T) {
 	_, worktree, _ := setUpTicketForStepTest(t)
 	run := func(args ...string) string {
@@ -93,7 +89,6 @@ func commitGo(t *testing.T, dir, name string) {
 	gitIn(t, dir, "commit", "-q", "-m", name)
 }
 
-// capturePrompt installs a fake claude that records the reviewer prompt.
 func capturePrompt(t *testing.T) string {
 	prompt := filepath.Join(t.TempDir(), "prompt.txt")
 	buildFakeClaude(t, t.TempDir(), `package main
@@ -113,8 +108,6 @@ func main() {
 	return prompt
 }
 
-// The pinned BranchBaseSHA goes stale as siblings merge; the reviewer must see
-// only this ticket's own change.
 func TestReviewDiffUsesLiveBaseNotStalePin(t *testing.T) {
 	repo, worktree, id := setUpTicketForStepTest(t)
 	writeReviewerSetup(t, repo)
@@ -162,7 +155,6 @@ func TestCollapseLongEntries(t *testing.T) {
 	}
 }
 
-// From inside a ticket worktree, emit must land in the primary repo's log.
 func TestLogEmitFromLinkedWorktreeLandsInRealLog(t *testing.T) {
 	repo := initRepoForCLI(t)
 	wt := filepath.Join(t.TempDir(), "wt")
@@ -181,9 +173,6 @@ func TestLogEmitFromLinkedWorktreeLandsInRealLog(t *testing.T) {
 	}
 }
 
-// Over four times the cap no reviewer runs (it would see only a part, and its verdict
-// would read as a whole review): the failure is an environment one that names the
-// size and the fix, whatever the provider says.
 func TestTicketReviewOversizedDiffIsEnvironmentFailure(t *testing.T) {
 	repo, worktree, id := setUpTicketForStepTest(t)
 	writeReviewerSetup(t, repo)
@@ -231,8 +220,6 @@ func TestReviewBaseNeedsAResolvableLiveBase(t *testing.T) {
 	}
 }
 
-// A diff over the cap but under four times it is not parked: the reviewer runs on a summary and an excerpt, is told
-// what it did not see, and the whole diff is saved where it can read it.
 func TestTicketReviewDiffBetweenCapAndHardLimitGetsASummary(t *testing.T) {
 	repo, worktree, id := setUpTicketForStepTest(t)
 	writeReviewerSetup(t, repo)
@@ -242,7 +229,7 @@ func TestTicketReviewDiffBetweenCapAndHardLimitGetsASummary(t *testing.T) {
 	gitIn(t, worktree, "commit", "-q", "-m", "big")
 	cfgPath := filepath.Join(repo, ".golem", "config.yaml")
 	cfg, _ := os.ReadFile(cfgPath)
-	os.WriteFile(cfgPath, append(cfg, []byte("review:\n  max_diff_bytes: 2000\n")...), 0o644) // the diff is about 3.2 KB: over 1x, under 4x
+	os.WriteFile(cfgPath, append(cfg, []byte("review:\n  max_diff_bytes: 2000\n")...), 0o644)
 	prompt := capturePrompt(t)
 
 	var stdout, stderr bytes.Buffer

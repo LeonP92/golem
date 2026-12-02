@@ -29,7 +29,6 @@ func Remove(repoRoot, worktreePath, branch string) error {
 	cmd := exec.Command("git", "branch", "-D", branch)
 	cmd.Dir = repoRoot
 	if out, err := cmd.CombinedOutput(); err != nil {
-		// branch already deleted (e.g. merged and cleaned up manually) — not an error
 		_ = out
 	}
 	return nil

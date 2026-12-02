@@ -12,19 +12,9 @@ import (
 	"github.com/leonp92/golem/internal/github"
 )
 
-// TestListIssuesSincePagination covers the pagination loop, which had no test
-// of any kind: pageNum, the first-page ETag capture and the IsPullRequest
-// skip were all unexercised, so mutation M27 (keep the LAST page's ETag
-// instead of the first's) survived the whole suite.
-//
-// It also pins minor m7: If-None-Match must go out on the first page only.
-// The stored ETag identifies the listing as a whole; sending it on page 2
-// risks a 304 that would discard page 1's already-collected issues and
-// report "nothing changed", and because IngestRepo's 304 path moves neither
-// the cursor nor the ETag, the next poll repeats it identically.
 func TestListIssuesSincePagination(t *testing.T) {
-	var conditional []string // the If-None-Match value seen on each request
-	var pages []string       // the page= parameter seen on each request
+	var conditional []string
+	var pages []string
 
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		conditional = append(conditional, r.Header.Get("If-None-Match"))
@@ -34,8 +24,6 @@ func TestListIssuesSincePagination(t *testing.T) {
 		if page == "" {
 			w.Header().Set("ETag", `W/"first-page"`)
 			w.Header().Set("Link", fmt.Sprintf(`<%s?page=2>; rel="next"`, r.URL.Path))
-			// One real issue and one pull request, which the issues
-			// endpoint also returns and which must be skipped.
 			_, _ = w.Write([]byte(`[
 				{"number":1,"title":"one","state":"open","updated_at":"2026-01-01T00:00:00Z"},
 				{"number":2,"title":"a pr","state":"open","pull_request":{"url":"x"}}
@@ -82,19 +70,6 @@ func TestListIssuesSincePagination(t *testing.T) {
 	}
 }
 
-// TestListIssuesSinceOmitsAZeroCursor pins the parameter that stopped the
-// integration working against real GitHub on its very first request.
-//
-// The cursor starts as a zero time.Time, which RFC3339-formats to
-// 0001-01-01T00:00:00Z. GitHub answers that with
-//
-//	422 The since parameter needs to be in ISO 8601 format: YYYY-MM-DDTHH:MM:SSZ
-//
-// and the failure is not self-healing: the cursor only advances after a
-// successful poll, so a repository that has never synced can never sync. No
-// test caught it because github.Fake records the argument rather than
-// validating it, and every test in the tree runs against the fake — the kind
-// of gap that only a real server finds.
 func TestListIssuesSinceOmitsAZeroCursor(t *testing.T) {
 	tests := []struct {
 		name     string
@@ -111,8 +86,6 @@ func TestListIssuesSinceOmitsAZeroCursor(t *testing.T) {
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				raw = r.URL.Query().Get("since")
 				_, present = r.URL.Query()["since"]
-				// Reject exactly as GitHub does, so this test fails on the
-				// symptom the operator saw and not merely on a string compare.
 				if present && strings.HasPrefix(raw, "0001-01-01") {
 					w.WriteHeader(http.StatusUnprocessableEntity)
 					_, _ = w.Write([]byte(`{"message":"The since parameter needs to be in ISO 8601 format: YYYY-MM-DDTHH:MM:SSZ"}`))

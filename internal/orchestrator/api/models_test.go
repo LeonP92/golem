@@ -19,8 +19,6 @@ import (
 	ws "github.com/leonp92/golem/internal/orchestrator/ws"
 )
 
-// modelCatalog is a small selectable catalog holding the given ids at tier
-// large, with every stage defaulting to it.
 func modelCatalog(ids ...string) models.Catalog {
 	cat := models.Catalog{SupportsSelection: true, Tiers: []models.Tier{"large"},
 		StageDefaults: map[models.Stage]models.Tier{}}
@@ -107,14 +105,12 @@ func TestRegisterReportsTheBackend(t *testing.T) {
 		t.Errorf("catalog = %+v, want one model", got.ModelCatalog())
 	}
 
-	// An older shem sends no backend; it must not blank what a newer one wrote.
 	put(t, map[string]any{"name": "node-a", "repos": []string{}})
 	got = reload(t)
 	if got.Backend != "claude-code" || len(got.ModelCatalog().Models) != 1 {
 		t.Errorf("a backend-less registration blanked the columns: %q / %s", got.Backend, got.Catalog)
 	}
 
-	// Deregistering keeps them: the catalog describes a machine, not a session.
 	req := httptest.NewRequest(http.MethodDelete, "/api/shems/me", nil)
 	req.Header.Set("Authorization", "Bearer key1")
 	req.Header.Set("X-Shem-Name", "node-a")
@@ -165,7 +161,6 @@ func TestClaimPathsAlwaysCarryABackendAndEveryStage(t *testing.T) {
 			if resp.Models["brainstorm"] != "opus" {
 				t.Errorf("brainstorm = %q, want opus", resp.Models["brainstorm"])
 			}
-			// ReviseClaim's response carries the title too.
 			if resp.Title != "t" {
 				t.Errorf("Title = %q, want t", resp.Title)
 			}
@@ -349,12 +344,10 @@ func TestAResumedTicketBoundToAnotherBackendWarnsAndFallsBack(t *testing.T) {
 	if len(claims) != 1 {
 		t.Fatalf("got %d resumable tickets, want 1", len(claims))
 	}
-	// The ids belong to another vendor, so the stage defaults apply.
 	if claims[0].Models["brainstorm"] != "opus" {
 		t.Errorf("brainstorm = %q, want the stage default opus", claims[0].Models["brainstorm"])
 	}
 
-	// Repeated resumable calls add no further WARNING.
 	for i := 0; i < 3; i++ {
 		mux.ServeHTTP(httptest.NewRecorder(), req.Clone(req.Context()))
 	}
@@ -455,7 +448,6 @@ func TestCreateTicketWithModelSelections(t *testing.T) {
 	}
 }
 
-// A tier-only ticket names no vendor, so any backend may claim it.
 func TestATierOnlyTicketIsClaimableByEveryBackend(t *testing.T) {
 	h, gdb := modelsTestDB(t)
 	claude := seedShemWithCatalog(t, gdb, "node-a", "key1", "claude-code", modelCatalog("opus"))
@@ -509,7 +501,6 @@ func TestListModels(t *testing.T) {
 		t.Errorf("claude-code catalog = %+v, want one model", got.Backends[0].Catalog)
 	}
 
-	// Without a session it is refused.
 	anon := httptest.NewRequest(http.MethodGet, "/api/models", nil)
 	aw := httptest.NewRecorder()
 	mux.ServeHTTP(aw, anon)
@@ -518,8 +509,6 @@ func TestListModels(t *testing.T) {
 	}
 }
 
-// A set-models landing between the catalog check and the claim update leaves
-// the ticket unclaimed instead of handing this shem a model it lacks.
 func TestClaimFailsWhenSelectionsChangeMidClaim(t *testing.T) {
 	h, gdb := modelsTestDB(t)
 	shem := seedShemWithCatalog(t, gdb, "node-a", "key1", "claude-code", modelCatalog("opus"))

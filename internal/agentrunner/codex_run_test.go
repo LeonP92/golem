@@ -9,8 +9,6 @@ import (
 	"testing"
 )
 
-// A fake `codex` on PATH proves the whole invocation path: argv shape,
-// prompt on stdin, stdout captured as the result.
 func TestCodexRunAgentThroughFakeCLI(t *testing.T) {
 	skipOnWindows(t)
 	dir := t.TempDir()
@@ -38,7 +36,6 @@ func TestCodexRunAgentThroughFakeCLI(t *testing.T) {
 	}
 }
 
-// The same proof for `opencode run`.
 func TestOpenCodeRunAgentThroughFakeCLI(t *testing.T) {
 	skipOnWindows(t)
 	dir := t.TempDir()
@@ -73,7 +70,6 @@ func skipOnWindows(t *testing.T) {
 	}
 }
 
-// The diagnoser runs outside the repository, read-only, behind the deny-all hook.
 func TestCodexDiagnoserIsPrivateAndReadOnly(t *testing.T) {
 	skipOnWindows(t)
 	dir := t.TempDir()

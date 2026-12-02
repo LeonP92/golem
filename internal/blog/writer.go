@@ -8,10 +8,8 @@ import (
 	"github.com/leonp92/golem/internal/evidence"
 )
 
-// Writer is the single writer for a ticket's blackboard log. All agent
-// processes append through this type (via the observer or `golem log
-// emit`), never by writing the file directly, so concurrent appends
-// never interleave or corrupt a line.
+// Decision: all agent processes append through this single writer, so
+// concurrent appends never interleave.
 type Writer struct {
 	mu   sync.Mutex
 	file *os.File
@@ -43,9 +41,6 @@ func (w *Writer) Close() error {
 	return w.file.Close()
 }
 
-// ReadAll returns every entry in the log at path, in append order. A
-// missing file is treated as an empty log, not an error, since a
-// not-yet-created ticket log is a normal state.
 func ReadAll(path string) ([]Entry, error) {
 	f, err := os.Open(path)
 	if os.IsNotExist(err) {
@@ -54,7 +49,7 @@ func ReadAll(path string) ([]Entry, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer func() { _ = f.Close() }() // read-only: a close error cannot affect what was read
+	defer func() { _ = f.Close() }()
 
 	var entries []Entry
 	err = ForEach(f, func(e *Entry, err error, _ bool) error {

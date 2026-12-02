@@ -8,23 +8,6 @@ import (
 	"testing"
 )
 
-// The CLI path runs an agent too, and it runs it on the same untrusted text.
-//
-// `golem issue sync` and `golem ticket new --from-issue N` pull a GitHub issue
-// body into a local ticket, and `golem observer dispatch` / `golem ticket
-// review` then hand that text to `claude --print` through RunAgent below. There
-// is no approval gate on this path at all — the gate is the orchestrator's, and
-// CLI mode does not have one. So the claim "the agent never sees golem's
-// credentials" has to hold here or it is not a claim, it is a coincidence of
-// which binary you happened to run.
-//
-// internal/shem/worker has the mirror of this file, and
-// internal/gate/env_test.go covers the third executor of instructions Golem
-// did not write: gate commands out of .golem/config.yaml. The allow-list all
-// three share lives in internal/agentenv and is tested there.
-
-// fakeClaude installs a `claude` on PATH that writes its own environment to a
-// file and returns that path. The prompt arrives on stdin and is discarded.
 func fakeClaude(t *testing.T) string {
 	t.Helper()
 	skipWithoutShell(t)

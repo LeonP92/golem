@@ -20,9 +20,6 @@ func TestCheckWildlyOverFlags(t *testing.T) {
 }
 
 func TestCheckZeroExpectedNeverDivides(t *testing.T) {
-	// A plan step with no stated estimate (0) should not crash or flag —
-	// there is nothing to compare against, so the deterministic check
-	// abstains and lets the LLM roles judge instead.
 	exceeded, _ := Check(50, 0)
 	if exceeded {
 		t.Error("no stated expectation should not flag; nothing to compare against")

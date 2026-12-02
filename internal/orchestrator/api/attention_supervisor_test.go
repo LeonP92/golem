@@ -68,14 +68,12 @@ func TestSupervisorWaitCycle(t *testing.T) {
 	if !fresh.AttentionEligible || fresh.Phase != "needs-attention" {
 		t.Fatalf("wait broke eligibility: %+v", fresh)
 	}
-	// A waiting ticket is hidden from dispatch and from claims until due.
 	if n := len(f.attentionList(t)); n != 0 {
 		t.Fatalf("waiting ticket listed: %d", n)
 	}
 	if code := f.claimCode(t, 3); code != 409 {
 		t.Fatalf("waiting ticket claimed: %d", code)
 	}
-	// Once due, the claim resumes the wait; the fault never spent an attempt.
 	f.h.DB.Model(&db.Ticket{}).Where("id = ?", f.ticket.ID).Update("attention_wait_until", time.Now().Add(-time.Minute))
 	c = f.claim(t, 3)
 	if !c.WaitResume || c.Attempt != 0 {
@@ -89,8 +87,6 @@ func TestSupervisorWaitCycle(t *testing.T) {
 	if fresh.Phase != "implement" || fresh.AttentionWaitUntil != nil || fresh.AttentionWaitFingerprint == "" {
 		t.Fatalf("resume lost incident or phase: %+v", fresh)
 	}
-	// A repeat of the same transient fault continues the wait: no
-	// same-failure-twice stop, no new attempt spent.
 	f.fail(t, "API Error: 503 overloaded")
 	fresh = f.fresh(t)
 	if !fresh.AttentionEligible || strings.Contains(fresh.AttentionReason, "Same failure twice") {
@@ -119,7 +115,6 @@ func TestSupervisorWaitBudgetExhausts(t *testing.T) {
 	if out := f.resolveResult(t, c, &client.AttentionResult{Wait: "transient", Reason: "connection reset by peer"}); out.Code != 409 {
 		t.Fatalf("wait past budget: %d", out.Code)
 	}
-	// The refused wait leaves the dispatch open for the escalation.
 	out := f.resolveResult(t, c, &client.AttentionResult{Reason: "Transient fault persisted beyond the wait budget"})
 	if out.Code != 204 {
 		t.Fatalf("escalation: %d", out.Code)
@@ -133,7 +128,6 @@ func TestSupervisorWaitStaleReasonRefused(t *testing.T) {
 	f := newRecoveryHarness(t)
 	f.fail(t, "API Error: 503 overloaded")
 	c := f.claim(t, 3)
-	// A wait naming a different failure than the ticket's current one is stale.
 	if out := f.resolveResult(t, c, &client.AttentionResult{Wait: "transient", Reason: "timeout waiting for model"}); out.Code != 409 {
 		t.Fatalf("stale wait: %d", out.Code)
 	}
@@ -179,7 +173,6 @@ func TestSupervisorDecisionCommitsWithResume(t *testing.T) {
 	if decisions != 1 {
 		t.Fatalf("DECISION entries: %d", decisions)
 	}
-	// An incomplete decision is rejected before anything commits.
 	f.fail(t, "reviewer failed: another conflict")
 	c = f.claim(t, 3)
 	out = f.resolveResult(t, c, &client.AttentionResult{
@@ -210,9 +203,6 @@ func TestWaitIncidentClaimsSkipAttemptCap(t *testing.T) {
 	if out := f.resolveResult(t, c, &client.AttentionResult{Wait: "transient", Reason: "API Error: 529 overloaded"}); out.Code != 204 {
 		t.Fatalf("wait: %d", out.Code)
 	}
-	// Spend the whole diagnosis budget elsewhere, then let the wait come due:
-	// the resume must still be claimable, because waits do not burn repair
-	// dispatches.
 	f.h.DB.Model(&db.Ticket{}).Where("id = ?", f.ticket.ID).Updates(map[string]any{
 		"attention_attempts": 3, "attention_wait_until": time.Now().Add(-time.Minute)})
 	if code := f.claimCode(t, 3); code != 200 {
@@ -220,14 +210,12 @@ func TestWaitIncidentClaimsSkipAttemptCap(t *testing.T) {
 	}
 }
 
-// limitWait claims the failed ticket and resolves it as a usage-limit wait.
 func (f recoveryHarness) limitWait(t *testing.T, reason string, reset *time.Time) int {
 	t.Helper()
 	c := f.claim(t, 3)
 	return f.resolveResult(t, c, &client.AttentionResult{Wait: "usage_limit", ResetAt: reset, Reason: reason}).Code
 }
 
-// advance moves a ticket's wait into the past by d, standing in for elapsed time.
 func (f recoveryHarness) advance(t *testing.T, d time.Duration) {
 	t.Helper()
 	fresh := f.fresh(t)
@@ -249,7 +237,6 @@ func TestUsageLimitWaitsUntilResetWithJitter(t *testing.T) {
 	if off < time.Minute || off > 2*time.Minute || fresh.AttentionWaitKind != "usage_limit" || fresh.AttentionAttempts != 0 {
 		t.Fatalf("wait %v after reset, kind %q, attempts %d", off, fresh.AttentionWaitKind, fresh.AttentionAttempts)
 	}
-	// The same limit repeating after the resume continues the incident.
 	f.advance(t, 4*time.Hour)
 	c := f.claim(t, 3)
 	if !c.WaitResume || c.Attempt != 0 {
@@ -289,7 +276,6 @@ func TestUnparsedLimitBacksOffThenEscalates(t *testing.T) {
 		fresh := f.fresh(t)
 		got = append(got, time.Until(*fresh.AttentionWaitUntil).Round(time.Minute))
 		f.advance(t, time.Until(*fresh.AttentionWaitUntil)+time.Second)
-		// The resumed step fails again with the same limit.
 		c := f.claim(t, 3)
 		f.resolveResult(t, c, nil)
 		f.fail(t, msg)
@@ -330,14 +316,11 @@ func TestShemLimitSurvivesHumanRetryAndIsPerShem(t *testing.T) {
 	if !strings.Contains(get(), "limited_until") {
 		t.Fatalf("limit not recorded on the shem: %s", get())
 	}
-	// What a human retry or requeue does: the wait is deleted and the ticket
-	// leaves the shem. The shem stays limited.
 	f.h.DB.Model(&db.Ticket{}).Where("id = ?", f.ticket.ID).
 		Updates(map[string]any{"attention_wait_until": nil, "attention_wait_kind": "", "assigned_shem": nil, "phase": "unassigned"})
 	if !strings.Contains(get(), "limited_until") {
 		t.Fatalf("limit lost when the wait was deleted: %s", get())
 	}
-	// A sibling shem on the same backend is not assumed to share the account.
 	other := seedShem(t, f.h, "sibling", "sibling-key")
 	f.h.DB.Model(&db.Shem{}).Where("id IN ?", []uint{f.shem.ID, other.ID}).Update("backend", "codex")
 	req := httptest.NewRequest("GET", "/api/shems/me", http.NoBody)
@@ -350,8 +333,6 @@ func TestShemLimitSurvivesHumanRetryAndIsPerShem(t *testing.T) {
 	}
 }
 
-// The server itself refuses work to a limited shem, whatever a stale or
-// restarted client believes, and the hold ends with the clock.
 func TestServerRefusesClaimsWhileShemLimited(t *testing.T) {
 	f := newRecoveryHarness(t)
 	u := db.Ticket{ID: "free-1", RepoRemote: "local://repo", Branch: "ticket/free", Description: "next", Phase: "unassigned"}
@@ -372,7 +353,6 @@ func TestServerRefusesClaimsWhileShemLimited(t *testing.T) {
 	if got.Phase != "unassigned" || got.AssignedShem != nil {
 		t.Fatalf("ticket moved: %+v", got)
 	}
-	// Expired by the clock alone: claimable again, status gone.
 	past := time.Now().Add(-time.Minute)
 	f.h.DB.Model(&db.Shem{}).Where("id = ?", f.shem.ID).Update("limited_until", past)
 	var row db.Shem
@@ -396,7 +376,6 @@ func (f recoveryHarness) as(t *testing.T, key, name, method, path string, body a
 	return out
 }
 
-// waitingOnLimit puts the harness ticket where a usage-limit wait leaves it.
 func (f recoveryHarness) waitingOnLimit(t *testing.T, extra map[string]any) string {
 	t.Helper()
 	until := time.Now().Add(2 * time.Hour)
@@ -421,7 +400,6 @@ func TestMigrateMovesWaitingTicketToUnlimitedSameBackendShem(t *testing.T) {
 	if out := f.request(t, "GET", "/api/tickets?migratable=true", nil); !strings.Contains(out.Body.String(), sha) {
 		t.Fatalf("not listed as migratable: %s", out.Body.String())
 	}
-	// Without the filter the waiting ticket is not listed for recovery.
 	if out := f.request(t, "GET", "/api/tickets?attention=true", nil); strings.Contains(out.Body.String(), f.ticket.ID) {
 		t.Fatalf("waiting ticket listed without the filter: %s", out.Body.String())
 	}
@@ -438,11 +416,9 @@ func TestMigrateMovesWaitingTicketToUnlimitedSameBackendShem(t *testing.T) {
 		got.AttentionWaitKind != "" || got.AttentionToken != "" {
 		t.Fatalf("migrated row wrong: %+v", got)
 	}
-	// The old owner is fenced: it neither lists nor re-migrates the ticket.
 	if out := f.request(t, "POST", "/api/tickets/"+f.ticket.ID+"/migrate", map[string]string{"checkpoint_sha": sha}); out.Code != 409 {
 		t.Fatalf("stale owner migrated again: %d", out.Code)
 	}
-	// A shem of another backend cannot take it; a same-backend shem can.
 	if out := f.as(t, "claude-key", "claude", "POST", "/api/tickets/"+f.ticket.ID+"/claim", nil); out.Code != 409 {
 		t.Fatalf("another provider claimed a migrated ticket: %d", out.Code)
 	}
@@ -482,8 +458,6 @@ func TestMigrateRefusesIneligibleTickets(t *testing.T) {
 	}
 }
 
-// With every same-backend shem limited the ticket waits in the pool, and the
-// origin takes it back once its own limit ends: it is never stranded.
 func TestMigratedTicketIsNotStrandedWhenNoTargetIsFree(t *testing.T) {
 	f := newRecoveryHarness(t)
 	sha := f.waitingOnLimit(t, nil)
@@ -503,7 +477,6 @@ func TestMigratedTicketIsNotStrandedWhenNoTargetIsFree(t *testing.T) {
 	}
 }
 
-// A shem that pushed a capture commit names it; the ticket then resumes from it.
 func TestMigrateRecordsTheCapturedCheckpoint(t *testing.T) {
 	f := newRecoveryHarness(t)
 	sha := f.waitingOnLimit(t, nil)
@@ -518,8 +491,6 @@ func TestMigrateRecordsTheCapturedCheckpoint(t *testing.T) {
 	}
 }
 
-// A genuine code failure spends the budget; a waited-out fault never does, from
-// zero or from a real earlier repair attempt, across repeated limits.
 func TestAttemptsOnlyCountRealFailures(t *testing.T) {
 	for _, start := range []int{0, 2} {
 		f := newRecoveryHarness(t)
@@ -555,7 +526,7 @@ func TestAttemptsOnlyCountRealFailures(t *testing.T) {
 	}
 }
 
-const limitChecks = 24 // the api package's maxLimitChecks
+const limitChecks = 24
 
 func TestParsedLimitThatNeverLiftsEscalates(t *testing.T) {
 	f := newRecoveryHarness(t)
@@ -749,7 +720,6 @@ func TestFailoverHoldsTheSourceShemAndRefusesItsLateResult(t *testing.T) {
 	if src.LimitedUntil == nil || !src.LimitedUntil.After(time.Now().Add(4*time.Hour)) {
 		t.Fatalf("source shem not held: %+v", src.LimitedUntil)
 	}
-	// The old shem reports again with its stale token: the ticket is no longer its own.
 	if out := f.resolveResult(t, c, &client.AttentionResult{Retry: true, Reason: "late", Feedback: "late"}); out.Code != 409 {
 		t.Fatalf("late result accepted: %d", out.Code)
 	}
@@ -765,8 +735,6 @@ func TestTransientIncidentsAreCappedPerTicket(t *testing.T) {
 	}
 }
 
-// display_phase is what people and scripts watch: needs-attention only when
-// a human must act, while the stored phase stays needs-attention throughout.
 func TestDisplayPhaseFollowsRecovery(t *testing.T) {
 	f := newRecoveryHarness(t)
 	show := func(want string) {
@@ -786,7 +754,6 @@ func TestDisplayPhaseFollowsRecovery(t *testing.T) {
 	}
 	c := f.claim(t, 3)
 	show("diagnosing")
-	// The diagnoser decides a human must act (no retry): needs-attention.
 	if out := f.resolveResult(t, c, &client.AttentionResult{Reason: "needs a product decision"}); out.Code != 204 {
 		t.Fatalf("park: %d", out.Code)
 	}

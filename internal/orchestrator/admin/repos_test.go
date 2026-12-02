@@ -11,8 +11,6 @@ import (
 
 func intPtrRepos(n int) *int { return &n }
 
-// mustSeed creates the repo row, and when withTickets is set, a ticket from
-// that remote plus an outbox row queued behind it.
 func mustSeed(t *testing.T, gdb *gorm.DB, remote string, withTickets bool) {
 	t.Helper()
 	if err := gdb.Create(&db.GitHubRepo{
@@ -36,10 +34,6 @@ func mustSeed(t *testing.T, gdb *gorm.DB, remote string, withTickets bool) {
 	}
 }
 
-// Removing a repo had no implementation at all before this: not in the UI,
-// not in the CLI, not here. A row saved once was permanent short of opening
-// the database file by hand, which is how an operator ends up looking at a
-// repository on /settings/github that appears in no configuration they own.
 func TestReposRemove(t *testing.T) {
 	const withTickets = "https://github.com/acme/stale"
 	const empty = "https://github.com/acme/empty"
@@ -82,8 +76,6 @@ func TestReposRemove(t *testing.T) {
 		if repos != 0 {
 			t.Error("the repo row survived a forced removal")
 		}
-		// Left behind, these retry forever against settings that no longer
-		// exist — the reason the removal clears them in the same transaction.
 		if outbox != 0 {
 			t.Errorf("outbox rows = %d, want 0: queued writes outlived their repo", outbox)
 		}

@@ -12,45 +12,28 @@ import (
 	"gorm.io/gorm/clause"
 )
 
-// SlotTTL is how long an integration slot survives its holder. A shem that
-// crashes between the gate and the receipt stops blocking the run's merge
-// lane when the slot lapses; the next gate check takes it over.
 const SlotTTL = 5 * time.Minute
 
-// GateOutcome is what the gate decided for one child.
 type GateOutcome string
 
 const (
-	// GateGranted: the slot is yours; merge HeadSHA into TargetRef before
-	// ExpiresAt, then post the receipt.
 	GateGranted GateOutcome = "granted"
-	// GateWait: another child holds the slot (or the run is paused); ask
-	// again after RetryAfter.
-	GateWait GateOutcome = "wait"
-	// GateDone: the node already has its receipt — a retry after a crash.
-	// Nothing to merge; nothing to post.
-	GateDone GateOutcome = "done"
+	GateWait    GateOutcome = "wait"
+	GateDone    GateOutcome = "done"
 )
 
-// Gate is the answer to one GateIntegration check.
 type Gate struct {
 	LeaseID    string
 	Outcome    GateOutcome
-	TargetRef  string        // granted: the ref to merge into
-	ExpiresAt  time.Time     // granted: the slot lapses then
-	RetryAfter time.Duration // wait: when to ask again
-	Reason     string        // wait: why
+	TargetRef  string
+	ExpiresAt  time.Time
+	RetryAfter time.Duration
+	Reason     string
 }
 
-// GateIntegration is the merge lane's gate: every precondition for a child
-// to merge into the run's target ref, plus the per-run slot that serializes
-// those merges. The shem that did the child's work calls it after the
-// tester verdict passes; the CAS push on the remote is the backstop, this
-// slot is what keeps two finished children from racing at all.
-//
-// The pin is (node, head SHA): the shem merges exactly the head the tester
-// passed, and the slot is bound to it so a takeover never merges a stale
-// head under a fresh one's lease.
+// Decision: the gate checks every precondition for a child to merge and
+// grants the per-run slot; the pin is (node, head SHA), so a takeover never
+// merges a stale head under a fresh lease.
 func GateIntegration(gdb *gorm.DB, epicID, nodeKey, headSHA string, shemID uint, now time.Time) (Gate, error) {
 	if nodeKey == "" || headSHA == "" {
 		return Gate{}, fmt.Errorf("%w: the gate needs the node and its pushed head", ErrInvalid)
@@ -101,9 +84,6 @@ func integrationGate(tx *gorm.DB, epicID, nodeKey, headSHA string, shemID uint, 
 		}
 	}
 
-	// The slot row's primary key is the epic: one holder per run. INSERT
-	// takes an empty lane. An identical live request reuses its lease;
-	// every expiry takeover gets a new identity, including the same head.
 	expires := now.Add(SlotTTL)
 	slot := db.EpicIntegrationSlot{LeaseID: uuid.NewString(), EpicID: epicID, NodeKey: nodeKey, HeadSHA: headSHA, ShemID: shemID, ExpiresAt: expires}
 	res := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&slot)
@@ -129,9 +109,6 @@ func integrationGate(tx *gorm.DB, epicID, nodeKey, headSHA string, shemID uint, 
 	return Gate{Outcome: GateGranted, TargetRef: TargetRef(e), ExpiresAt: expires, LeaseID: slot.LeaseID}, nil
 }
 
-// ApplyIntegrationResult consumes the exact lease and applies its outcome in
-// one transaction. Replaced operations cannot mutate newer work. An identical
-// successful receipt is a no-op, even after completion.
 func ApplyIntegrationResult(gdb *gorm.DB, pin db.EpicIntegrationSlot, mergeSHA string, apply func(*gorm.DB, db.Ticket) error) error {
 	return gdb.Transaction(func(tx *gorm.DB) error {
 		if err := tx.Model(&db.Epic{}).Where("id = ?", pin.EpicID).Update("updated_at", time.Now()).Error; err != nil {

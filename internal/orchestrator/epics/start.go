@@ -16,25 +16,14 @@ import (
 )
 
 var (
-	ErrNotApproved = errors.New("epics: no approved plan revision")
-	ErrWrongState  = errors.New("epics: wrong run state for this operation")
-	// ErrIntegrationConflict: a second, different receipt for one node.
+	ErrNotApproved         = errors.New("epics: no approved plan revision")
+	ErrWrongState          = errors.New("epics: wrong run state for this operation")
 	ErrIntegrationConflict = errors.New("epics: node already integrated with different content")
 )
 
-// Start materializes the approved plan into ordinary child tickets and
-// moves the run to running. Child IDs are ordinary UUIDs like any other
-// ticket's; a repeated start still creates nothing, because the
-// (epic_id, epic_node_key) unique index rejects children that already
-// exist.
 func Start(gdb *gorm.DB, epicID string) (int, error) {
 	created := 0
 	err := gdb.Transaction(func(tx *gorm.DB) error {
-		// Lock by convention: this no-op write takes the run's row lock
-		// before the state is read, the lock Cancel's update also takes.
-		// Without it, on PostgreSQL a cancel that commits between the state
-		// check and the inserts below closes nothing (no children yet), and
-		// this Start then creates open children under a cancelled run.
 		if err := tx.Model(&db.Epic{}).Where("id = ?", epicID).Update("updated_at", time.Now()).Error; err != nil {
 			return err
 		}
@@ -65,12 +54,8 @@ func Start(gdb *gorm.DB, epicID string) (int, error) {
 				EpicID:           &e.ID,
 				EpicNodeKey:      n.Key,
 				EpicPlanRevision: e.ApprovedRevision,
-				ManualApproval:   !e.AutoApprovePhases, // snapshot; later policy edits never reach it
-				// The tester gate is a ticket-level flag the run composes:
-				// snapshotted like ManualApproval, so a later policy edit
-				// never silently changes an existing child's gate.
-				TesterRequired: e.TesterRequired,
-				// Snapshotted the same way.
+				ManualApproval:   !e.AutoApprovePhases,
+				TesterRequired:   e.TesterRequired,
 				AskDecisions:     e.AskDecisions,
 				DecisionGuidance: e.DecisionGuidance,
 			})
@@ -89,8 +74,6 @@ func Start(gdb *gorm.DB, epicID string) (int, error) {
 	return created, err
 }
 
-// childDescription is what the implementing agent reads, verbatim from the
-// approved plan.
 func childDescription(plan *epic.Plan, n epic.Node) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s\n\n", n.Title)
@@ -115,8 +98,6 @@ func childDescription(plan *epic.Plan, n epic.Node) string {
 	return b.String()
 }
 
-// reconcileReadiness recomputes every child's EpicReady from the receipts
-// on the children and reports whether every node is integrated.
 func reconcileReadiness(tx *gorm.DB, epicID string, plan *epic.Plan) (allIntegrated bool, err error) {
 	var kids []db.Ticket
 	if err := tx.Select("id", "epic_node_key", "epic_integrated_sha").
@@ -145,20 +126,11 @@ func reconcileReadiness(tx *gorm.DB, epicID string, plan *epic.Plan) (allIntegra
 	return true, nil
 }
 
-// RecordIntegration writes the receipt that a node's code merged into the
-// run's target ref, unblocks successors, and moves a fully integrated run
-// on. An identical repeat is a no-op; a different SHA is a conflict.
-//
-// The receipt releases the run's integration slot. emit hooks fire inside
-// the same transaction when the run reaches awaiting-final-review — the
-// GitHub add-on hangs its final-pull-request write on one; the core passes
-// none and behaves identically.
 func RecordIntegration(gdb *gorm.DB, epicID, nodeKey, sha string, emit ...func(tx *gorm.DB, e *db.Epic) error) error {
 	if sha == "" {
 		return fmt.Errorf("%w: integration receipt needs the merged SHA", ErrInvalid)
 	}
 	return gdb.Transaction(func(tx *gorm.DB) error {
-		// Serialize receipt writes before reading siblings, including on PostgreSQL.
 		if err := tx.Model(&db.Epic{}).Where("id = ?", epicID).Update("updated_at", time.Now()).Error; err != nil {
 			return err
 		}
@@ -173,15 +145,8 @@ func RecordIntegration(gdb *gorm.DB, epicID, nodeKey, sha string, emit ...func(t
 			}
 			return err
 		}
-		// The repeat check comes before the state check on purpose: an
-		// identical receipt is a no-op even after the run moved on — a
-		// shem retrying after a crash lands here, and retrying must never
-		// fail. A DIFFERENT sha still conflicts in any state.
 		switch child.EpicIntegratedSHA {
 		case sha:
-			// A receipt closes the child. Repair legacy rows as well: older
-			// runs recorded the integration SHA but left the ticket at
-			// ready-for-review, which made a merged child look unfinished.
 			if child.Phase == "closed" {
 				return nil
 			}
@@ -215,7 +180,7 @@ func RecordIntegration(gdb *gorm.DB, epicID, nodeKey, sha string, emit ...func(t
 		}
 		next := StateAwaitingFinalReview
 		if e.BranchStrategy == StrategyTrunkFlags {
-			next = StateCompleted // already on base: that was the delivery
+			next = StateCompleted
 		}
 		if err := tx.Model(&db.Epic{}).Where("id = ? AND state IN ?", epicID, []string{StateRunning, StatePaused}).
 			Update("state", next).Error; err != nil {
@@ -233,8 +198,6 @@ func RecordIntegration(gdb *gorm.DB, epicID, nodeKey, sha string, emit ...func(t
 	})
 }
 
-// Pause stops claims and merges at the next attempt; work already claimed
-// finishes. Resume undoes it.
 func Pause(gdb *gorm.DB, epicID string) error {
 	return transition(gdb, epicID, StateRunning, StatePaused)
 }
@@ -243,15 +206,8 @@ func Resume(gdb *gorm.DB, epicID string) error {
 	return transition(gdb, epicID, StatePaused, StateRunning)
 }
 
-// Cancel abandons a run that has not completed, in one transaction: the run
-// moves to cancelled with the reason, its merge slot and active plan job are
-// released, and closeChild closes every child not already closed. Branches
-// and receipts stay. Cancelling a cancelled run is a no-op; changed reports
-// whether this call did the cancel.
 func Cancel(gdb *gorm.DB, epicID, reason, actor string, closeChild func(tx *gorm.DB, child db.Ticket) error) (changed bool, err error) {
 	err = gdb.Transaction(func(tx *gorm.DB) error {
-		// The conditional update takes the run's row lock first, the same
-		// lock receipts, gates and Start take, so none of them interleave.
 		now := time.Now()
 		res := tx.Model(&db.Epic{}).Where("id = ? AND state NOT IN ?", epicID, []string{StateCompleted, StateCancelled}).
 			Updates(map[string]any{"state": StateCancelled, "cancel_reason": reason, "cancelled_by": actor, "cancelled_at": &now})

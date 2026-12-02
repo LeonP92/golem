@@ -8,9 +8,6 @@ import (
 	"github.com/leonp92/golem/internal/blog"
 )
 
-// MaxRounds caps back-and-forth on a single question thread before
-// forcing human escalation (spec: Concurrency Model — "a capped number
-// of back-and-forth rounds (3)").
 const MaxRounds = 3
 
 func newID() string {
@@ -19,8 +16,6 @@ func newID() string {
 	return hex.EncodeToString(b)
 }
 
-// Ask posts a QUESTION entry and returns its ID, which the asker later
-// passes to PollForAnswer.
 func Ask(w *blog.Writer, from, to, question string) (string, error) {
 	id := newID()
 	e := blog.NewEntry(from, blog.TypeQuestion, question)
@@ -29,11 +24,6 @@ func Ask(w *blog.Writer, from, to, question string) (string, error) {
 	return id, w.Append(e)
 }
 
-// PollForAnswer looks for an ANSWER entry whose InReplyTo matches
-// questionID. The caller (the observer, or the developer role's own
-// step loop) is responsible for calling this repeatedly with its own
-// backoff until the configured per-backend timeout elapses.
-// Returns the matching Entry pointer when found, nil entry when not found yet.
 func PollForAnswer(logPath, questionID string) (*blog.Entry, error) {
 	entries, err := blog.ReadAll(logPath)
 	if err != nil {
@@ -64,9 +54,6 @@ func WaitForAnswer(logPath, questionID string, timeout, pollInterval time.Durati
 	}
 }
 
-// RoundsSoFar counts QUESTION/ANSWER pairs sharing the same thread
-// (Target), used to enforce MaxRounds before escalating to a human
-// rather than looping indefinitely.
 func RoundsSoFar(entries []blog.Entry, thread string) int {
 	rounds := 0
 	for _, e := range entries {

@@ -16,10 +16,6 @@ import (
 	typescript "github.com/tree-sitter/tree-sitter-typescript/bindings/go"
 )
 
-// StructuralData holds the tree-sitter-extracted structural information for a
-// source file. `ExportFns` / `ExportTypes` remain as name-only slices for
-// backward compatibility with callers that only need names; richer records
-// are in `ExportedFuncs` / `ExportedTypes`.
 type StructuralData struct {
 	PackageDoc    string
 	Imports       []string
@@ -43,12 +39,10 @@ var extToLang = map[string]string{
 	".rb":   "ruby",
 }
 
-// LangForExt returns the language name for a file extension, or "" if unknown.
 func LangForExt(ext string) string {
 	return extToLang[ext]
 }
 
-// langSpec pairs a tree-sitter grammar with the extractor that walks it.
 type langSpec struct {
 	grammar func() unsafe.Pointer
 	extract func(source []byte, root *sitter.Node) *StructuralData
@@ -65,10 +59,6 @@ var languages = map[string]langSpec{
 	"ruby":       {ruby.Language, extractRuby},
 }
 
-// Extract parses source with the tree-sitter grammar for langName and
-// returns its package doc, imports, consts, and exported functions/types
-// (with signatures, docs, and fields). Returns empty StructuralData (not an
-// error) for unknown languages.
 func Extract(source []byte, langName string) (*StructuralData, error) {
 	spec, ok := languages[langName]
 	if !ok {
@@ -96,8 +86,6 @@ func Extract(source []byte, langName string) (*StructuralData, error) {
 	return d, nil
 }
 
-// ExtractFile is Extract with repo-relative source locations attached to each
-// exported declaration. The caller supplies a path, never an absolute filename.
 func ExtractFile(source []byte, langName, relPath string) (*StructuralData, error) {
 	d, err := Extract(source, langName)
 	if err != nil {
@@ -112,17 +100,14 @@ func ExtractFile(source []byte, langName, relPath string) (*StructuralData, erro
 	return d, nil
 }
 
-// nodeText returns the source text spanned by n.
 func nodeText(source []byte, n *sitter.Node) string {
 	return string(source[n.StartByte():n.EndByte()])
 }
 
-// collapse trims s and folds whitespace runs to single spaces.
 func collapse(s string) string {
 	return strings.Join(strings.Fields(s), " ")
 }
 
-// fieldText returns the collapsed text of n's named field, or "".
 func fieldText(source []byte, n *sitter.Node, field string) string {
 	f := n.ChildByFieldName(field)
 	if f == nil {
@@ -131,15 +116,12 @@ func fieldText(source []byte, n *sitter.Node, field string) string {
 	return collapse(nodeText(source, f))
 }
 
-// childrenByField returns every child of n in the named field.
 func childrenByField(n *sitter.Node, field string) []sitter.Node {
 	cursor := n.Walk()
 	defer cursor.Close()
 	return n.ChildrenByFieldName(field, cursor)
 }
 
-// signatureBefore returns the collapsed text from the start of from up to
-// (excluding) body, or all of from when body is nil.
 func signatureBefore(source []byte, from, body *sitter.Node) string {
 	end := from.EndByte()
 	if body != nil {
@@ -148,19 +130,11 @@ func signatureBefore(source []byte, from, body *sitter.Node) string {
 	return collapse(string(source[from.StartByte():end]))
 }
 
-// docStyle describes how collectDocAbove recognises a language's doc comments.
 type docStyle struct {
-	// line returns the stripped text of a comment sibling, or ok=false to
-	// end the doc run.
 	line func(kind, text string) (doc string, ok bool)
-	// skip reports siblings that may sit between a doc and its declaration
-	// (e.g. Rust attributes). May be nil.
 	skip func(kind string) bool
 }
 
-// collectDocAbove walks previous siblings of node and returns the joined
-// doc-comment text. Comments are only associated when line-adjacent to the
-// declaration (no blank line between). Returns "" if none.
 func collectDocAbove(source []byte, node *sitter.Node, st docStyle) string {
 	var lines []string
 	lastStartRow := node.StartPosition().Row
@@ -185,7 +159,6 @@ var goDoc = docStyle{line: func(kind, text string) (string, bool) {
 	return stripGoComment(text), kind == "comment"
 }}
 
-// stripGoComment strips "// " or "/* ... */" delimiters from a Go comment.
 func stripGoComment(s string) string {
 	s = strings.TrimSpace(s)
 	if strings.HasPrefix(s, "//") {
@@ -197,9 +170,6 @@ func stripGoComment(s string) string {
 	return s
 }
 
-// extractGo captures the package doc, imports, exported function signatures
-// with docs, exported types with docs and exported fields/methods, and
-// exported const names from a parsed Go source file.
 func extractGo(source []byte, root *sitter.Node) *StructuralData {
 	d := &StructuralData{}
 	for i := uint(0); i < root.NamedChildCount(); i++ {
@@ -255,8 +225,6 @@ func extractGoFunc(source []byte, decl *sitter.Node, d *StructuralData) {
 	})
 }
 
-// goSpecs returns the specs of a type/const declaration, whether written
-// singly or as a parenthesised group.
 func goSpecs(decl *sitter.Node, kind string) []*sitter.Node {
 	var specs []*sitter.Node
 	for i := uint(0); i < decl.NamedChildCount(); i++ {
@@ -264,7 +232,7 @@ func goSpecs(decl *sitter.Node, kind string) []*sitter.Node {
 		switch c.Kind() {
 		case kind:
 			specs = append(specs, c)
-		case kind + "_list": // newer grammars wrap groups in a list node
+		case kind + "_list":
 			for j := uint(0); j < c.NamedChildCount(); j++ {
 				if s := c.NamedChild(j); s.Kind() == kind {
 					specs = append(specs, s)
@@ -282,8 +250,6 @@ func extractGoTypes(source []byte, decl *sitter.Node, d *StructuralData) {
 		if !token.IsExported(nm) {
 			continue
 		}
-		// Each grouped spec carries its own doc; the declaration's doc only
-		// applies when it documents a single spec.
 		doc := collectDocAbove(source, spec, goDoc)
 		if doc == "" && len(specs) == 1 {
 			doc = collectDocAbove(source, decl, goDoc)
@@ -297,8 +263,6 @@ func extractGoTypes(source []byte, decl *sitter.Node, d *StructuralData) {
 	}
 }
 
-// extractGoTypeMembers returns exported struct fields or interface method
-// set entries (including embedded exported types).
 func extractGoTypeMembers(source []byte, typeNode *sitter.Node) []string {
 	if typeNode == nil {
 		return nil
@@ -337,11 +301,9 @@ func extractGoTypeMembers(source []byte, typeNode *sitter.Node) []string {
 	return out
 }
 
-// goExportedField renders a struct field declaration keeping only its
-// exported names, or "" when none are exported.
 func goExportedField(source []byte, fd *sitter.Node) string {
 	names := childrenByField(fd, "name")
-	if len(names) == 0 { // embedded field
+	if len(names) == 0 {
 		text := collapse(nodeText(source, fd))
 		if token.IsExported(goEmbeddedName(text)) {
 			return text
@@ -364,8 +326,6 @@ func goExportedField(source []byte, fd *sitter.Node) string {
 	return strings.Join(keep, ", ") + " " + rest
 }
 
-// goEmbeddedName returns the type name of an embedded field or interface
-// element, e.g. "*pkg.Name[T]" -> "Name".
 func goEmbeddedName(text string) string {
 	text = strings.TrimLeft(text, "*~")
 	if i := strings.IndexAny(text, "[ "); i >= 0 {
@@ -390,8 +350,6 @@ func extractGoConsts(source []byte, decl *sitter.Node, d *StructuralData) {
 	}
 }
 
-// Source ranges are 1-based and inclusive. Include decorators/export wrappers
-// and immediately adjacent comments so a bounded read keeps local context.
 func sourceStartLine(n *sitter.Node) int {
 	if parent := n.Parent(); parent != nil && (parent.Kind() == "decorated_definition" || parent.Kind() == "export_statement" || parent.Kind() == "type_declaration") {
 		n = parent

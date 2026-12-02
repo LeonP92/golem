@@ -220,8 +220,6 @@ func TestAttentionCannotBeClaimedByAnotherShem(t *testing.T) {
 	}
 }
 
-// Storage failures are not stale claims. They must remain visible as server
-// errors, and a failed transaction must not spend budget or resume the ticket.
 func TestAttentionDatabaseErrorsAreNotConflicts(t *testing.T) {
 	for _, action := range []string{"claim", "resolve"} {
 		for _, operation := range []string{"query", "update"} {
@@ -286,8 +284,6 @@ func TestAttentionDatabaseErrorsAreNotConflicts(t *testing.T) {
 	}
 }
 
-// The deprecated alias keeps answering shems built before the read moved onto
-// the list endpoint, in its original compact shape.
 func TestAttentionAliasStillAnswers(t *testing.T) {
 	f := newRecoveryHarness(t)
 	f.fail(t, "API Error: 503 overloaded")
@@ -297,9 +293,6 @@ func TestAttentionAliasStillAnswers(t *testing.T) {
 	}
 }
 
-// The list endpoint keeps its two readers apart: a shem must narrow its read
-// with a filter, the filters are mutually exclusive, and a browser session is
-// unaffected by them.
 func TestListFiltersGuardShemReads(t *testing.T) {
 	f := newRecoveryHarness(t)
 	if out := f.request(t, "GET", "/api/tickets", nil); out.Code != 400 {
@@ -316,13 +309,10 @@ func TestListFiltersGuardShemReads(t *testing.T) {
 	}
 }
 
-// X-Shem-Name only selects the auth path; identity still comes from the
-// verified key. A crafted header cannot read another shem's filters or row.
 func TestListFiltersAuthenticateTheNamedShem(t *testing.T) {
 	f := newRecoveryHarness(t)
 	seedShem(t, f.h, "other-shem", "other-key")
 
-	// The recover shem's key with another shem's name: no ticket, no row.
 	req := httptest.NewRequest("GET", "/api/tickets?attention=true", http.NoBody)
 	req.Header.Set("Authorization", "Bearer recover-key")
 	req.Header.Set("X-Shem-Name", "other-shem")
@@ -332,8 +322,6 @@ func TestListFiltersAuthenticateTheNamedShem(t *testing.T) {
 		t.Fatalf("wrong-key header accepted: %d", out.Code)
 	}
 
-	// A shem header with no key at all is the API-key path and fails closed;
-	// it never falls through to the session list.
 	req = httptest.NewRequest("GET", "/api/tickets?attention=true", http.NoBody)
 	req.Header.Set("X-Shem-Name", "other-shem")
 	out = httptest.NewRecorder()
@@ -342,7 +330,6 @@ func TestListFiltersAuthenticateTheNamedShem(t *testing.T) {
 		t.Fatalf("keyless header accepted: %d", out.Code)
 	}
 
-	// Each shem's filters see only its own tickets.
 	f.fail(t, "API Error: 503 overloaded")
 	asOther := func(path string) *httptest.ResponseRecorder {
 		req := httptest.NewRequest("GET", path, http.NoBody)

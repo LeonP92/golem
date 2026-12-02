@@ -12,13 +12,11 @@ import (
 	"sync"
 )
 
-// The shem itself stays root: it holds the push credential, and dropping it
-// would mean the credential lives somewhere the agent can reach anyway.
-// UserEnv names the unprivileged account the agent runs as.
+// Decision: the shem stays root because it holds the push credential; the
+// agent runs as an unprivileged account so it cannot read it (e.g. from
+// /proc/1/environ).
 const UserEnv = "GOLEM_AGENT_USER"
 
-// agentAccount is the resolved unprivileged user, or nil when privileges
-// cannot or should not be dropped.
 type agentAccount struct {
 	UID, GID uint32
 	Name     string
@@ -30,19 +28,8 @@ var (
 	agentAcct *agentAccount
 )
 
-// onceReset exists so tests can re-resolve after changing UserEnv.
 func onceReset() sync.Once { return sync.Once{} }
 
-// resolveAgentUser returns the account to run agents as, or nil to run them
-// as this process does.
-//
-// nil is returned when the process is not root (nothing to drop — this is
-// CLI mode, `go run`, and every test) or when the account does not exist.
-// The container case is the one that matters, and it is verified there:
-// running the agent as root is what makes GOLEM_GITHUB_TOKEN readable out of
-// /proc/1/environ, so a silent fallback to root would quietly restore exactly
-// the exposure this exists to close. It is therefore logged loudly.
-// User returns the resolved unprivileged agent account, or nil.
 func User() *agentAccount {
 	agentOnce.Do(func() {
 		name := os.Getenv(UserEnv)
@@ -50,8 +37,6 @@ func User() *agentAccount {
 			return
 		}
 		if os.Geteuid() != 0 {
-			// Not root: there is no privilege to drop, and setting
-			// Credential would fail with EPERM.
 			return
 		}
 		u, err := user.Lookup(name)
@@ -77,13 +62,6 @@ func User() *agentAccount {
 	return agentAcct
 }
 
-// applyAgentCredentials makes cmd run as the unprivileged agent account, and
-// rewrites the identity variables so the tools it starts agree about who it
-// is. HOME especially: it is on agentenv's allow-list and would otherwise
-// arrive as /root, which the dropped process cannot write, and Claude Code
-// stores its state under HOME.
-// DropPrivileges makes cmd run as the unprivileged agent account when one is
-// configured, and is a no-op otherwise.
 func DropPrivileges(cmd *exec.Cmd) {
 	acct := User()
 	if acct == nil {
@@ -97,7 +75,6 @@ func DropPrivileges(cmd *exec.Cmd) {
 	})
 }
 
-// overrideEnv replaces or appends each name=value in env.
 func overrideEnv(env []string, over map[string]string) []string {
 	out := make([]string, 0, len(env)+len(over))
 	seen := make(map[string]bool, len(over))
@@ -130,20 +107,6 @@ func cutEnv(kv string) (string, string, bool) {
 	return kv, "", false
 }
 
-// ensureAgentOwnership gives the agent account ownership of everything under
-// root that it does not already own.
-//
-// The shem runs as root and creates the clone, the ticket directory and the
-// worktree, so without this the dropped agent cannot write the code it is
-// employed to write. Entries already owned are skipped, so the common case —
-// a repository prepared on an earlier run — walks the tree without touching
-// it.
-//
-// Failures are reported but not fatal: a repository the agent cannot write
-// fails loudly in the phase that follows, which is a better error than
-// refusing to start.
-// EnsureOwnership gives the agent account ownership of everything under root
-// that it does not already own. No-op when no account is configured.
 func EnsureOwnership(root string) error {
 	acct := User()
 	if acct == nil || root == "" {
@@ -152,7 +115,6 @@ func EnsureOwnership(root string) error {
 	var fixed, failed int
 	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
-			// An unreadable subtree is not a reason to abandon the rest.
 			return nil //nolint:nilerr
 		}
 		info, statErr := d.Info()
@@ -162,9 +124,8 @@ func EnsureOwnership(root string) error {
 		if ownedBy(info, acct.UID, acct.GID) {
 			return nil
 		}
-		// Lchown, not Chown: following a symlink here would hand ownership
-		// of whatever it points at — including something outside the
-		// repository — to the agent account.
+		// Decision: Lchown, not Chown: following a symlink would hand the
+		// agent ownership of files outside the repository.
 		if chErr := os.Lchown(path, int(acct.UID), int(acct.GID)); chErr != nil {
 			failed++
 			return nil

@@ -79,7 +79,6 @@ func GraphUpdate(args []string, stdout, stderr io.Writer) int {
 			delete(stale, m.Path)
 		}
 	}
-	// Whatever is left no longer holds any source files: drop it.
 	for dir := range stale {
 		if err := graph.DeleteModuleGraph(indexDir, wikiDir, dir); err != nil {
 			fmt.Fprintf(stderr, "deleting module graph %s: %v\n", dir, err)
@@ -97,8 +96,6 @@ func GraphUpdate(args []string, stdout, stderr io.Writer) int {
 	}
 	allGraphs, dirty := mergeModuleGraphs(stored, rebuilt)
 
-	// Coarsen against the full graph so tags match a fresh build. A module
-	// whose tag moved needs its page re-rendered even if its source didn't.
 	prevTags := make(map[string]string, len(allGraphs))
 	for _, g := range allGraphs {
 		prevTags[g.Module] = g.Subsystem
@@ -122,10 +119,6 @@ func GraphUpdate(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "resetting aggregates: %v\n", err)
 		return 1
 	}
-	// Report rather than drop: these append to the wiki's aggregate files, so
-	// a swallowed failure produces a graph that looks complete and silently
-	// is not. Failing the command is right — the aggregates were just reset,
-	// so a partial append leaves them worse than before.
 	for _, g := range allGraphs {
 		if err := graph.AppendSymbols(wikiDir, g); err != nil {
 			fmt.Fprintf(stderr, "appending symbols for %s: %v\n", g.Module, err)
@@ -161,8 +154,6 @@ func GraphUpdate(args []string, stdout, stderr io.Writer) int {
 	return 0
 }
 
-// mergeModuleGraphs overlays freshly rebuilt graphs onto the stored set,
-// returning the merged set and the modules that were rebuilt.
 func mergeModuleGraphs(stored, rebuilt []graph.ModuleGraph) ([]graph.ModuleGraph, map[string]bool) {
 	dirty := make(map[string]bool, len(rebuilt))
 	for _, g := range rebuilt {
@@ -193,8 +184,6 @@ func changedFiles(repoRoot, since string) ([]string, error) {
 	return files, nil
 }
 
-// staleModules maps changed files (including deleted ones) to their
-// module directory, matching how Discover groups files.
 func staleModules(changed []string) map[string]bool {
 	stale := map[string]bool{}
 	for _, f := range changed {

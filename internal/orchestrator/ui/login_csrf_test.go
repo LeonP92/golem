@@ -14,18 +14,6 @@ import (
 	"github.com/leonp92/golem/internal/orchestrator/ui"
 )
 
-// Login is the one state-changing POST that cannot use the session-derived
-// CSRF token, because there is no session yet. It was therefore left
-// unprotected, and the gap is real: an attacker who can make an operator's
-// browser POST /login with the ATTACKER's credentials silently signs that
-// operator into the attacker's account. Everything the operator then does —
-// the tickets they create, the GitHub issues they approve — happens in an
-// account the attacker can read at leisure, and nothing on screen says so.
-//
-// The fix is a double-submit token minted before the session exists: a
-// random nonce in an HttpOnly cookie, and the value derived from it rendered
-// into the form. An attacker can make the browser send the cookie but cannot
-// read it, so they cannot produce the matching field.
 func newLoginMux(t *testing.T) (*http.ServeMux, *db.User) {
 	t.Helper()
 	gdb, err := db.Open(":memory:")
@@ -49,8 +37,6 @@ func newLoginMux(t *testing.T) (*http.ServeMux, *db.User) {
 	return mux, &user
 }
 
-// loginPage fetches GET /login and returns the nonce cookie it sets plus the
-// token rendered into the form — i.e. exactly what a browser would hold.
 func loginPage(t *testing.T, mux *http.ServeMux) (*http.Cookie, string) {
 	t.Helper()
 	w := httptest.NewRecorder()
@@ -124,7 +110,7 @@ func TestLoginRequiresItsOwnCSRFToken(t *testing.T) {
 	t.Run("a token that does not match the cookie is refused", func(t *testing.T) {
 		mux, _ := newLoginMux(t)
 		nonce, _ := loginPage(t, mux)
-		other, _ := loginPage(t, mux) // a token minted for a different nonce
+		other, _ := loginPage(t, mux)
 		_ = other
 		w := postLogin(mux, "username=victim&password=correct-horse&csrf_token=deadbeef", nonce)
 		if sessionCookie(w) != nil {

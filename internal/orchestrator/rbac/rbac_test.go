@@ -12,8 +12,6 @@ import (
 	"github.com/leonp92/golem/internal/orchestrator/rbac"
 )
 
-// allPermissions lists every permission constant, so a permission nobody put
-// in the role table shows up as a failure here rather than as a silent deny.
 var allPermissions = []rbac.Permission{
 	rbac.PermUserManage,
 	rbac.PermShemManage,
@@ -98,8 +96,6 @@ func TestRoles_Order(t *testing.T) {
 	}
 }
 
-// sessionFor creates a user with the given role and an authenticated session
-// cookie for it, so the middleware tests exercise the real context plumbing.
 func sessionFor(t *testing.T, role string) (*gorm.DB, *http.Cookie) {
 	t.Helper()
 	gdb, err := db.Open(":memory:")
@@ -117,7 +113,6 @@ func sessionFor(t *testing.T, role string) (*gorm.DB, *http.Cookie) {
 	return gdb, w.Result().Cookies()[0]
 }
 
-// countingHandler records whether it was reached.
 func countingHandler(called *bool) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		*called = true

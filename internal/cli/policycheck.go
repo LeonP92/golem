@@ -11,7 +11,6 @@ import (
 	"github.com/leonp92/golem/internal/gating"
 )
 
-// PolicyCheck is a vendor hook endpoint. A malformed event or policy blocks.
 func PolicyCheck(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("policy-check", flag.ContinueOnError)
 	fs.SetOutput(stderr)

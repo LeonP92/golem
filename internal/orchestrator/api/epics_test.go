@@ -76,8 +76,6 @@ func createTestEpic(t *testing.T, mux *http.ServeMux, cookie *http.Cookie) db.Ep
 	return e
 }
 
-// End to end over HTTP: create, add a valid revision, approve
-// the exact hash, and see the approval on the epic.
 func TestEpicLifecycleOverHTTP(t *testing.T) {
 	h, mux, cookie := setupEpicTest(t)
 	e := createTestEpic(t, mux, cookie)
@@ -119,7 +117,6 @@ func TestEpicLifecycleOverHTTP(t *testing.T) {
 	}
 }
 
-// Invalid plans are 422 with the problems listed; nothing is stored.
 func TestAddRevisionRejectsInvalidPlanOverHTTP(t *testing.T) {
 	h, mux, cookie := setupEpicTest(t)
 	e := createTestEpic(t, mux, cookie)
@@ -136,7 +133,6 @@ func TestAddRevisionRejectsInvalidPlanOverHTTP(t *testing.T) {
 	}
 }
 
-// Writes require a session: no anonymous epic creation.
 func TestEpicRoutesRequireSession(t *testing.T) {
 	_, mux, _ := setupEpicTest(t)
 	req := httptest.NewRequest("POST", "/api/epics", bytes.NewReader([]byte(`{}`)))

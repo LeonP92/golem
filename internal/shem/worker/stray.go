@@ -6,12 +6,6 @@ import (
 	"path/filepath"
 )
 
-// adoptStrayTicketFile moves name into ticketDir when the agent wrote it to
-// the worktree's copy of the ticket directory instead. An agent that cd's into
-// its worktree resolves the prompt's relative .golem/tickets/<id>/ path there,
-// and the phase would then fail validation for a file it did write. The stray
-// copy wins when the real one is missing or older (a re-run's revision). Log
-// entries it emitted from there are appended to the real log too.
 func adoptStrayTicketFile(ticketDir, name string) {
 	stray := filepath.Join(ticketDir, "worktree", ".golem", "tickets", filepath.Base(ticketDir))
 	want := filepath.Join(ticketDir, name)

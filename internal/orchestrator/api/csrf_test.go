@@ -10,27 +10,12 @@ import (
 	"github.com/leonp92/golem/internal/orchestrator/db"
 )
 
-// withSession attaches a session cookie AND the CSRF token derived from it,
-// which is what a real browser sends: the token is rendered into the page by
-// ui.Handlers.render and put on the wire by layout.html's htmx:configRequest
-// listener. Tests that want to exercise the *absence* of a token add the
-// cookie directly instead.
 func withSession(req *http.Request, cookie *http.Cookie) *http.Request {
 	req.AddCookie(cookie)
 	req.Header.Set(auth.CSRFHeader, auth.CSRFTokenForSession(cookie.Value))
 	return req
 }
 
-// TestTicketAction_IgnoresQueryStringAction covers half of finding S1: the
-// dispatcher used r.FormValue, and ParseForm merges the URL query into r.Form
-// for a POST, so an action supplied entirely in the query string of an
-// otherwise EMPTY body was honoured. That is what makes an injected
-// <form action="/api/tickets/<id>/actions?action=start"> work at all —
-// DOMPurify strips name= from <input>, so the attacker cannot put fields in
-// the body, only in the form's own URL.
-//
-// Verified against HEAD 51d9526 before the fix: status 204, phase
-// "needs-attention".
 func TestTicketAction_IgnoresQueryStringAction(t *testing.T) {
 	tests := []struct {
 		name  string
@@ -75,7 +60,6 @@ func TestTicketAction_IgnoresQueryStringAction(t *testing.T) {
 				}
 				return
 			}
-			// A body action must still work, and must be the one that applies.
 			if w.Code != http.StatusNoContent {
 				t.Errorf("status = %d, want 204: %s", w.Code, w.Body.String())
 			}
@@ -87,23 +71,14 @@ func TestTicketAction_IgnoresQueryStringAction(t *testing.T) {
 	}
 }
 
-// TestTicketAction_RequiresCSRFToken covers the other half of finding S1.
-// The attack is same-origin — the injected form is served by, and posts to,
-// the dashboard's own origin — so SameSite=Lax on the session cookie does
-// nothing. Only a secret the injected markup cannot read separates a real
-// click on a real control from a click on an attacker's invisible overlay.
-//
-// Verified against HEAD 51d9526 before the fix: status 204 with no token at
-// all, and the phase changed.
 func TestTicketAction_RequiresCSRFToken(t *testing.T) {
 	tests := []struct {
 		name        string
 		contentType string
 		body        string
-		// decorate applies the attacker's / browser's token, if any.
-		decorate  func(req *http.Request, cookie *http.Cookie)
-		wantCode  int
-		wantPhase string
+		decorate    func(req *http.Request, cookie *http.Cookie)
+		wantCode    int
+		wantPhase   string
 	}{
 		{
 			name:        "form post with no token at all",
@@ -136,7 +111,6 @@ func TestTicketAction_RequiresCSRFToken(t *testing.T) {
 			contentType: "application/x-www-form-urlencoded",
 			body:        "action=needs-attention",
 			decorate: func(req *http.Request, c *http.Cookie) {
-				// The CSRF token must not simply BE the session token.
 				req.Header.Set(auth.CSRFHeader, c.Value)
 			},
 			wantCode:  http.StatusForbidden,

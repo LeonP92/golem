@@ -56,9 +56,6 @@ func TestDispatchForCommitSkipsAlreadyClaimedSignal(t *testing.T) {
 	}
 	wg.Wait()
 
-	// Exactly one of the two concurrent dispatches should have actually
-	// invoked the mock (which only has one scripted response); the other
-	// must observe the claim and skip without erroring.
 	entries, err := blog.ReadAll(logPath)
 	if err != nil {
 		t.Fatalf("ReadAll: %v", err)
@@ -72,7 +69,6 @@ func TestDispatchForCommitSkipsIfAlreadyLoggedFromPriorRun(t *testing.T) {
 	dir := t.TempDir()
 	logPath := filepath.Join(dir, "log.jsonl")
 
-	// Simulate a prior observer run having already reviewed this commit.
 	w, err := blog.NewWriter(logPath)
 	if err != nil {
 		t.Fatalf("NewWriter: %v", err)
@@ -82,9 +78,7 @@ func TestDispatchForCommitSkipsIfAlreadyLoggedFromPriorRun(t *testing.T) {
 	w.Append(prior)
 	w.Close()
 
-	// A brand-new Observer has an empty in-memory claim map — it must
-	// consult the log, not just memory, to avoid re-dispatching.
-	mock := agentrunner.NewMock() // no scripted response: RunAgent would error if called
+	mock := agentrunner.NewMock()
 	o := New(logPath, mock, "")
 
 	if err := o.DispatchForCommit("convention-enforcer", "sha1", "diff", "prompt"); err != nil {
@@ -100,8 +94,6 @@ func TestDispatchForCommitSkipsIfAlreadyLoggedFromPriorRun(t *testing.T) {
 	}
 }
 
-// A silent observer still leaves evidence it ran: the gating reviewer
-// fails any category it cannot see checked.
 func TestDispatchForCommitRecordsSilenceAsNoFindings(t *testing.T) {
 	logPath := filepath.Join(t.TempDir(), "log.jsonl")
 	mock := agentrunner.NewMock()
@@ -115,7 +107,6 @@ func TestDispatchForCommitRecordsSilenceAsNoFindings(t *testing.T) {
 		!strings.Contains(entries[0].Message, "no findings") {
 		t.Fatalf("entries = %+v", entries)
 	}
-	// And the same commit is not reviewed twice.
 	if err := New(logPath, mock, "").DispatchForCommit("convention-enforcer", "abc123", "diff", "prompt"); err != nil {
 		t.Fatal(err)
 	}
@@ -124,7 +115,6 @@ func TestDispatchForCommitRecordsSilenceAsNoFindings(t *testing.T) {
 	}
 }
 
-// The spec observer must receive the plan, not infer it from the diff.
 type contextRunner struct {
 	*agentrunner.Mock
 	input agentrunner.Context

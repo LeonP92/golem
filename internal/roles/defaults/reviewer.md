@@ -44,3 +44,12 @@ than forcing a rule out of it.
 You are not asking for approval; the principle itself, not a human
 sign-off, is what keeps a bad rule from doing damage — so make sure it
 actually is one.
+
+## Comments
+
+A new comment that does not start with `Decision:` is a defect, whatever it
+says. So is a `Decision:` comment that is not a major architecture decision
+(security, data integrity, concurrency, protocol, or a consequential external
+quirk), or that excuses a shortcut, workaround or TODO: delete it, or fix the
+shortcut or file an issue. The comment lint accepts any `Decision:` block, so
+you are the check on minor ones. If the lint fails, the review fails.
