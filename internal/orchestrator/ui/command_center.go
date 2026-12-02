@@ -28,6 +28,9 @@ const logEntryScan = 600
 // scanMessageChars is how much of each scanned message the page reads.
 const scanMessageChars = 400
 
+// hoverMessageChars is how much of an activity message the hover text shows.
+const hoverMessageChars = 2000
+
 type stepperStep struct {
 	Role    string
 	Current bool
@@ -60,7 +63,9 @@ type activityRow struct {
 	Type     string
 	Role     string
 	TicketID string
+	Ticket   db.Ticket
 	Message  string
+	Full     string
 }
 
 type epicRow struct {
@@ -160,12 +165,31 @@ func (h *Handlers) commandCenter(active []db.Ticket, shemNames map[uint]string) 
 	for _, e := range entries {
 		byTicket[e.TicketID] = append(byTicket[e.TicketID], e)
 	}
+	ticketByID := make(map[string]db.Ticket, len(active))
+	for _, t := range active {
+		ticketByID[t.ID] = t
+	}
+	var shownIDs []uint
 	for i, e := range entries {
 		if i == recentActivity {
 			break
 		}
+		shownIDs = append(shownIDs, e.ID)
 		cc.Activity = append(cc.Activity, activityRow{When: clock(e.CreatedAt), Type: e.EntryType, Role: e.FromRole,
-			TicketID: e.TicketID, Message: e.Message})
+			TicketID: e.TicketID, Ticket: ticketByID[e.TicketID], Message: e.Message, Full: e.Message})
+	}
+	if len(shownIDs) > 0 {
+		var longer []db.LogEntry
+		h.DB.Select("id, substr(message, 1, ?) AS message", hoverMessageChars).Where("id IN ?", shownIDs).Find(&longer)
+		fullByID := make(map[uint]string, len(longer))
+		for _, e := range longer {
+			fullByID[e.ID] = e.Message
+		}
+		for i := range cc.Activity {
+			if full, ok := fullByID[shownIDs[i]]; ok {
+				cc.Activity[i].Full = full
+			}
+		}
 	}
 
 	var inputs []db.HumanInput

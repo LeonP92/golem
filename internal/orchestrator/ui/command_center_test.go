@@ -166,3 +166,30 @@ func TestCommandCenterReadsOnlyMessageHeads(t *testing.T) {
 		t.Fatalf("activity = %d rows, message %d chars; want 1 row of %d", len(cc.Activity), len(cc.Activity[0].Message), scanMessageChars)
 	}
 }
+
+func TestActivityRowsCarryTheTicketTitleAndABoundedFullMessage(t *testing.T) {
+	gdb, err := db.Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tk := db.Ticket{ID: "bbbbbbbb-1111-4222-8333-444455556666", Title: "PD-133 Tiered prefill with larger chunks", Phase: "implement",
+		RepoRemote: "https://github.com/acme/w", Branch: "b", BaseBranch: "main", Description: "d"}
+	if err := gdb.Create(&tk).Error; err != nil {
+		t.Fatal(err)
+	}
+	long := strings.Repeat("y", 10000)
+	if err := gdb.Create(&db.LogEntry{TicketID: tk.ID, SequenceNum: 1, EntryType: "STATUS", FromRole: "worker", Message: long}).Error; err != nil {
+		t.Fatal(err)
+	}
+	cc := (&Handlers{DB: gdb}).commandCenter([]db.Ticket{tk}, nil)
+	if len(cc.Activity) != 1 {
+		t.Fatalf("activity rows = %d, want 1", len(cc.Activity))
+	}
+	row := cc.Activity[0]
+	if row.Ticket.Title != tk.Title {
+		t.Errorf("ticket title = %q, want %q", row.Ticket.Title, tk.Title)
+	}
+	if len(row.Full) != hoverMessageChars || len(row.Message) != scanMessageChars {
+		t.Errorf("hover text %d chars, row message %d; want %d and %d", len(row.Full), len(row.Message), hoverMessageChars, scanMessageChars)
+	}
+}
