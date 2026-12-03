@@ -4,7 +4,7 @@ Golem can now take work from GitHub issues and report progress back onto them:
 issues carrying a trigger label become tickets, each phase change labels and
 comments on the issue, and a finished ticket opens a draft pull request.
 
-Setup is in the README under **Orchestrator + Shem → GitHub Issues**. This
+Setup is in [GitHub Issues](../github-issues.md). This
 note covers only what an operator needs to know when *upgrading an existing
 deployment*.
 
@@ -232,7 +232,7 @@ tickets are unaffected.
 
 This has always been true and has never been written down outside a Go comment,
 which is the wrong place for it: the person who would violate it reads the
-README, not `publish.go`.
+docs, not `publish.go`.
 
 Shems scale out. The orchestrator does not. The GitHub write outbox is drained
 by a select that takes no lock and writes no claim — no `FOR UPDATE SKIP
@@ -245,7 +245,7 @@ has the same shape.
 
 It matters now because this release adds PostgreSQL support, and running more
 than one process is the usual reason to reach for PostgreSQL. It is written up
-in the README under **One orchestrator process per database**, and repeated in
+in [Orchestrator and shems](../orchestrator.md#one-orchestrator-process-per-database), and repeated in
 `deploy/orchestrator.yaml`.
 
 For availability, run one process and restart it. The outbox is durable:
