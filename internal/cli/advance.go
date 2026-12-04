@@ -161,7 +161,7 @@ func TicketReview(args []string, stdout, stderr io.Writer) int {
 		Diff:       diff,
 		SpillDir:   filepath.Join(ticketDir, "context"),
 		DiffLimit:  min(cfg.ReviewMaxDiffBytes(), maxInlineReviewDiff),
-		RolePrompt: string(rolePrompt) + reviewerVerdictContract,
+		RolePrompt: string(rolePrompt) + agentrunner.SkillsSection(agentrunner.ResolveSkills(*repo, cfg.RoleSkills("reviewer"))) + reviewerVerdictContract,
 	}, model)
 	if err != nil {
 		fmt.Fprintf(stderr, "running reviewer: %v\n", err)
@@ -179,6 +179,13 @@ func TicketReview(args []string, stdout, stderr io.Writer) int {
 		closeLogWriter(w, stderr)
 		fmt.Fprintf(stderr, "recording attestation: %v\n", err)
 		return 1
+	}
+	for _, n := range agentrunner.UnavailableSkills(result.Output) {
+		if err := w.Append(blog.NewEntry("reviewer", blog.TypeStatus, "skill "+n+" unavailable; review continued")); err != nil {
+			closeLogWriter(w, stderr)
+			fmt.Fprintf(stderr, "recording skill note: %v\n", err)
+			return 1
+		}
 	}
 	closeLogWriter(w, stderr)
 

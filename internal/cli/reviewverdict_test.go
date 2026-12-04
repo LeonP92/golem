@@ -200,3 +200,82 @@ func TestTicketReviewRunsGateBeforeReviewer(t *testing.T) {
 		t.Errorf("reviewer prompt lacks the gate evidence for this head")
 	}
 }
+
+func reviewWithSkills(t *testing.T, config, output string) (string, ticket.Phase, []blog.Entry) {
+	t.Helper()
+	repo, _, ticketID := setUpTicketForStepTest(t)
+	os.MkdirAll(filepath.Join(repo, ".golem", "roles"), 0o755)
+	os.MkdirAll(filepath.Join(repo, ".golem", "skills"), 0o755)
+	os.WriteFile(filepath.Join(repo, ".golem", "roles", "reviewer.md"), []byte("PERSONA\n"), 0o644)
+	os.WriteFile(filepath.Join(repo, ".golem", "skills", "audit.md"), []byte("AUDIT BODY"), 0o644)
+	os.WriteFile(filepath.Join(repo, ".golem", "config.yaml"), []byte("backend: claude-code\ngate:\n  commands:\n    - \"true\"\n"+config), 0o644)
+	promptPath := fakeClaudeRecordingPrompt(t, output)
+	var stdout, stderr bytes.Buffer
+	if code := TicketReview([]string{"--repo", repo, "--ticket", ticketID}, &stdout, &stderr); code != 0 {
+		t.Fatalf("TicketReview failed: exit %d, stderr=%s", code, stderr.String())
+	}
+	prompt, err := os.ReadFile(promptPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(repo, ".golem", "tickets", ticketID)
+	loaded, err := ticket.Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, err := os.Open(filepath.Join(dir, "log.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	var entries []blog.Entry
+	if err := blog.ForEach(f, func(e *blog.Entry, err error, _ bool) error {
+		if e != nil {
+			entries = append(entries, *e)
+		}
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return string(prompt), loaded.Phase, entries
+}
+
+func TestTicketReviewSkillsAppendedAfterPersona(t *testing.T) {
+	prompt, _, _ := reviewWithSkills(t, "roles:\n  reviewer:\n    skills: [audit, ponytail-review]\n", "VERDICT: PASS")
+	p, s, c := strings.Index(prompt, "PERSONA"), strings.Index(prompt, "## Extra review skills"), strings.Index(prompt, "Output contract")
+	if p < 0 || s < p || c < s {
+		t.Fatalf("order persona=%d skills=%d contract=%d", p, s, c)
+	}
+	for _, want := range []string{"AUDIT BODY", "skill=ponytail-review"} {
+		if !strings.Contains(prompt, want) {
+			t.Errorf("prompt missing %q", want)
+		}
+	}
+}
+
+func TestTicketReviewNoSkillsNoSection(t *testing.T) {
+	prompt, _, _ := reviewWithSkills(t, "", "VERDICT: PASS")
+	if strings.Contains(prompt, "Extra review skills") {
+		t.Error("section present with skills unset")
+	}
+}
+
+func TestTicketReviewMissingSkillLoggedOnce(t *testing.T) {
+	_, phase, entries := reviewWithSkills(t, "roles:\n  reviewer:\n    skills: [x]\n", "SKILL UNAVAILABLE: x\nSKILL UNAVAILABLE: x\nVERDICT: PASS")
+	n := 0
+	for _, e := range entries {
+		if e.Message == "skill x unavailable; review continued" {
+			n++
+		}
+	}
+	if n != 1 || phase != ticket.PhaseReadyForReview {
+		t.Errorf("notes=%d phase=%s", n, phase)
+	}
+}
+
+func TestTicketReviewSkillMustFixFails(t *testing.T) {
+	_, phase, _ := reviewWithSkills(t, "roles:\n  reviewer:\n    skills: [audit]\n", "audit must-fix: unchecked error\nVERDICT: FAIL")
+	if phase != ticket.PhaseNeedsAttention {
+		t.Errorf("phase=%s", phase)
+	}
+}
