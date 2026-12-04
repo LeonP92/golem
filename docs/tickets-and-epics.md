@@ -92,6 +92,18 @@ the New Ticket form; an opted-out ticket goes straight from implementation to
 the review gate and carries a "skipped at the ticket's request" badge on its
 detail page.
 
+### Role skills
+
+A repo can add skills to the reviewer and qa roles. The skills are appended to the role prompt after the persona and before the verdict contract, so the persona and the `VERDICT: PASS` / `VERDICT: FAIL` contract are unchanged. Unset or empty means no change. Other roles, including the developer, are rejected by config loading.
+
+```yaml
+roles:
+  reviewer:
+    skills: [ponytail-review]
+```
+
+A skill name matches `[a-z0-9][a-z0-9._-]*`. If the repo has `.golem/skills/<name>.md`, its body is embedded in the prompt and wins. Otherwise the agent is told to invoke the plugin skill of that name. Skills only report: a finding in a skill's must-fix group is a reason for `VERDICT: FAIL`, and every other finding is a note. If a skill cannot be run, the agent writes `SKILL UNAVAILABLE: <name>`, one status entry per skill is logged, and the review carries on. Skills run inside the existing reviewer or qa call, so they add tokens but no extra agent call.
+
 ### Approval modes
 
 Per ticket, the human chooses how much control to keep:
