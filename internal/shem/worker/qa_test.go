@@ -225,3 +225,25 @@ func TestRunAcceptanceRedactsOutput(t *testing.T) {
 		t.Errorf("secret reached the evidence: %q", r[0].Output)
 	}
 }
+
+func TestQARolePromptSkills(t *testing.T) {
+	repo := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(repo, ".golem"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	cfgPath := filepath.Join(repo, ".golem", "config.yaml")
+	if err := os.WriteFile(cfgPath, []byte("backend: claude-code\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := qaRolePrompt(repo, "PERSONA"); got != "PERSONA"+qa.ResponseContract {
+		t.Errorf("skills off changed the prompt: %q", got)
+	}
+	if err := os.WriteFile(cfgPath, []byte("backend: claude-code\nroles:\n  qa:\n    skills: [audit]\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got := qaRolePrompt(repo, "PERSONA")
+	p, s, c := strings.Index(got, "PERSONA"), strings.Index(got, "### audit (plugin skill)"), strings.Index(got, qa.ResponseContract)
+	if p != 0 || s < p || c < s {
+		t.Errorf("order persona=%d skill=%d contract=%d", p, s, c)
+	}
+}
