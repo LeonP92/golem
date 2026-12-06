@@ -26,7 +26,7 @@ const qaEvidenceFile = "qa-evidence.md"
 
 const maxQARounds = 2
 
-const qaScenarioTimeout = 3 * time.Minute
+const qaScenarioTimeout = 15 * time.Minute
 
 func (e *GolemExecutor) reviewWithQA(ctx context.Context, c *client.Client,
 	claim *client.ClaimResponse, repoPath, ticketDir string,
