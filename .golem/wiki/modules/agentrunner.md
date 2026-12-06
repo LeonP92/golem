@@ -81,3 +81,7 @@ OpenCode plugin (`file://` URL via `fileURL`) all run before a tool call.
 `golemBinary` prefers the running binary when it is golem, else PATH, and errors
 when neither exists. An unparseable repo `opencode.json` is logged and left
 alone; the plugin still enforces the policy.
+
+## Role skills
+
+`skills.go` resolves `roles.<role>.skills` (reviewer, qa) into a prompt section: repo file `.golem/skills/<name>.md` inline, else a plugin-skill instruction. `UnavailableSkills` scans agent output for `SKILL UNAVAILABLE: <name>`.

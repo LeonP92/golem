@@ -134,6 +134,10 @@ role_models:          # keyed by role, or by stage; the role key wins
   reviewer: claude-opus-4-7
   graph: claude-haiku-4-5
 
+roles:                # optional; reviewer and qa only
+  reviewer:
+    skills: [ponytail-review]
+
 github:
   repo: your-org/your-repo
   label: golem

@@ -118,3 +118,31 @@ func TestWorktreeOnlyDefaultsOnUnlessDisabled(t *testing.T) {
 		}
 	}
 }
+
+func TestRoleSkills(t *testing.T) {
+	cfg, err := Load(writeTempConfig(t, "backend: claude-code\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := cfg.RoleSkills("reviewer"); got != nil {
+		t.Errorf("unset = %v, want nil", got)
+	}
+	cfg, err = Load(writeTempConfig(t, "backend: claude-code\nroles:\n  reviewer:\n    skills: [a, b, a]\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := cfg.RoleSkills("reviewer"); len(got) != 2 || got[0] != "a" || got[1] != "b" {
+		t.Errorf("reviewer = %v, want [a b]", got)
+	}
+}
+
+func TestRoleSkillsRejected(t *testing.T) {
+	for name, body := range map[string]string{
+		"developer": "roles:\n  developer:\n    skills: [a]\n",
+		"traversal": "roles:\n  reviewer:\n    skills: [\"../x\"]\n",
+	} {
+		if _, err := Load(writeTempConfig(t, "backend: claude-code\n"+body)); err == nil {
+			t.Errorf("%s: want error", name)
+		}
+	}
+}
