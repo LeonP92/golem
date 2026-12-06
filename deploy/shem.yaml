@@ -67,7 +67,7 @@ repos:
 # Other adapters (codex, opencode) need their CLI in the image and their auth
 # in .env, and are selected by GOLEM_BACKEND there — no block is needed here
 # unless you override models or settings; an explicit adapter: that disagrees
-# with GOLEM_BACKEND stops the shem at startup. See README "Backends". For
+# with GOLEM_BACKEND stops the shem at startup. See docs/backends.md. For
 # example:
 #
 # backend:
