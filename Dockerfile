@@ -42,7 +42,7 @@ RUN CGO_ENABLED=1 \
       ./cmd/shem
 
 # ── orchestrator runtime ───────────────────────────────────────────────────────
-FROM alpine:3.21@sha256:ee16d92f96db08d9d2d07da48555a27f3a69d8f0759021dbc601195ed0d2b5bd AS orchestrator
+FROM alpine:3.25@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc AS orchestrator
 RUN apk add --no-cache ca-certificates
 COPY --from=builder /out/golem-orchestrator /usr/local/bin/golem-orchestrator
 EXPOSE 8080
