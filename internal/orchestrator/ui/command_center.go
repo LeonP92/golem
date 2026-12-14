@@ -2,6 +2,7 @@ package ui
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -24,6 +25,14 @@ type stepperStep struct {
 	Role    string
 	Current bool
 	Done    bool
+	Earlier bool
+}
+
+type stepProgress struct {
+	Steps      []stepperStep
+	Round      int
+	SentBackBy string
+	Furthest   int
 }
 
 type liveAgent struct {
@@ -31,6 +40,9 @@ type liveAgent struct {
 	Shem                           string
 	Backend                        string
 	Steps                          []stepperStep
+	Round                          int
+	SentBackBy                     string
+	Furthest                       int
 	LastLine                       string
 	Quiet                          string
 	StepLabel, StepFor, RunningFor string
@@ -111,17 +123,30 @@ func indexOf(xs []string, s string) int {
 	return 0
 }
 
-func stepperFor(phase, lastRole string, hasQA bool) []stepperStep {
+func stepProgressFor(phase, lastRole string, hasQA bool, oldestFirstRoles []string) stepProgress {
 	roles := append([]string(nil), stepperRoles...)
 	if hasQA {
 		roles = append(roles[:5], append([]string{"qa"}, roles[5:]...)...)
 	}
 	cur := currentStep(phase, lastRole, roles)
+	furthest, prev, round, sentBackBy := cur, -1, 1, ""
+	for _, r := range oldestFirstRoles {
+		i := slices.Index(roles, r)
+		if i < 0 {
+			continue
+		}
+		if i < prev {
+			round++
+			sentBackBy = roles[prev]
+		}
+		prev = i
+		furthest = max(furthest, i)
+	}
 	steps := make([]stepperStep, len(roles))
 	for i, r := range roles {
-		steps[i] = stepperStep{Role: r, Current: i == cur, Done: i < cur}
+		steps[i] = stepperStep{Role: r, Current: i == cur, Done: i < cur, Earlier: i > cur && i <= furthest}
 	}
-	return steps
+	return stepProgress{Steps: steps, Round: round, SentBackBy: sentBackBy, Furthest: furthest + 1}
 }
 
 func (h *Handlers) commandCenter(active []db.Ticket, shemNames map[uint]string) commandCenter {
@@ -232,7 +257,12 @@ func (h *Handlers) commandCenter(active []db.Ticket, shemNames map[uint]string) 
 					lastRole = e.FromRole
 				}
 			}
-			a.Steps = stepperFor(phase, lastRole, hasQA)
+			history := make([]string, 0, len(own))
+			for j := len(own) - 1; j >= 0; j-- {
+				history = append(history, own[j].FromRole)
+			}
+			p := stepProgressFor(phase, lastRole, hasQA, history)
+			a.Steps, a.Round, a.SentBackBy, a.Furthest = p.Steps, p.Round, p.SentBackBy, p.Furthest
 			a.StepLabel, a.StepFor, a.RunningFor = stepTiming(own, lastRole, phase, time.Now())
 			if last != nil {
 				a.LastLine = fmt.Sprintf("%s %s: %s %s", clock(last.CreatedAt), last.FromRole, last.EntryType, firstLine(last.Message))
@@ -251,6 +281,19 @@ func (h *Handlers) commandCenter(active []db.Ticket, shemNames map[uint]string) 
 	cc.Epics = h.liveEpics()
 	return cc
 }
+
+func (a liveAgent) WentBack() bool { return a.Round > 1 }
+
+func (a liveAgent) CurrentRole() string {
+	for _, s := range a.Steps {
+		if s.Current {
+			return s.Role
+		}
+	}
+	return ""
+}
+
+func (a liveAgent) ReachedLater() bool { return a.Furthest > a.StepNum() }
 
 func (a liveAgent) StepNum() int {
 	for i, s := range a.Steps {

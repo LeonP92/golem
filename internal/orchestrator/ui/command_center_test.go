@@ -34,10 +34,70 @@ func TestStepperFor(t *testing.T) {
 		{"ready for review is the last step", "ready-for-review", "tester", false, "ready", 7},
 	}
 	for _, tt := range tests {
-		got := stepperFor(tt.phase, tt.role, tt.qa)
+		got := stepProgressFor(tt.phase, tt.role, tt.qa, nil).Steps
 		if len(got) != tt.steps || cur(got) != tt.want {
 			t.Errorf("%s: %d steps current %q, want %d steps current %q", tt.name, len(got), cur(got), tt.steps, tt.want)
 		}
+	}
+}
+
+func TestStepProgressNeverShrinks(t *testing.T) {
+	flags := func(steps []stepperStep) string {
+		var b strings.Builder
+		for _, s := range steps {
+			switch {
+			case s.Current:
+				b.WriteByte('C')
+			case s.Done:
+				b.WriteByte('D')
+			case s.Earlier:
+				b.WriteByte('E')
+			default:
+				b.WriteByte('.')
+			}
+		}
+		return b.String()
+	}
+	tests := []struct {
+		name, phase, last string
+		qa                bool
+		history           []string
+		flags             string
+		round             int
+		sentBackBy        string
+		furthest          int
+	}{
+		{"no loop-back", "review", "reviewer", false,
+			[]string{"developer", "convention-enforcer", "spec-adherence", "gate", "reviewer"}, "DDDDC..", 1, "", 5},
+		{"one loop-back", "implement", "convention-enforcer", false,
+			[]string{"developer", "convention-enforcer", "spec-adherence", "gate", "reviewer", "developer", "convention-enforcer"}, "DCEEE..", 2, "reviewer", 5},
+		{"two loop-backs with qa", "implement", "developer", true,
+			[]string{"developer", "gate", "reviewer", "qa", "developer", "gate", "reviewer", "developer"}, "CEEEEE..", 3, "reviewer", 6},
+		{"returned to the furthest step", "review", "reviewer", false,
+			[]string{"developer", "reviewer", "developer", "reviewer"}, "DDDDC..", 2, "reviewer", 5},
+		{"ready for review", "ready-for-review", "tester", false,
+			[]string{"developer", "reviewer", "developer", "tester"}, "DDDDDDC", 2, "reviewer", 7},
+		{"non-step roles are ignored", "implement", "developer", false,
+			[]string{"developer", "shem", "developer"}, "C......", 1, "", 1},
+	}
+	for _, tt := range tests {
+		got := stepProgressFor(tt.phase, tt.last, tt.qa, tt.history)
+		if flags(got.Steps) != tt.flags || got.Round != tt.round || got.SentBackBy != tt.sentBackBy || got.Furthest != tt.furthest {
+			t.Errorf("%s: flags %s round %d by %q furthest %d, want %s %d %q %d", tt.name,
+				flags(got.Steps), got.Round, got.SentBackBy, got.Furthest, tt.flags, tt.round, tt.sentBackBy, tt.furthest)
+		}
+	}
+}
+
+func TestLiveAgentLabels(t *testing.T) {
+	back := liveAgent{Steps: stepProgressFor("implement", "convention-enforcer", false,
+		[]string{"developer", "reviewer", "convention-enforcer"}).Steps, Round: 2, Furthest: 5}
+	if back.StepNum() != 2 || !back.ReachedLater() || !back.WentBack() || back.CurrentRole() != "convention-enforcer" {
+		t.Errorf("looped-back agent mislabelled: step %d reached later %v", back.StepNum(), back.ReachedLater())
+	}
+	straight := liveAgent{Steps: stepProgressFor("review", "reviewer", false, []string{"developer", "reviewer"}).Steps, Round: 1, Furthest: 5}
+	if straight.ReachedLater() || straight.WentBack() {
+		t.Error("a ticket that never went back must show no extra label")
 	}
 }
 
